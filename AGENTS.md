@@ -334,6 +334,7 @@ For RTP/RTCP changes, also run `python3 scripts/validate-rtp-rtcp.py`.
 For RTP source-stream changes, also run `python3 scripts/validate-rtp-stream.py`.
 For offline IMS media workflow changes, also run `python3 -m unittest discover -s tests -p 'test_ims_media_pipeline.py'`.
 For offline IMS evidence review changes, also run `python3 scripts/validate-ims-review.py` and `python3 -m unittest discover -s tests -p 'test_ims_review.py'`.
+For Diameter IMS Rx changes, also run `python3 scripts/validate-diameter-ims-rx.py`, `python3 -m unittest discover -s skills/protocol/diameter-ims-rx/tests -p 'test_*.py'`, and `python3 -m unittest discover -s tests -p 'test_ims_rx_*.py'`.
 
 For EPC Evidence Review navigation changes, also run:
 
