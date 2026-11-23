@@ -22,7 +22,14 @@ evidence order with compatible identity and ordered CSeq. An authorized request 
 precedes the challenge is not a retry, and a higher-CSeq procedure that already carried
 authorization without an observed challenge is a separate observation, not a proven
 retry. Multiple hop views of one REGISTER remain attempts and may share one procedure;
-they are never promoted into independent authentication failures. A challenge without an observed retry remains a bounded negative or
+they are never promoted into independent authentication failures. A procedure whose
+members have differing CSeq values across an observed challenge is published only as a
+candidate retry grouping (`CANDIDATE_RETRY_CHAIN`); it is never published as a
+confirmed retry. A confirmed retry requires the accepted challenge-to-retry association
+with exact challenge, retry and transaction references, exposed through
+`retry_association_status` and the boolean `retry_association_established`. Competing
+retry candidates remain ambiguous. Authorization presence is separate from successful
+authentication. A challenge without an observed retry remains a bounded negative or
 incomplete observation, never an inferred credential failure. Bounded publications conserve total/published/omitted counts, cross-source
 SIP/Diameter rows remain source-local unless common capture provenance is verified,
 and CLI output destinations cannot alias inputs or each other. The Skill does not

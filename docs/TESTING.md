@@ -74,6 +74,21 @@ separately from real-capture acceptance. Offline execution is verified by runnin
 same command under an OS network-isolation boundary where available and comparing the
 supported deterministic outcomes.
 
+The offline IMS evidence review pack is tested by `tests/test_ims_review.py` with
+synthetic sanitized run-dir artifacts and by `scripts/validate-ims-review.py`. The
+suite covers source-frame navigation to an accepted event, unresolved missing and
+cross-capture references, capture-identity artifact rejection, declared-artifact
+SHA-256 mismatch rejection, duplicate event references, candidate versus established
+registration retry publication, the unbound 403 observation with its exact
+transaction-identity mismatch, bound 486/503 negative outcomes without invented busy or
+overload attribution, a forked CANCEL/487 shown as normal termination, multiple
+independent calls, conflicting identity, full-versus-truncated conservation, an absent
+optional media stage, an empty SIP or registration inventory, deterministic replay,
+report/JSON agreement, privacy of identities and credentials, and atomic output with
+overwrite protection. The validator additionally checks the unified CLI exposes
+`--review-pack`, the eight pack files are produced, and each collection satisfies
+`produced = published + omitted`.
+
 ## Golden Capture Differential Benchmark
 
 The repository includes an empirical differential validation framework located in `benchmarks/golden-captures/`. This infrastructure exists outside the Skill architecture layers and evaluates automated Skill pipeline outputs against independent, standards-based packet baselines across public 5GC captures.

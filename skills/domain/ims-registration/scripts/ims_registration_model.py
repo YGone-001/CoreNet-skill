@@ -17,7 +17,7 @@ import re
 from typing import Any
 
 ANALYSIS_NAME = "ims-registration"
-ANALYSIS_VERSION = "1.2.0"
+ANALYSIS_VERSION = "1.3.0"
 DOMAIN = "domain"
 CAPABILITY_STATUS = "IMS_REGISTRATION_DOMAIN_IMPLEMENTED"
 
@@ -455,13 +455,13 @@ def _group_registration_procedures(
             if current and not (same_cseq or retry_chain):
                 procedures.append(
                     {
-                        "reference": f"ims-registration-procedure:{attam['capture'] if False else current[0]['capture']}:"
+                        "reference": f"ims-registration-procedure:{current[0]['capture']}:"
                         f"{current[0]['first_frame']}.{len(procedures) + 1}",
                         "capture": current[0]["capture"],
                         "identity": key,
                         "attempts": list(current),
                         "status": (
-                            "CHALLENGE_RETRY_CHAIN"
+                            "CANDIDATE_RETRY_CHAIN"
                             if len({_attempt_first_cseq(item) for item in current}) > 1
                             else "MULTI_HOP_OBSERVATION"
                             if len(current) > 1
@@ -488,7 +488,7 @@ def _group_registration_procedures(
                     "identity": key,
                     "attempts": list(current),
                     "status": (
-                        "CHALLENGE_RETRY_CHAIN"
+                        "CANDIDATE_RETRY_CHAIN"
                         if len({_attempt_first_cseq(item) for item in current}) > 1
                         else "MULTI_HOP_OBSERVATION"
                         if len(current) > 1
@@ -1610,6 +1610,12 @@ def _public_procedure(
         "procedure_reference": procedure["reference"],
         "capture_identity": procedure["capture"],
         "procedure_status": procedure["status"],
+        "retry_association_status": (
+            association.get("status") if association is not None else None
+        ),
+        "retry_association_established": bool(
+            association is not None and association.get("status") == "ASSOCIATED"
+        ),
         "member_attempt_references": [
             attempt["reference"] for attempt in procedure["attempts"]
         ][:MAX_ATTEMPTS],

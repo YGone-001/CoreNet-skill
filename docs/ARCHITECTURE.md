@@ -102,6 +102,21 @@ artifacts; raw captures remain in a private local directory and are never upload
 CI. The offline mode asserts that interpretation needs no
 external network service. TShark remains only the local dissector.
 
+## Offline IMS evidence review pack
+
+`scripts/ims_review.py` is an application-level review layer, not a Skill layer. It
+consumes the accepted artifacts produced by one unified IMS run (SIP Event/Transaction/
+Dialog, IMS Registration, IMS Session, and the optional media diagnostics, SDP, RTP,
+RTP source-stream and SDP/RTP transport-correlation artifacts) and publishes an
+operator-facing package under `<output-dir>/ims-review/`. It owns no protocol or
+procedure semantics: it resolves each accepted conclusion to a producer reference and a
+capture frame, classifies unresolved, cross-capture and ambiguous references, keeps
+produced/published/omitted counts separate, and never re-decodes SIP, SDP, RTP or
+Diameter. It produces no call-success, media-delivery, QoS, MOS or root-cause verdict,
+and it never converts a candidate registration retry grouping into a confirmed retry.
+`scripts/corenet-analyze.py --review-pack` is the only caller; the flag is opt-in and
+leaves the existing CLI unchanged when absent.
+
 
 Planned protocol work remains: RTP media QoS analysis, `diameter-charging`, and the Diameter IMS Sh/Rx applications; broader SBI service semantics beyond the bounded Nsmf_PDUSession and Namf_Communication subset; and the remaining NGAP mobility-adjacent procedures (RAN Status Transfer and similar). These names are plans, not implementations.
 

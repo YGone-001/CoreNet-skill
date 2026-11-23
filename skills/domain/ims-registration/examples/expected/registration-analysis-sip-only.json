@@ -1,6 +1,6 @@
 {
   "analysis_name": "ims-registration",
-  "analysis_version": "1.2.0",
+  "analysis_version": "1.3.0",
   "capability": {
     "capability_status": "IMS_REGISTRATION_DOMAIN_IMPLEMENTED",
     "cross_protocol_association_policy": "FAIL_CLOSED_WITHOUT_IDENTITY_BRIDGE",
@@ -2504,6 +2504,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:2.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -2573,6 +2575,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:12.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": "CHALLENGE_WITHOUT_RETRY",
       "sip_outcome": "AUTHENTICATION_CHALLENGE_OBSERVED",
       "via_branch_count": 1
     },
@@ -2641,6 +2645,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:14.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": "RETRY_WITHOUT_CHALLENGE",
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -2684,6 +2690,8 @@
         "sip-event:synthetic-ims-registration.pcapng:15.1"
       ],
       "response_event_references": [],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "INCOMPLETE_EVIDENCE",
       "via_branch_count": 1
     },
@@ -2725,6 +2733,8 @@
       "procedure_status": "UNDETERMINED_IDENTITY",
       "request_event_references": [],
       "response_event_references": [],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 0
     },
@@ -2774,6 +2784,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:18.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -2823,6 +2835,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:20.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -2872,6 +2886,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:22.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -2921,6 +2937,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:24.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -2970,6 +2988,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:26.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "NEGATIVE_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -3025,6 +3045,8 @@
         "sip-event:synthetic-ims-registration.pcapng:28.1",
         "sip-event:synthetic-ims-registration.pcapng:30.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 2
     },
@@ -3102,6 +3124,8 @@
         "sip-event:synthetic-ims-registration.pcapng:4.1",
         "sip-event:synthetic-ims-registration.pcapng:6.1"
       ],
+      "retry_association_established": true,
+      "retry_association_status": "ASSOCIATED",
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 2
     },
@@ -3151,6 +3175,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:32.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "NEGATIVE_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -3202,6 +3228,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:35.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 2
     },
@@ -3245,6 +3273,8 @@
         "sip-event:synthetic-ims-registration.pcapng:36.1"
       ],
       "response_event_references": [],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "INCOMPLETE_EVIDENCE",
       "via_branch_count": 1
     },
@@ -3288,6 +3318,8 @@
         "sip-event:synthetic-ims-registration.pcapng:37.1"
       ],
       "response_event_references": [],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "INCOMPLETE_EVIDENCE",
       "via_branch_count": 1
     },
@@ -3331,6 +3363,8 @@
         "sip-event:synthetic-ims-registration.pcapng:38.1"
       ],
       "response_event_references": [],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "INCOMPLETE_EVIDENCE",
       "via_branch_count": 1
     },
@@ -3374,6 +3408,8 @@
         "sip-event:synthetic-ims-registration.pcapng:39.1"
       ],
       "response_event_references": [],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "INCOMPLETE_EVIDENCE",
       "via_branch_count": 1
     },
@@ -3415,6 +3451,8 @@
         "sip-event:synthetic-ims-registration.pcapng:40.1"
       ],
       "response_event_references": [],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "INCOMPLETE_EVIDENCE",
       "via_branch_count": 1
     },
@@ -3483,6 +3521,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:42.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": "RETRY_WITHOUT_CHALLENGE",
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -3532,6 +3572,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:44.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -3581,6 +3623,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:46.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "NEGATIVE_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -3624,6 +3668,8 @@
         "sip-event:synthetic-ims-registration.pcapng:47.1"
       ],
       "response_event_references": [],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "INCOMPLETE_EVIDENCE",
       "via_branch_count": 1
     },
@@ -3673,6 +3719,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:49.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -3722,6 +3770,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:51.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -3771,6 +3821,8 @@
       "response_event_references": [
         "sip-event:synthetic-ims-registration.pcapng:53.1"
       ],
+      "retry_association_established": false,
+      "retry_association_status": null,
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 1
     },
@@ -3848,6 +3900,8 @@
         "sip-event:synthetic-ims-registration.pcapng:55.1",
         "sip-event:synthetic-ims-registration.pcapng:57.1"
       ],
+      "retry_association_established": true,
+      "retry_association_status": "ASSOCIATED",
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 2
     },
@@ -3925,6 +3979,8 @@
         "sip-event:synthetic-ims-registration.pcapng:8.1",
         "sip-event:synthetic-ims-registration.pcapng:10.1"
       ],
+      "retry_association_established": true,
+      "retry_association_status": "ASSOCIATED",
       "sip_outcome": "SUCCESS_RESPONSE_OBSERVED",
       "via_branch_count": 2
     }

@@ -183,6 +183,38 @@ evidence, SDP/RTP match status, IMS media associations, diagnostics and the last
 supported evidence point. No call success, RTP delivery, two-way audio, packet-loss,
 QoS or MOS verdict is produced.
 
+### Offline IMS evidence review pack
+
+Add `--review-pack` to publish an operator-facing IMS evidence review under
+`<output-dir>/ims-review/` from the accepted IMS artifacts of the same run:
+
+```bash
+python3 scripts/corenet-analyze.py \
+  --capture /private/local/ims/volte.pcapng \
+  --domains ims \
+  --with-media \
+  --offline \
+  --review-pack \
+  --work-dir /private/local/ims-work \
+  --output-dir /private/local/ims-results
+```
+
+The pack writes `index.md`, `manifest.json`, `evidence-index.json`,
+`signaling-timeline.md`, `registration-review.md`, `call-review.md`,
+`media-review.md` and `unresolved-evidence.md`. Every conclusion resolves to an
+accepted producer reference and, where the reference carries one, a capture frame
+number, so an operator can navigate from a conclusion to the exact frames to inspect
+with a bounded, frame-number-only Wireshark filter. The review re-publishes accepted
+producer conclusions and never re-decodes SIP, SDP, RTP or Diameter. A candidate
+challenge/retry grouping is never published as a confirmed retry; an unbound final
+response keeps its own status and reason code; a matching CANCEL/487 is shown as normal
+termination, not a protocol violation; and no MOS, packet-loss, two-way-audio or
+network-function root-cause verdict is produced. The review is deterministic, bounded,
+privacy-safe (capture basename and SHA-256 plus pseudonymous references, never raw SIP
+or subscriber data) and published atomically, never replacing an existing pack without
+`--force`. `scripts/validate-ims-review.py` checks the navigation, conservation,
+provenance, privacy and overwrite contract.
+
 The workflow also publishes per-call and per-branch diagnostics. A capture-wide media
 result is never substituted for an individual call's evidence coverage: each attempt
 and branch receives its own `EVIDENCE_CHAIN_SUPPORTED`, `SIGNALING_ONLY`,

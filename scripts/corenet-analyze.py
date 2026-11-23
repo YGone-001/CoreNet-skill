@@ -48,6 +48,7 @@ from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ims_media_pipeline  # noqa: E402
+import ims_review  # noqa: E402
 
 ANALYZER_NAME = "corenet-analyze"
 ANALYZER_VERSION = "1.1"
@@ -2633,6 +2634,26 @@ def render_text_report(report: dict[str, Any]) -> str:
         "  - A successful command exit means the workflow completed its supported processing, "
         "not that the captured procedure succeeded."
     )
+    review_pack = report.get("review_pack")
+    if isinstance(review_pack, dict):
+        _section(lines, "IMS Evidence Review Pack")
+        lines.append(f"  - directory: {review_pack.get('directory')}")
+        lines.append(
+            f"  - review complete: {review_pack.get('review_complete')} "
+            f"(files={review_pack.get('file_count')})"
+        )
+        lines.append(
+            f"  - evidence entries: {review_pack.get('entry_count')} "
+            f"(resolved={review_pack.get('resolved_entry_count')}, "
+            f"unresolved={review_pack.get('unresolved_entry_count')}, "
+            f"cross-capture={review_pack.get('cross_capture_entry_count')})"
+        )
+        for name, counts in (review_pack.get("collections") or {}).items():
+            lines.append(
+                f"  - {name}: produced={counts.get('produced')} "
+                f"published={counts.get('published')} omitted={counts.get('omitted')} "
+                f"conserved={counts.get('conserved')}"
+            )
     lines.append("")
     return "\n".join(lines)
 
@@ -6776,6 +6797,7 @@ endpoint_key_file=identity_key_file,
         "ims_evidence": ims_evidence,
         "evidence_limitations": list(limitations),
         "degradation": degradation,
+        "review_sources": {"run_dir": str(run_dir)},
     }
 
 
@@ -6825,6 +6847,7 @@ def execute_ims_domain(
         "additional_evidence_needed": [],
         "degradation": payload.get("degradation") or [],
         "ims_evidence": payload.get("ims_evidence") or {},
+        "_review_sources": payload.get("review_sources"),
     }
     if result["execution_status"] == STATUS_FAILED:
         result["additional_evidence_needed"] = [
@@ -6875,6 +6898,55 @@ def build_domain_adapters(
     }
 
 
+def _build_review_pack(
+    capture: Path,
+    digest: str,
+    output_dir: Path,
+    review_sources: dict[str, Any] | None,
+    results: list[dict[str, Any]],
+    force: bool,
+    *,
+    overall_execution_status: str | None,
+) -> dict[str, Any]:
+    """Build and publish the offline IMS evidence review pack.
+
+    The pack consumes the exact artifacts produced by this invocation's IMS run
+    directory. It never decodes the capture again and never rewrites a producer
+    conclusion.
+    """
+    if review_sources is None or not review_sources.get("run_dir"):
+        raise AnalysisError(
+            "REVIEW_PACK_REQUIRES_IMS",
+            "the review pack requires an executed IMS domain with accepted artifacts",
+        )
+    media_status = None
+    for result in results:
+        if result.get("domain") == DOMAIN_IMS:
+            media_status = ((result.get("ims_evidence") or {}).get("media") or {}).get(
+                "media_status"
+            )
+            break
+    try:
+        sources = ims_review.load_sources(
+            Path(review_sources["run_dir"]),
+            capture_name=capture.name,
+            capture_sha256=digest,
+        )
+        files = ims_review.build_review_pack(
+            sources,
+            overall_execution_status=overall_execution_status,
+            media_status=media_status,
+        )
+        output_dir.mkdir(parents=True, exist_ok=True)
+        ims_review.write_review_pack(output_dir / "ims-review", files, force=force)
+    except ims_review.ReviewError as exc:
+        raise AnalysisError(
+            "REVIEW_PACK_FAILED",
+            f"{exc.code}: {exc.message}",
+        ) from exc
+    return ims_review.review_pack_summary(files)
+
+
 def analyze(
     capture: Path,
     domains: str,
@@ -6889,6 +6961,7 @@ def analyze(
     offline: bool = False,
     endpoint_key_file: Path | None = None,
     expected_capture_sha256: str | None = None,
+    review_pack: bool = False,
 ) -> tuple[dict[str, Any], int]:
     """Execute the workflow and return the report and the CLI exit code."""
     inventory_fn = inventory or inventory_capture
@@ -6957,6 +7030,21 @@ def analyze(
     report = build_report(
         capture, digest, inventory_record, observed, detection, selection_mode, selected, results
     )
+    review_sources = None
+    for result in results:
+        candidate = result.pop("_review_sources", None)
+        if candidate and result.get("domain") == DOMAIN_IMS:
+            review_sources = candidate
+    if review_pack:
+        report["review_pack"] = _build_review_pack(
+            capture,
+            digest,
+            output_dir,
+            review_sources,
+            results,
+            force,
+            overall_execution_status=report.get("overall_execution_status"),
+        )
     status = report["overall_execution_status"]
     publish_reports(
         output_dir,
@@ -7027,6 +7115,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="run the bounded offline SDP/RTP/IMS media pipeline after IMS signaling",
     )
     parser.add_argument(
+        "--review-pack",
+        action="store_true",
+        help=(
+            "publish an offline IMS evidence review package under "
+            "<output-dir>/ims-review/ from the accepted IMS artifacts"
+        ),
+    )
+    parser.add_argument(
         "--offline",
         action="store_true",
         help="assert that the analysis path requires no external network service",
@@ -7070,6 +7166,7 @@ def main(argv: list[str] | None = None) -> int:
             offline=args.offline,
             endpoint_key_file=args.endpoint_key_file,
             expected_capture_sha256=args.expected_capture_sha256,
+            review_pack=args.review_pack,
         )
     except AnalysisError as error:
         _write_failure_report(args, error)

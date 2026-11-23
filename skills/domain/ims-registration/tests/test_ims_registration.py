@@ -2622,5 +2622,72 @@ class RegistrationProcedureGroupingTests(unittest.TestCase):
         )
 
 
+class ProcedureCandidateStatus(unittest.TestCase):
+    """Candidate procedure grouping must never be published as a confirmed retry."""
+
+    @staticmethod
+    def _attempt(capture, frame, cseq, statuses, *, authorization, suffix):
+        return {
+            "capture": capture,
+            "first_frame": frame,
+            "reference": f"sip-registration:{capture}:{frame}.1",
+            "transactions": [
+                {
+                    "transaction_reference": f"sip-transaction:{capture}:request:{frame}.1",
+                    "final_response_status_codes": statuses,
+                    "final_response_event_references": [f"sip-event:{capture}:{frame + 1}.1"],
+                    "request_event_references": [f"sip-event:{capture}:{frame}.1"],
+                    "first_observed_frame": frame,
+                }
+            ],
+            "request_matches": [
+                {
+                    "capture": capture,
+                    "frame": frame,
+                    "call_id": "hmac-call-" + suffix,
+                    "from_tag": "hmac-from-" + suffix,
+                    "cseq_number": cseq,
+                    "authorization_count": 1 if authorization else 0,
+                    "proxy_authorization_count": 0,
+                    "via_branch": "hmac-branch-" + suffix,
+                }
+            ],
+        }
+
+    def test_competing_candidates_are_not_confirmed(self):
+        first = self._attempt("cap.pcapng", 1, 609, [401], authorization=False, suffix="a")
+        second = self._attempt("cap.pcapng", 5, 610, [], authorization=True, suffix="a")
+        third = self._attempt("cap.pcapng", 9, 611, [], authorization=True, suffix="a")
+        procedures = ims_registration_model._group_registration_procedures(
+            [first, second, third]
+        )
+        self.assertEqual(len(procedures), 1)
+        self.assertEqual(procedures[0]["status"], "CANDIDATE_RETRY_CHAIN")
+        by_reference = {
+            "sip-event:cap.pcapng:2.1": {"status_code": 401, "frame_number": 2},
+        }
+        public = ims_registration_model._public_procedure(procedures[0], by_reference)
+        # The grouping is a candidate chain; competing retries mean the accepted
+        # association cannot be established and must never be published as confirmed.
+        self.assertEqual(public["procedure_status"], "CANDIDATE_RETRY_CHAIN")
+        self.assertEqual(public["retry_association_status"], "AMBIGUOUS")
+        self.assertFalse(public["retry_association_established"])
+        self.assertIsNone(public["challenge_retry_association"]["retry_request_event_reference"])
+
+    def test_established_association_sets_confirmed_flag(self):
+        first = self._attempt("cap.pcapng", 1, 609, [401], authorization=False, suffix="a")
+        second = self._attempt("cap.pcapng", 5, 610, [], authorization=True, suffix="a")
+        procedures = ims_registration_model._group_registration_procedures([first, second])
+        by_reference = {
+            "sip-event:cap.pcapng:2.1": {"status_code": 401, "frame_number": 2},
+        }
+        public = ims_registration_model._public_procedure(procedures[0], by_reference)
+        self.assertEqual(public["retry_association_status"], "ASSOCIATED")
+        self.assertTrue(public["retry_association_established"])
+        self.assertIsNotNone(
+            public["challenge_retry_association"]["retry_request_event_reference"]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

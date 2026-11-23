@@ -25,7 +25,7 @@
       "const": "ims-registration"
     },
     "analysis_version": {
-      "const": "1.2.0"
+      "const": "1.3.0"
     },
     "domain": {
       "const": "domain"
@@ -469,6 +469,8 @@
         "procedure_reference",
         "capture_identity",
         "procedure_status",
+        "retry_association_status",
+        "retry_association_established",
         "member_attempt_references",
         "member_transaction_references",
         "request_event_references",
@@ -503,9 +505,23 @@
           "enum": [
             "SINGLE_ATTEMPT",
             "MULTI_HOP_OBSERVATION",
-            "CHALLENGE_RETRY_CHAIN",
+            "CANDIDATE_RETRY_CHAIN",
             "UNDETERMINED_IDENTITY"
           ]
+        },
+        "retry_association_status": {
+          "type": ["string", "null"],
+          "enum": [
+            "ASSOCIATED",
+            "NOT_ASSOCIATED",
+            "CHALLENGE_WITHOUT_RETRY",
+            "RETRY_WITHOUT_CHALLENGE",
+            "AMBIGUOUS",
+            null
+          ]
+        },
+        "retry_association_established": {
+          "type": "boolean"
         },
         "member_attempt_references": {
           "$ref": "#/$defs/reference_list"

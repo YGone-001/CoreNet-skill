@@ -122,6 +122,7 @@ python3 scripts/corenet-analyze.py \
 | `--work-dir PATH` | Scratch directory for intermediate extraction artifacts. Must be outside the repository and must not overlap the output directory. |
 | `--output-dir PATH` | Destination for `analysis.json` and `report.txt`. Must not be inside `benchmarks/golden-captures/` and must not contain, or be contained by, the work directory. |
 | `--with-media` | Run the bounded IMS SDP/RTP/IMS media pipeline after IMS signaling. Requires an executable IMS path. |
+| `--review-pack` | Publish an offline IMS evidence review package under `<output-dir>/ims-review/` from the accepted IMS artifacts of this run. Requires an executed IMS domain; the flag is opt-in and does not change the analysis when absent. |
 | `--offline` | Assert that the analysis path needs no external network service. Git push and CI are outside this boundary. |
 | `--endpoint-key-file PATH` | Optional owner-only 32-byte HMAC key for capture-scoped SDP/RTP endpoint references. Without it, a capture-scoped key is created under `~/.local/share/corenet-skill/endpoint-keys/`. |
 | `--expected-capture-sha256 HEX` | Optional capture pin. A mismatch fails before analysis and is never silently replaced. |
@@ -501,6 +502,94 @@ The last supported observation is always scoped to the logical call and its owne
 evidence, never the capture's final frame. An RTP sequence gap is not network packet
 loss, an RTCP receiver report is not a local measurement, and a missing SDP Answer in
 a partially encrypted capture is not automatically an IMS network failure.
+
+### Offline IMS evidence review pack
+
+`--review-pack` turns the accepted IMS artifacts of one invocation into an
+operator-facing review package. The pack is a navigation and explanation layer: it
+re-publishes accepted producer conclusions, resolves each to a producer reference and,
+where the reference carries one, a capture frame number, and never re-decodes SIP,
+SDP, RTP or Diameter. It never changes a producer outcome.
+
+```text
+<output-dir>/
+├── analysis.json          the normal unified report, plus a bounded review_pack block
+├── report.txt             the normal text report, plus an IMS Evidence Review Pack section
+└── ims-review/
+    ├── index.md
+    ├── manifest.json
+    ├── evidence-index.json
+    ├── signaling-timeline.md
+    ├── registration-review.md
+    ├── call-review.md
+    ├── media-review.md
+    └── unresolved-evidence.md
+```
+
+The navigation chain is `diagnostic conclusion -> procedure/call -> transaction/branch
+-> event reference -> capture frame`. Each evidence entry publishes the capture
+SHA-256, source artifact type and SHA-256, the logical call / registration procedure /
+transaction reference, the event reference, frame number, message occurrence, observed
+protocol, bounded message or procedure type, evidence status, association status,
+reason code and any missing or conflicting evidence. A well-formed reference that no
+accepted artifact contains stays unresolved; the frame encoded in a reference is never
+promoted to observed evidence, and a frame from a different capture is rejected as a
+cross-capture reference.
+
+Wireshark navigation helpers are frame-number-only display filters derived from accepted
+references. They are capture-specific navigation aids, never analysis conclusions; each
+filter is bounded and reports omitted frame counts, and per-frame message occurrence is
+preserved separately in the timeline. Raw Call-ID, SIP URI, IP address, SSRC or
+subscriber identity never appears in a filter.
+
+Contract guarantees:
+
+- Registration review distinguishes a candidate retry grouping from an established
+  challenge-to-retry association. A procedure whose accepted association is rejected or
+  ambiguous is never published as a confirmed retry, and a confirmed retry publishes
+  the exact accepted challenge, retry and transaction references. Authorization presence
+  is separate from successful authentication.
+- Call review keeps observed SIP outcomes separate from transaction ownership. An
+  unbound final response is published with its own status and reason code (for example
+  `VIA_SENT_BY_OR_TRANSPORT_MISMATCH`), its compatible-request count and its frame, but
+  never establishes branch ownership, an accepted INVITE rejection, busy state, service
+  overload or a network-function root cause. A matching CANCEL transaction with its own
+  200 response and the INVITE 487 is shown as normal termination processing, not a
+  protocol violation.
+- Media review publishes Offer/Answer exchanges, media sections, transport
+  correlations, owned source streams with sequence-integrity counts, duplicate
+  observation classifications, receiver-reported RTCP evidence and temporal status. It
+  produces no MOS, confirmed packet loss, two-way-audio or call-success verdict.
+- Conservation is explicit. Each collection publishes `produced`, `published` and
+  `omitted` counts and a `conserved` flag; a truncated review never claims full
+  coverage. Producer-declared totals, review-published counts and review-omitted counts
+  remain separate. Unbound and ambiguous evidence stays visible in
+  `unresolved-evidence.md` with a next check selected from an actual reason code.
+- Provenance is validated. A source artifact whose capture identity differs from the
+  capture is rejected as a cross-capture artifact; a declared artifact digest that does
+  not match the file is rejected as a hash mismatch; an optional stage that did not run
+  is reported as not observed rather than failed.
+- The output is deterministic for the same capture and key context, bounded in size, and
+  published atomically under `<output-dir>/ims-review/`. An existing pack is never
+  replaced without `--force`.
+- The review makes no network access; it consumes only local artifacts and local TShark
+  dissection already recorded by the analysis.
+
+An operator supplies a locally controlled IMS capture explicitly with `--capture`; the
+workflow never scans a capture directory, never selects a capture by name and never
+modifies IMS, EPC or 5GC configuration. A private-lab validation on a locally owned
+capture is an optional operator action, not an automatic step, and a positive REGISTER
+challenge/retry captured end-to-end remains a separate future acceptance target.
+
+Acceptance gates for this capability are `IMS_REVIEW_PACK_GENERATED`,
+`REAL_CAPTURE_REVIEW_VERIFIED`, `REGISTRATION_REVIEW_VERIFIED`, `CALL_REVIEW_VERIFIED`,
+`MEDIA_REVIEW_VERIFIED`, `UNBOUND_RESPONSE_REVIEW_VERIFIED`,
+`REGISTRATION_CANDIDATE_STATUS_INTEGRITY_VERIFIED`, `SOURCE_FRAME_NAVIGATION_VERIFIED`,
+`CROSS_ARTIFACT_PROVENANCE_VERIFIED`, `COUNT_AND_OMISSION_CONSERVATION_VERIFIED`,
+`EXISTING_DIAGNOSTIC_SEMANTICS_PRESERVED`, `OFFLINE_ANALYSIS_VERIFIED`,
+`PRIVACY_VERIFIED`, `FULL_REGRESSION_VERIFIED` and `EXACT_SHA_CI_VERIFIED`. A positive
+REGISTER challenge/retry captured end-to-end remains a separate future acceptance
+target and is never satisfied by a synthetic test.
 
 ## 7. Diagnostic subjects
 
