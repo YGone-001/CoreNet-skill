@@ -21,7 +21,10 @@ import ims_review as review  # noqa: E402
 
 REQUIRED_FILES = (
     "scripts/ims_review.py",
+    "scripts/ims_rx_correlation.py",
     "tests/test_ims_review.py",
+    "tests/test_ims_rx_correlation.py",
+    "tests/test_ims_rx_review.py",
     "docs/ANALYSIS-WORKFLOW.md",
     "README.md",
 )
@@ -47,6 +50,22 @@ REQUIRED_TEST_TOKENS = (
     "test_report_and_json_agree",
     "test_privacy_never_leaks_identities",
     "test_atomic_output_and_overwrite_protection",
+)
+
+RX_REQUIRED_TEST_TOKENS = (
+    "test_exact_flow_to_sdp_and_rtp_source_stream",
+    "test_direction_mismatch_is_not_promoted",
+    "test_multiple_sdp_candidates_are_ambiguous",
+    "test_cross_capture_association_is_rejected",
+    "test_timestamp_proximity_never_creates_association",
+    "test_session_id_is_never_joined_to_call_id",
+    "test_rx_authorization_without_rtp",
+    "test_rtp_without_rx_is_not_observed",
+    "test_bearer_establishment_not_inferred",
+    "test_rx_review_pack_generation",
+    "test_missing_rx_is_not_observed_not_failed",
+    "test_unreadable_rx_keeps_sip_evidence",
+    "test_privacy_never_publishes_rx_values",
 )
 
 REQUIRED_DOC_GATES = (
@@ -199,6 +218,14 @@ def main() -> int:
         if token not in test_source:
             errors.append(f"review test suite is missing coverage: {token}")
 
+    rx_test_source = "\n".join(
+        (ROOT / relative).read_text(encoding="utf-8")
+        for relative in ("tests/test_ims_rx_correlation.py", "tests/test_ims_rx_review.py")
+    )
+    for token in RX_REQUIRED_TEST_TOKENS:
+        if token not in rx_test_source:
+            errors.append(f"Rx review test suite is missing coverage: {token}")
+
     workflow = (ROOT / "docs" / "ANALYSIS-WORKFLOW.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     documentation = workflow + "\n" + readme
@@ -226,6 +253,7 @@ def main() -> int:
             "registration-review.md",
             "call-review.md",
             "media-review.md",
+            "rx-review.md",
             "unresolved-evidence.md",
         }
         if set(files) != expected_names:

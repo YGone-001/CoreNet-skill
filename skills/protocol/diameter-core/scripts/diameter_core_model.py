@@ -100,6 +100,31 @@ BASE_AVP_NAMES = {
 
 THREEGPP_AVP_NAMES = {
     443: "Subscription-Id",
+    500: "Abort-Cause",
+    501: "Access-Network-Charging-Address",
+    502: "Access-Network-Charging-Identifier",
+    503: "Access-Network-Charging-Identifier-Value",
+    504: "AF-Application-Identifier",
+    505: "AF-Charging-Identifier",
+    507: "Flow-Description",
+    509: "Flow-Number",
+    510: "Flows",
+    511: "Flow-Status",
+    512: "Flow-Usage",
+    513: "Specific-Action",
+    515: "Max-Requested-Bandwidth-DL",
+    516: "Max-Requested-Bandwidth-UL",
+    517: "Media-Component-Description",
+    518: "Media-Component-Number",
+    519: "Media-Sub-Component",
+    520: "Media-Type",
+    521: "RR-Bandwidth",
+    522: "RS-Bandwidth",
+    524: "Codec-Data",
+    525: "Service-URN",
+    526: "Acceptable-Service-Info",
+    527: "Service-Info-Status",
+    528: "MPS-Identifier",
     444: "Subscription-Id-Data",
     628: "Supported-Features",
     1032: "RAT-Type",
@@ -113,7 +138,27 @@ THREEGPP_AVP_NAMES = {
 }
 
 BASE_GROUPED_AVP_CODES = {260, 279, 284, 297}
-THREEGPP_GROUPED_AVP_CODES = {443, 1400, 1408, 1409, 1413, 1414}
+THREEGPP_GROUPED_AVP_CODES = {443, 502, 510, 517, 519, 526, 628, 1400, 1408, 1409, 1413, 1414}
+
+# Reviewed 3GPP AVPs whose scalar value may be projected to a downstream Skill for
+# internal association. The public `value` field stays redacted; the projection is
+# additive and appears only for these codes. It is an intermediate-work artifact and
+# must never be republished in a user-facing report.
+THREEGPP_REVIEWED_VALUE_CODES = {
+    500: "INTEGER",  # Abort-Cause
+    507: "STRING",  # Flow-Description
+    509: "INTEGER",  # Flow-Number
+    511: "INTEGER",  # Flow-Status
+    512: "INTEGER",  # Flow-Usage
+    513: "INTEGER",  # Specific-Action
+    515: "INTEGER",  # Max-Requested-Bandwidth-DL
+    516: "INTEGER",  # Max-Requested-Bandwidth-UL
+    518: "INTEGER",  # Media-Component-Number
+    520: "INTEGER",  # Media-Type
+    521: "INTEGER",  # RR-Bandwidth
+    522: "INTEGER",  # RS-Bandwidth
+    527: "INTEGER",  # Service-Info-Status
+}
 
 BASE_SENSITIVE_AVP_CODES = {1, 2, 3, 27, 28, 29, 79, 102}
 THREEGPP_SENSITIVE_AVP_CODES = {443, 444, 1408, 1409, 1413, 1414}
@@ -135,6 +180,14 @@ SENSITIVE_NAME_MARKERS = (
 
 BASE_SAFE_VALUE_CODES = {264, 265, 266, 268, 277, 278, 283, 293, 296, 298}
 BASE_INTEGER_VALUE_CODES = {266, 268, 277, 278, 298}
+
+# Base AVPs whose scalar value is required for bounded application semantics. The
+# public `value` field stays unchanged; the additive projection mirrors the 3GPP
+# reviewed-value contract and is never republished in a user-facing report.
+BASE_REVIEWED_VALUE_CODES = {
+    285: "INTEGER",  # Re-Auth-Request-Type
+    295: "INTEGER",  # Termination-Cause
+}
 
 SENSITIVE_VALUE_PATTERN = re.compile(r"^(?:[0-9]{10,16}|[0-9a-fA-F]{16,})$")
 
@@ -356,6 +409,52 @@ def _avp_value(code: int, identity: dict[str, Any], semantic: ElementTree.Elemen
     return raw, "STRING"
 
 
+def _reviewed_value(
+    code: int, identity: dict[str, Any], semantic: ElementTree.Element | None
+) -> tuple[Any, str | None]:
+    """Project an allowlisted 3GPP scalar for internal downstream association.
+
+    The public `value` field remains redacted (OPAQUE). This projection is
+    additive, appears only for reviewed codes, and must not be republished.
+    """
+    if semantic is None:
+        return None, None
+    if identity["namespace"] == "BASE":
+        kind = BASE_REVIEWED_VALUE_CODES.get(code)
+    elif identity["namespace"] == "3GPP":
+        kind = THREEGPP_REVIEWED_VALUE_CODES.get(code)
+    else:
+        kind = None
+    if kind is None:
+        return None, None
+    raw = semantic.get("show")
+    if raw is None or raw == "":
+        return None, None
+    if kind == "INTEGER":
+        number = _int_text(raw)
+        return (number, "INTEGER") if number is not None else (None, None)
+    return raw, "STRING"
+
+
+def _avp_child_nodes(node: ElementTree.Element) -> list[ElementTree.Element]:
+    """Return nested AVP nodes even when a decoder wrapper field separates them.
+
+    TShark can place grouped AVP children under a semantic wrapper field such as
+    ``diameter.Media-Component-Description`` instead of directly under the parent
+    ``diameter.avp`` node. Only wrapper fields are traversed; AVP fields themselves
+    terminate the search so ordering or unrelated decoder fields are never treated
+    as a child relationship.
+    """
+    found: list[ElementTree.Element] = []
+    for child in node.findall("field"):
+        name = child.get("name") or ""
+        if name == "diameter.avp":
+            found.append(child)
+        elif not name.startswith("diameter.avp."):
+            found.extend(_avp_child_nodes(child))
+    return found
+
+
 def _parse_avp(
     node: ElementTree.Element,
     *,
@@ -382,10 +481,11 @@ def _parse_avp(
         break
     vendor_specific = bool((flags or 0) & 0x80)
     identity = avp_identity(code, vendor_id, vendor_specific)
+    reviewed_value, reviewed_value_kind = _reviewed_value(code, identity, semantic)
     name = identity["name"]
     sensitive = identity["sensitive"]
     value, value_kind = _avp_value(code, identity, semantic)
-    child_nodes = [child for child in node.findall("field") if child.get("name") == "diameter.avp"]
+    child_nodes = _avp_child_nodes(node)
     children: list[dict[str, Any]] = []
     omitted = 0
     if sensitive and child_nodes:
@@ -435,6 +535,9 @@ def _parse_avp(
         "children_omitted": omitted,
         "children": children,
     }
+    if reviewed_value_kind is not None:
+        projection["reviewed_value"] = reviewed_value
+        projection["reviewed_value_kind"] = reviewed_value_kind
     return projection
 
 

@@ -79,6 +79,7 @@ DIAMETER_CORE_CORRELATE_SCRIPT = ROOT / "skills" / "protocol" / "diameter-core" 
 DIAMETER_EPC_ANALYZE_SCRIPT = ROOT / "skills" / "protocol" / "diameter-epc" / "scripts" / "analyze-diameter-epc.py"
 SIP_EXTRACT_SCRIPT = ROOT / "skills" / "protocol" / "sip" / "scripts" / "extract-sip.py"
 DIAMETER_IMS_ANALYZE_SCRIPT = ROOT / "skills" / "protocol" / "diameter-ims" / "scripts" / "analyze-diameter-ims.py"
+DIAMETER_IMS_RX_ANALYZE_SCRIPT = ROOT / "skills" / "protocol" / "diameter-ims-rx" / "scripts" / "analyze-diameter-ims-rx.py"
 IMS_REGISTRATION_ANALYZE_SCRIPT = ROOT / "skills" / "domain" / "ims-registration" / "scripts" / "analyze-ims-registration.py"
 IMS_SESSION_ANALYZE_SCRIPT = ROOT / "skills" / "domain" / "ims-session" / "scripts" / "analyze-ims-session.py"
 IMS_STAGE_FAILURE_PREFIX = "IMS_"
@@ -280,16 +281,16 @@ DOMAIN_CAPABILITIES: dict[str, dict[str, Any]] = {
             "ims-registration-procedure-evidence",
             "ims-session-establishment-and-release-evidence",
             "diameter-ims-cx-dx-evidence",
+            "diameter-ims-rx-evidence",
         ],
         "entry_point": "scripts/corenet-analyze.py",
         "entry_point_available": True,
         "required_dependencies": ["python3", "tshark"],
-        "planned_protocol_families": ["SDP", "RTP", "Diameter Rx", "Diameter Charging"],
+        "planned_protocol_families": ["SDP", "RTP", "Diameter Charging"],
         "not_implemented_capabilities": [
             "SDP offer/answer semantics",
             "RTP media and QoS evidence",
             "IMS session modification",
-            "Diameter Rx",
             "Diameter charging",
             "subscriber identity bridging",
             "end-to-end IMS fault isolation",
@@ -1404,10 +1405,11 @@ def build_report(
                 "transaction evidence; EPC bearer lifecycle, complete ESM semantics, "
                 "cross-interface session association and global EPC boundary selection are "
                 "not implemented. IMS coverage is bounded to SIP extraction, Diameter Cx/Dx "
-                "evidence, IMS Registration and Session evidence, and optional offline SDP/RTP "
-                "media composition with logical-call diagnostics; SIP-to-Diameter subscriber "
-                "identity bridging, Diameter Rx/charging, IMS session modification and "
-                "end-to-end IMS root-cause diagnosis are not implemented."
+                "evidence, Diameter Rx media-authorization evidence, IMS Registration and Session "
+                "evidence, and optional offline SDP/RTP media composition with logical-call "
+                "diagnostics; SIP-to-Diameter subscriber identity bridging, Diameter charging, "
+                "IMS session modification and end-to-end IMS root-cause diagnosis are not "
+                "implemented."
             ),
         },
     }
@@ -1835,6 +1837,7 @@ def render_text_report(report: dict[str, Any]) -> str:
         registration = evidence.get("registration") or {}
         session = evidence.get("session") or {}
         cxdx = evidence.get("diameter_ims") or {}
+        rx = evidence.get("diameter_ims_rx") or {}
         lines.append(
             f"  IMS execution   : {_value(result.get('execution_status'))}; "
             f"technology attribution {_value((result.get('detection') or {}).get('status'))}"
@@ -1854,6 +1857,11 @@ def render_text_report(report: dict[str, Any]) -> str:
         lines.append(
             f"  Cx/Dx           : {_value(cxdx.get('analysis_status'))}, "
             f"{_value(cxdx.get('observation_count'))} observation(s)"
+        )
+        lines.append(
+            f"  Rx              : {_value(rx.get('analysis_status'))}, "
+            f"{_value(rx.get('observation_count'))} observation(s), "
+            f"{_value(rx.get('flow_count'))} flow(s); an Rx success is not bearer, RTP or audio success"
         )
         lines.append(
             f"  Registration    : {_value(registration.get('analysis_status'))}, "
@@ -6334,6 +6342,8 @@ def execute_ims_pipeline(
     diameter_transactions = run_dir / "diameter-transactions.json"
     diameter_ims = run_dir / "diameter-ims-analysis.json"
     diameter_ims_timeline = run_dir / "diameter-ims-timeline.txt"
+    diameter_ims_rx = run_dir / "diameter-ims-rx-analysis.json"
+    diameter_ims_rx_timeline = run_dir / "diameter-ims-rx-timeline.txt"
     registration = run_dir / "ims-registration-analysis.json"
     registration_report = run_dir / "ims-registration-report.txt"
     session = run_dir / "ims-session-analysis.json"
@@ -6532,6 +6542,56 @@ def execute_ims_pipeline(
     else:
         limitations.append("Diameter was not observed in the capture inventory; Cx/Dx analysis was not run.")
 
+    diameter_ims_rx_evidence: dict[str, Any] = {
+        "analysis_status": "NOT_RUN",
+        "observation_count": 0,
+        "flow_count": 0,
+    }
+    if diameter_status == "SUCCESS" and diameter_events.is_file() and diameter_transactions.is_file():
+        rx_command = [
+            sys.executable,
+            str(DIAMETER_IMS_RX_ANALYZE_SCRIPT),
+            "--events",
+            str(diameter_events),
+            "--transactions",
+            str(diameter_transactions),
+            "--output",
+            str(diameter_ims_rx),
+            "--timeline-output",
+            str(diameter_ims_rx_timeline),
+            "--force",
+            "--capture-sha256",
+            capture_digest(capture),
+        ]
+        if identity_key_file is not None:
+            rx_command.extend(["--endpoint-key-file", str(identity_key_file)])
+        code, detail = _ims_stage(rx_command, "Diameter IMS Rx analyzer")
+        if code == 0 and diameter_ims_rx.is_file():
+            document, error = _load_ims_json(diameter_ims_rx, "Diameter IMS Rx analysis")
+            if error or document is None:
+                diameter_ims_rx_evidence = {"analysis_status": "FAILED", "observation_count": 0, "flow_count": 0}
+            else:
+                completeness = document.get("completeness") or {}
+                flow_inventory = document.get("flow_inventory") or {}
+                count = int(completeness.get("observation_count") or len(document.get("observations") or []))
+                diameter_ims_rx_evidence = {
+                    "analysis_status": "COMPLETED" if count else "NO_RX_OBSERVATIONS",
+                    "observation_count": count,
+                    "flow_count": int(flow_inventory.get("flow_count") or 0),
+                    "endpoint_key_status": flow_inventory.get("endpoint_key_status"),
+                    "analysis_reference": "diameter-ims-rx-analysis.json",
+                }
+        elif code == 3:
+            diameter_ims_rx_evidence = {"analysis_status": "NO_RX_OBSERVATIONS", "observation_count": 0, "flow_count": 0}
+        else:
+            diameter_ims_rx_evidence = {"analysis_status": "FAILED", "observation_count": 0, "flow_count": 0}
+            degradation.append(f"Diameter IMS Rx evidence unavailable: {detail or f'Rx analyzer exited with {code}'}")
+    else:
+        diameter_ims_rx_evidence = {"analysis_status": "UNAVAILABLE_DIAMETER", "observation_count": 0, "flow_count": 0}
+        limitations.append(
+            "Rx analysis was not run because accepted Diameter Core events were unavailable."
+        )
+
     if diameter_ims_supplied:
         registration_command.extend(["--diameter-ims", str(diameter_ims)])
 
@@ -6661,6 +6721,7 @@ endpoint_key_file=identity_key_file,
             ("SIP extraction", sip_status),
             ("Diameter extraction", diameter_status),
             ("Diameter IMS analysis", diameter_ims_evidence.get("analysis_status")),
+            ("Diameter IMS Rx analysis", diameter_ims_rx_evidence.get("analysis_status")),
             ("IMS Registration", registration_status),
             ("IMS Session", session_status),
         )
@@ -6705,6 +6766,11 @@ endpoint_key_file=identity_key_file,
         },
     ]
     procedure_summaries = [
+        {
+            "procedure_domain": "diameter-ims-rx",
+            "execution_status": diameter_ims_rx_evidence.get("analysis_status", "NOT_RUN"),
+            "instance_count": diameter_ims_rx_evidence.get("observation_count", 0),
+        },
         {
             "procedure_domain": "ims-registration",
             "execution_status": registration_status,
@@ -6768,6 +6834,7 @@ endpoint_key_file=identity_key_file,
         "registration": registration_evidence,
         "session": session_evidence,
         "diameter_ims": diameter_ims_evidence,
+        "diameter_ims_rx": diameter_ims_rx_evidence,
         "media": media_evidence,
         "cross_protocol_association": "NOT_ESTABLISHED",
         "sip_only_observation": bool(
@@ -6861,7 +6928,7 @@ def execute_ims_domain(
             ]
         else:
             result["additional_evidence_needed"] = [
-                "Diameter Rx, charging, session modification, temporal media association and end-to-end IMS fault isolation remain outside the implemented scope."
+                "Diameter charging, session modification, temporal media association and end-to-end IMS fault isolation remain outside the implemented scope; Rx authorization is not bearer or media delivery evidence."
             ]
     return result
 

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 try:
@@ -337,6 +338,61 @@ class DiameterCoreSemanticsTest(unittest.TestCase):
             "bearer_activated",
         ):
             self.assertNotIn(forbidden, serialized)
+
+
+class DiameterGroupedWrapperTest(unittest.TestCase):
+    def _parse(self, node):
+        return model._parse_avp(
+            node,
+            capture="synthetic.pcapng",
+            frame=1,
+            occurrence=1,
+            path="1",
+            depth=0,
+            budget=[64],
+        )
+
+    def test_grouped_children_under_decoder_wrapper_are_proven(self) -> None:
+        node = ET.fromstring(
+            """<field name="diameter.avp">
+              <field name="diameter.avp.code" show="517"/>
+              <field name="diameter.avp.flags" show="0xc0"/>
+              <field name="diameter.avp.len" show="40"/>
+              <field name="diameter.avp.vendorId" show="10415"/>
+              <field name="diameter.Media-Component-Description">
+                <field name="diameter.avp">
+                  <field name="diameter.avp.code" show="518"/>
+                  <field name="diameter.avp.flags" show="0xc0"/>
+                  <field name="diameter.avp.len" show="16"/>
+                  <field name="diameter.avp.vendorId" show="10415"/>
+                  <field name="diameter.3gpp.Media-Component-Number" show="1"/>
+                </field>
+              </field>
+            </field>"""
+        )
+        projection = self._parse(node)
+        self.assertEqual(projection["name"], "Media-Component-Description")
+        self.assertEqual(projection["grouping_status"], "DECODED")
+        self.assertEqual([child["code"] for child in projection["children"]], [518])
+        self.assertEqual(projection["children"][0]["reviewed_value"], 1)
+        self.assertIsNone(projection["children"][0]["value"])
+        self.assertEqual(projection["children"][0]["value_kind"], "OPAQUE")
+
+    def test_base_termination_cause_projects_reviewed_value_only(self) -> None:
+        node = ET.fromstring(
+            """<field name="diameter.avp">
+              <field name="diameter.avp.code" show="295"/>
+              <field name="diameter.avp.flags" show="0x40"/>
+              <field name="diameter.avp.len" show="12"/>
+              <field name="diameter.Termination-Cause" show="1"/>
+            </field>"""
+        )
+        projection = self._parse(node)
+        self.assertEqual(projection["namespace"], "BASE")
+        self.assertEqual(projection["reviewed_value"], 1)
+        self.assertEqual(projection["reviewed_value_kind"], "INTEGER")
+        self.assertIsNone(projection["value"])
+        self.assertEqual(projection["value_kind"], "OPAQUE")
 
 
 class DiameterCorrelationSemanticsTest(unittest.TestCase):

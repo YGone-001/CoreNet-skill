@@ -125,6 +125,8 @@
         "sensitive": {"type": "boolean"},
         "value": {"type": ["string", "integer", "null"]},
         "value_kind": {"type": "string", "enum": ["STRING", "INTEGER", "OPAQUE", "GROUPED", "SENSITIVE_REDACTED"]},
+        "reviewed_value": {"type": ["string", "integer", "null"]},
+        "reviewed_value_kind": {"type": ["string", "null"], "enum": ["STRING", "INTEGER", null]},
         "grouping_status": {"type": "string", "enum": ["DECODED", "NOT_DECODED", "NOT_GROUPED", "DEPTH_LIMITED", "REDACTED", "UNKNOWN"]},
         "children_omitted": {"type": "integer", "minimum": 0},
         "children": {"type": "array", "items": {"$ref": "#/$defs/avp"}}

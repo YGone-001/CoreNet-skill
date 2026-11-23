@@ -676,7 +676,9 @@ class CapabilityContractTests(unittest.TestCase):
         capability = MODULE.DOMAIN_CAPABILITIES["ims"]
         self.assertIsNone(capability["unsupported_reason"])
         self.assertIn("ims-session-establishment-and-release-evidence", capability["analysis_capabilities"])
-        for absent in ("SDP", "RTP", "Diameter Rx", "Diameter Charging"):
+        self.assertIn("diameter-ims-rx-evidence", capability["analysis_capabilities"])
+        self.assertNotIn("Diameter Rx", capability["planned_protocol_families"])
+        for absent in ("SDP", "RTP", "Diameter Charging"):
             self.assertIn(absent, capability["planned_protocol_families"])
 
     def test_epc_capability_stays_bounded(self) -> None:
@@ -1691,6 +1693,88 @@ class ImsAdapterContractTests(unittest.TestCase):
         self.assertEqual(payload["ims_evidence"]["registration"]["analysis_status"], "COMPLETED")
         self.assertEqual(payload["ims_evidence"]["session"]["analysis_status"], "COMPLETED")
         self.assertEqual(payload["ims_evidence"]["diameter_protocol"]["extraction_status"], "FAILED")
+
+    def test_rx_failure_preserves_sip_and_cxdx_evidence(self) -> None:
+        def stage(command, label):
+            if label == "SIP extractor":
+                paths = [command[command.index(flag) + 1] for flag in ("--output", "--transaction-output", "--dialog-output")]
+                Path(paths[0]).write_text('{"source_reference":"sip-event:fixture.pcap:1.1"}\n', encoding="utf-8")
+                Path(paths[1]).write_text('{"transaction_count": 1, "transactions": []}\n', encoding="utf-8")
+                Path(paths[2]).write_text('{"dialog_count": 1, "dialogs": []}\n', encoding="utf-8")
+                return 0, ""
+            if label == "IMS Registration analyzer":
+                path = Path(command[command.index("--output") + 1])
+                path.write_text(json.dumps({"registration_attempts": [{"attempt_reference": "sip-registration:fixture.pcap:1.1", "registration_type": "INITIAL_REGISTRATION_CANDIDATE"}]}), encoding="utf-8")
+                return 0, ""
+            if label == "IMS Session analyzer":
+                path = Path(command[command.index("--output") + 1])
+                path.write_text(json.dumps({"session_attempts": [{"attempt_reference": "ims-session:fixture.pcap:1.1", "stage_evidence": {}, "branches": [], "cancel_evidence": {"outcome": "NO_CANCEL_OBSERVED"}}]}), encoding="utf-8")
+                return 0, ""
+            if label == "Diameter Core extractor":
+                path = Path(command[command.index("--output") + 1])
+                path.write_text('{"event": 1}\n', encoding="utf-8")
+                return 0, ""
+            if label == "Diameter Core correlator":
+                path = Path(command[command.index("--output") + 1])
+                path.write_text(json.dumps({"transaction_count": 0, "transactions": []}), encoding="utf-8")
+                return 0, ""
+            if label == "Diameter IMS analyzer":
+                path = Path(command[command.index("--output") + 1])
+                path.write_text(json.dumps({"completeness": {"observation_count": 1}, "observations": [{}]}), encoding="utf-8")
+                return 0, ""
+            if label == "Diameter IMS Rx analyzer":
+                return 4, "rx application failure"
+            return 0, ""
+
+        MODULE._ims_stage = stage
+        payload = MODULE.execute_ims_pipeline(
+            self.capture, self.work, "case", {"SIP", "Diameter"}
+        )
+        evidence = payload["ims_evidence"]
+        self.assertEqual(evidence["diameter_ims_rx"]["analysis_status"], "FAILED")
+        self.assertEqual(evidence["registration"]["analysis_status"], "COMPLETED")
+        self.assertEqual(evidence["session"]["analysis_status"], "COMPLETED")
+        self.assertEqual(evidence["diameter_ims"]["analysis_status"], "COMPLETED")
+        self.assertEqual(payload["execution_status"], "PARTIAL")
+
+    def test_rx_no_observations_is_not_a_failure(self) -> None:
+        def stage(command, label):
+            if label == "SIP extractor":
+                paths = [command[command.index(flag) + 1] for flag in ("--output", "--transaction-output", "--dialog-output")]
+                Path(paths[0]).write_text('{"source_reference":"sip-event:fixture.pcap:1.1"}\n', encoding="utf-8")
+                Path(paths[1]).write_text('{"transaction_count": 1, "transactions": []}\n', encoding="utf-8")
+                Path(paths[2]).write_text('{"dialog_count": 1, "dialogs": []}\n', encoding="utf-8")
+                return 0, ""
+            if label == "IMS Registration analyzer":
+                path = Path(command[command.index("--output") + 1])
+                path.write_text(json.dumps({"registration_attempts": []}), encoding="utf-8")
+                return 0, ""
+            if label == "IMS Session analyzer":
+                path = Path(command[command.index("--output") + 1])
+                path.write_text(json.dumps({"session_attempts": []}), encoding="utf-8")
+                return 0, ""
+            if label == "Diameter Core extractor":
+                path = Path(command[command.index("--output") + 1])
+                path.write_text('{"event": 1}\n', encoding="utf-8")
+                return 0, ""
+            if label == "Diameter Core correlator":
+                path = Path(command[command.index("--output") + 1])
+                path.write_text(json.dumps({"transaction_count": 0, "transactions": []}), encoding="utf-8")
+                return 0, ""
+            if label == "Diameter IMS analyzer":
+                path = Path(command[command.index("--output") + 1])
+                path.write_text(json.dumps({"completeness": {"observation_count": 1}, "observations": [{}]}), encoding="utf-8")
+                return 0, ""
+            if label == "Diameter IMS Rx analyzer":
+                return 3, "no rx observations"
+            return 0, ""
+
+        MODULE._ims_stage = stage
+        payload = MODULE.execute_ims_pipeline(
+            self.capture, self.work, "case", {"SIP", "Diameter"}
+        )
+        self.assertEqual(payload["ims_evidence"]["diameter_ims_rx"]["analysis_status"], "NO_RX_OBSERVATIONS")
+        self.assertEqual(payload["execution_status"], "COMPLETED")
 
     def test_sip_and_cxdx_success_are_independent_inventories(self) -> None:
         def stage(command, label):

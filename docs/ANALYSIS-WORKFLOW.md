@@ -8,8 +8,8 @@ readable text report.
 The workflow is an application-level execution entry point. It is not a Skill layer,
 it owns no telecom protocol or procedure semantics, and it does not score the Golden
 Capture benchmark. It executes real 5GC analysis, bounded EPC EPS Attach procedure
-evidence analysis, and bounded IMS analysis through the accepted SIP, Diameter IMS,
-IMS Registration and IMS Session components. It also provides an opt-in offline IMS
+evidence analysis, and bounded IMS analysis through the accepted SIP, Diameter IMS Cx/Dx,
+Diameter IMS Rx, IMS Registration and IMS Session components. It also provides an opt-in offline IMS
 media mode that composes accepted SDP, RTP/RTCP, RTP source-stream, SDP/RTP
 transport-correlation and IMS media-session Skills. IMS technology attribution remains
 `SUSPECTED` when only SIP is observed; automatic selection executes the bounded IMS
@@ -179,8 +179,10 @@ status alongside the execution result.
 Intermediate artifacts stay in `--work-dir`. Every 5GC run creates its own scratch
 directory under `<work-dir>/5gc/runs/<run-id>/`; EPC and IMS runs use their own
 domain-scoped run directories. The IMS run directory contains the SIP event,
-transaction, dialog and trace artifacts, optional Diameter Core and Cx/Dx artifacts,
-and the IMS Registration and IMS Session analysis and report artifacts. With
+transaction, dialog and trace artifacts, optional Diameter Core, Cx/Dx and Rx artifacts,
+and the IMS Registration and IMS Session analysis and report artifacts. The Rx analyzer
+writes `diameter-ims-rx-analysis.json` and `diameter-ims-rx-timeline.txt`; the two
+Diameter IMS application analyses are independent and neither rewrites the other. With
 `--with-media`, a `media/` subdirectory additionally contains the SDP Analysis,
 IMS Media Signaling, RTP/RTCP Analysis, RTP source-stream Analysis, SDP/RTP
 transport-correlation, IMS media-session and per-call diagnostic artifacts. No raw
@@ -210,8 +212,8 @@ Each `domain_results` record carries `domain`, `implementation_status`,
 `diagnostic_groups`, `diagnostic_subjects`, `first_abnormal_boundary`,
 `evidence_limitations`, `additional_evidence_needed` and `degradation`. An IMS result
 additionally publishes `ims_evidence` with the SIP and Diameter extraction statuses,
-SIP Event/Transaction/Dialog counts, Cx/Dx observation count, Registration analysis
-status and attempt count, Session analysis status and attempt count, Early/Confirmed
+SIP Event/Transaction/Dialog counts, Cx/Dx observation count, Rx analysis status,
+Rx observation and flow counts, Registration analysis status and attempt count, Session analysis status and attempt count, Early/Confirmed
 Dialog counts, CANCEL and BYE release observation counts. When media execution is
 requested it also publishes `ims_evidence.media` with the media status, per-stage
 statuses, SDP counts and media types, offer/answer exchange counts, RTP/RTCP counts,
@@ -313,6 +315,37 @@ subset can still establish the stream endpoint pair, and the coverage limitation
 published. Bidirectional RTP is matched as an exact mirror pair of UDP streams; a
 conflicting multi-endpoint stream is not used as a candidate and the ambiguity remains
 visible. RTCP components are associated only by exact capture-scoped UDP stream and SSRC reference; ambiguous or unbound components remain explicit.
+
+### Diameter IMS Rx media authorization
+
+When accepted Diameter Core events and transactions are available, the IMS path runs
+`skills/protocol/diameter-ims-rx` independently of Cx/Dx. The Rx analyzer requires the
+exact Rx Application-ID 16777236 and publishes only the reviewed AAR/AAA, RAR/RAA,
+ASR/ASA and STR/STA command families. It consumes Core transaction evidence rather than
+re-implementing Diameter parsing or Request/Answer correlation.
+
+The published evidence keeps the Diameter header error flag, base Result-Code, 3GPP
+Experimental-Result, application result and transaction status independent. A response
+with both a base Result-Code and a 3GPP Experimental-Result is not automatically a
+contradiction. Media-Component-Description and Media-Sub-Component structure is
+published only where the Core decoder proves the child relationship; an undecoded
+grouped AVP is reported as structure-not-proven rather than reconstructed from AVP
+order.
+
+Flow-Description values are inspected internally for association. Public artifacts
+contain only capture-scoped HMAC endpoint references and flow numbers; raw endpoint
+addresses, Session-Id, Subscription-Id and Codec-Data are never published. Codec-Data
+is presence-only. Rx flow evidence may be associated with an accepted SDP media
+section only through exact capture-scoped endpoint equality and a unique candidate.
+RTP association reuses accepted SDP/RTP transport correlation and RTP source-stream
+references. The report distinguishes `RX_AUTHORIZATION_REPORTED`, `RTP_FLOW_OBSERVED` and
+`MEDIA_FLOW_ASSOCIATION_ESTABLISHED`; a successful Rx answer never proves dedicated
+bearer establishment, and `BEARER_ESTABLISHMENT_NOT_PROVEN` is published unless an
+independent accepted artifact establishes it.
+
+An Rx application with no reviewed observations publishes `NO_RX_OBSERVATIONS`; it is
+not a failed IMS analysis. An Rx extraction or application failure is reported in its
+own stage status and never discards successful SIP, Cx/Dx or media evidence.
 
 ### Per-call and per-branch diagnostics
 
@@ -523,6 +556,7 @@ SDP, RTP or Diameter. It never changes a producer outcome.
     ├── registration-review.md
     ├── call-review.md
     ├── media-review.md
+    ├── rx-review.md
     └── unresolved-evidence.md
 ```
 
@@ -560,6 +594,14 @@ Contract guarantees:
   correlations, owned source streams with sequence-integrity counts, duplicate
   observation classifications, receiver-reported RTCP evidence and temporal status. It
   produces no MOS, confirmed packet loss, two-way-audio or call-success verdict.
+- Rx review publishes the AAR/AAA, RAR/RAA, ASR/ASA and STR/STA inventory, media
+  components, sub-components, flow descriptions, Codec-Data presence, Specific-Action
+  values, authorization results, Rx-to-SDP and Rx-to-RTP flow association, and the
+  bearer-evidence boundary. An Rx 2xxx is an observed authorization response, never
+  `BEARER_ESTABLISHMENT_SUCCESS`, `RTP_DELIVERY_SUCCESS`, two-way audio or call success.
+  A flow association requires exact capture-scoped endpoint equality and a unique SDP
+  media candidate; a restrictive SDP direction without a proven owner remains a
+  candidate and is never promoted.
 - Conservation is explicit. Each collection publishes `produced`, `published` and
   `omitted` counts and a `conserved` flag; a truncated review never claims full
   coverage. Producer-declared totals, review-published counts and review-omitted counts
@@ -583,7 +625,8 @@ challenge/retry captured end-to-end remains a separate future acceptance target.
 
 Acceptance gates for this capability are `IMS_REVIEW_PACK_GENERATED`,
 `REAL_CAPTURE_REVIEW_VERIFIED`, `REGISTRATION_REVIEW_VERIFIED`, `CALL_REVIEW_VERIFIED`,
-`MEDIA_REVIEW_VERIFIED`, `UNBOUND_RESPONSE_REVIEW_VERIFIED`,
+`MEDIA_REVIEW_VERIFIED`, `RX_REVIEW_PACK_GENERATED`, `RX_TO_SDP_FLOW_ASSOCIATION_VERIFIED`,
+`RX_TO_RTP_FLOW_ASSOCIATION_VERIFIED`, `UNBOUND_RESPONSE_REVIEW_VERIFIED`,
 `REGISTRATION_CANDIDATE_STATUS_INTEGRITY_VERIFIED`, `SOURCE_FRAME_NAVIGATION_VERIFIED`,
 `CROSS_ARTIFACT_PROVENANCE_VERIFIED`, `COUNT_AND_OMISSION_CONSERVATION_VERIFIED`,
 `EXISTING_DIAGNOSTIC_SEMANTICS_PRESERVED`, `OFFLINE_ANALYSIS_VERIFIED`,
@@ -893,9 +936,10 @@ SIP registration, Diameter Cx/Dx and SIP session inventories remain independent;
 subscriber identity bridge is introduced and cross-protocol association remains
 `NOT_ESTABLISHED`.
 
-Diameter Rx, Diameter charging, IMS session modification, IMS subscriber-identity
-bridging and end-to-end IMS root-cause fault isolation remain planned and are not
-advertised as implemented. SDP/RTP media composition and per-call logical diagnostics
+Diameter Rx media-authorization evidence is implemented through `diameter-ims-rx` and
+remains separate from bearer establishment and media delivery. Diameter charging, IMS
+session modification, IMS subscriber-identity bridging and end-to-end IMS root-cause
+fault isolation remain planned and are not advertised as implemented. SDP/RTP media composition and per-call logical diagnostics
 are implemented only in the offline `--with-media` path. EPC remains the
 bounded path described in section 10.
 

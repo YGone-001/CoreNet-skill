@@ -86,8 +86,39 @@ independent calls, conflicting identity, full-versus-truncated conservation, an 
 optional media stage, an empty SIP or registration inventory, deterministic replay,
 report/JSON agreement, privacy of identities and credentials, and atomic output with
 overwrite protection. The validator additionally checks the unified CLI exposes
-`--review-pack`, the eight pack files are produced, and each collection satisfies
-`produced = published + omitted`.
+`--review-pack`, the nine pack files are produced including `rx-review.md`, and each
+collection satisfies `produced = published + omitted`.
+
+The `diameter-ims-rx` Protocol tests cover exact Rx Application-ID 16777236 identity,
+the same command code under an unrelated Application-ID, unsupported Rx commands
+preserved without invented semantics, unknown Application-ID preservation, matched and
+open AAR/AAA, response-only AAA, ambiguous answers, RAR/RAA, ASR/ASA and STR/STA,
+Command-Code and transport mismatch rejection, and missing Core transaction coverage.
+AVP tests cover code plus Vendor-ID plus vendor-specific-flag matching, wrong Vendor-ID
+rejection, Vendor-ID 13019 isolation as a separate namespace, decoder-proven
+Media-Component-Description and Media-Sub-Component children, undecoded grouped AVPs,
+truncation, repeated AVPs, unknown mandatory AVPs and sensitive-value redaction. Result
+tests cover base 2001, a reviewed 3GPP Experimental-Result, valid dual-result
+responses that are not conflicts, invalid and unreviewed result namespaces, duplicate
+and missing result evidence, and header E-bit independence. Flow tests cover absent
+endpoint keys, keyed capture-scoped endpoint references, and malformed Flow-Description
+without publishing raw endpoints. `scripts/validate-diameter-ims-rx.py` checks the
+standalone contract, schema, determinism and Core privacy compatibility.
+
+The Rx-to-SDP/RTP association tests in `tests/test_ims_rx_correlation.py` cover exact
+flow-to-SDP endpoint matching and RTP source-stream association, endpoint mismatch,
+multiple SDP candidates, independent multiple Rx flows, inactive-direction rejection,
+restrictive SDP direction remaining a candidate, timestamp-proximity rejection, a
+Session-Id/Call-ID false-match rejection, missing endpoint references, Rx without RTP,
+RTP without Rx, cross-capture reference rejection and the rule that an Rx authorization
+never infers bearer establishment. The Rx review tests in `tests/test_ims_rx_review.py`
+cover `rx-review.md` generation, source-frame navigation, `NO_RX_OBSERVATIONS`
+preservation, an unreadable Rx artifact that does not invalidate SIP evidence,
+cross-capture artifact rejection, deterministic replay, JSON/Markdown agreement and
+privacy of raw Session-Id, Subscription-Id and Flow-Description values. Workflow tests
+cover an Rx application failure that preserves successful SIP and Cx/Dx inventories
+and an empty Rx inventory that is not reported as a failed IMS analysis. Fixtures are
+synthetic and sanitized.
 
 ## Golden Capture Differential Benchmark
 

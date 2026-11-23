@@ -34,6 +34,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+import ims_rx_correlation
+
 REVIEW_SCHEMA_VERSION = "1.0"
 REVIEW_NAME = "ims-evidence-review"
 REVIEW_VERSION = "1.0"
@@ -168,6 +170,8 @@ ARTIFACT_SPECS: tuple[tuple[str, str], ...] = (
     ("sip_dialogs", "sip-dialogs.json"),
     ("registration", "ims-registration-analysis.json"),
     ("session", "ims-session-analysis.json"),
+    ("rx_analysis", "diameter-ims-rx-analysis.json"),
+    ("sdp_analysis", "media/sdp-analysis.json"),
     ("call_diagnostics", "media/ims-call-diagnostics.json"),
     ("rtp_stream", "media/rtp-stream-analysis.json"),
     ("transport_correlation", "media/sdp-rtp-transport.json"),
@@ -391,6 +395,16 @@ def build_navigation(sources: dict[str, Any]) -> dict[str, Any]:
         for item in _list(_dict(documents.get("rtp_stream")).get("source_streams"))
         if isinstance(item.get("source_stream_reference"), str)
     }
+    rx_observations = {
+        item["observation_reference"]: item
+        for item in _list(_dict(documents.get("rx_analysis")).get("observations"))
+        if isinstance(item.get("observation_reference"), str)
+    }
+    rx_flows = {
+        item["flow_reference"]: item
+        for item in _list(_dict(_dict(documents.get("rx_analysis")).get("flow_inventory")).get("flows"))
+        if isinstance(item.get("flow_reference"), str)
+    }
     return {
         "capture": capture,
         "events": events,
@@ -401,6 +415,8 @@ def build_navigation(sources: dict[str, Any]) -> dict[str, Any]:
         "session_attempts": session_attempts,
         "logical_calls": logical_calls,
         "streams": streams,
+        "rx_observations": rx_observations,
+        "rx_flows": rx_flows,
         "raw_event_count": len(raw_events),
         "duplicate_event_references": duplicate_event_references,
     }
@@ -443,6 +459,28 @@ def resolve_reference(navigation: dict[str, Any], reference: Any) -> dict[str, A
             "last_frame_number": _int(stream.get("last_frame_number")),
             "protocol": "RTP",
             "message_type": "RTP_SOURCE_STREAM",
+        }
+    if reference.startswith("diameter-rx-flow:"):
+        flow = navigation["rx_flows"].get(reference)
+        if flow is None:
+            return {"status": "UNRESOLVED", "reference": reference, "frame_number": None}
+        return {
+            "status": "RESOLVED",
+            "reference": reference,
+            "frame_number": _reference_frame(flow.get("source_event_reference")),
+            "protocol": "Diameter",
+            "message_type": "DIAMETER_RX_FLOW",
+        }
+    if reference.startswith("diameter-ims-rx:"):
+        observation = navigation["rx_observations"].get(reference)
+        if observation is None:
+            return {"status": "UNRESOLVED", "reference": reference, "frame_number": None}
+        return {
+            "status": "RESOLVED",
+            "reference": reference,
+            "frame_number": _int(observation.get("request_frame")) or _int(observation.get("answer_frame")),
+            "protocol": "Diameter",
+            "message_type": observation.get("request_message_name"),
         }
     event = navigation["events"].get(reference)
     if event is not None:
@@ -700,6 +738,43 @@ def build_evidence_index(sources: dict[str, Any], navigation: dict[str, Any]) ->
                 association_status=stream.get("endpoint_evidence_status"),
                 missing_evidence=stream.get("missing_evidence"),
                 conflict_evidence=stream.get("conflict_findings"),
+            )
+        )
+    for reference, observation in navigation["rx_observations"].items():
+        push(
+            _evidence_entry(
+                sources,
+                navigation,
+                artifact_type="rx_analysis",
+                reference=reference,
+                subject_reference=_text(observation.get("transaction_reference")),
+                procedure_type=observation.get("request_message_name"),
+                evidence_status=observation.get("procedure_outcome"),
+                association_status=observation.get("correlation_status"),
+                reason_code=(
+                    (observation.get("result") or {}).get("status")
+                    if (observation.get("result") or {}).get("status") != "SINGLE_BASE"
+                    else None
+                ),
+                missing_evidence=observation.get("missing_evidence"),
+            )
+        )
+    for reference, flow in navigation["rx_flows"].items():
+        push(
+            _evidence_entry(
+                sources,
+                navigation,
+                artifact_type="rx_analysis",
+                reference=reference,
+                subject_reference=_text(flow.get("flow_reference")),
+                procedure_type="DIAMETER_RX_FLOW",
+                evidence_status=flow.get("flow_description_status"),
+                association_status=flow.get("endpoint_reference_status"),
+                reason_code=(
+                    None
+                    if flow.get("endpoint_reference_status") == "ESTABLISHED"
+                    else "FLOW_ENDPOINT_REFERENCE_UNAVAILABLE"
+                ),
             )
         )
 
@@ -1511,6 +1586,7 @@ def build_unresolved_review(
     registration_review: dict[str, Any],
     call_review: dict[str, Any],
     media_review: dict[str, Any],
+    rx_review: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     diagnostics = _dict(sources["documents"].get("call_diagnostics"))
     unresolved: list[dict[str, Any]] = []
@@ -1589,6 +1665,58 @@ def build_unresolved_review(
                     "next_check": "Capture the SIP message that carries the matching SDP body for this call.",
                 }
             )
+    for flow in _list((rx_review or {}).get("flows")):
+        status = flow.get("media_flow_association")
+        if status == "MEDIA_FLOW_ASSOCIATION_ESTABLISHED":
+            continue
+        sdp_status = flow.get("sdp_association_status")
+        if sdp_status == "MATCHED":
+            category = "RX_FLOW_TO_RTP_NOT_OBSERVED"
+            reason_code = flow.get("rtp_reason_code") or "NO_RTP_SOURCE_STREAM_FOR_MATCHED_SDP_MEDIA"
+            next_check = (
+                "Capture the RTP source stream for the matched SDP media, or confirm that "
+                "the capture does not carry media."
+            )
+        elif sdp_status == "AMBIGUOUS":
+            category = "RX_FLOW_TO_SDP_AMBIGUOUS"
+            reason_code = flow.get("sdp_reason_code") or "MULTIPLE_SDP_MEDIA_CANDIDATES"
+            next_check = "Capture branch or session evidence that selects one SDP media candidate."
+        elif sdp_status == "CANDIDATE":
+            category = "RX_FLOW_TO_SDP_CANDIDATE"
+            reason_code = flow.get("sdp_reason_code") or "SDP_DIRECTION_REQUIRES_OWNER_EVIDENCE"
+            next_check = "Capture SDP offer/answer owner evidence that resolves the media direction."
+        elif sdp_status == "INSUFFICIENT_EVIDENCE":
+            category = "RX_FLOW_ENDPOINT_REFERENCE_UNAVAILABLE"
+            reason_code = flow.get("sdp_reason_code") or "FLOW_ENDPOINT_REFERENCE_UNAVAILABLE"
+            next_check = "Provide the capture-scoped endpoint key used for SDP and Rx endpoint references."
+        else:
+            category = "RX_FLOW_TO_SDP_NOT_ESTABLISHED"
+            reason_code = flow.get("sdp_reason_code") or "NO_SDP_MEDIA_ENDPOINT_MATCH"
+            next_check = (
+                "Capture the SDP media section for this Rx flow, or confirm that the flow "
+                "has no SDP counterpart in this capture."
+            )
+        unresolved.append(
+            {
+                "category": category,
+                "reference": flow.get("flow_reference") or (rx_review or {}).get("observation_count"),
+                "reason_code": reason_code,
+                "frame_number": flow.get("source_frame"),
+                "next_check": next_check,
+            }
+        )
+    if (rx_review or {}).get("status") == "COMPLETED" and not _list((rx_review or {}).get("flows")):
+        unresolved.append(
+            {
+                "category": "RX_FLOW_STRUCTURE_NOT_DECODED",
+                "reference": (rx_review or {}).get("observation_count"),
+                "reason_code": "MEDIA_COMPONENT_DESCRIPTION_NOT_DECODED",
+                "next_check": (
+                    "Capture a decoder-proven Media-Component-Description to enable Rx-to-SDP and "
+                    "Rx-to-RTP flow association."
+                ),
+            }
+        )
 
     deduped: list[dict[str, Any]] = []
     seen: set[tuple[Any, Any, Any]] = set()
@@ -1622,6 +1750,213 @@ def build_unresolved_review(
 # ---------------------------------------------------------------------------
 
 
+def build_rx_review(sources: dict[str, Any], navigation: dict[str, Any]) -> dict[str, Any]:
+    documents = sources["documents"]
+    rx = _dict(documents.get("rx_analysis"))
+    if not rx:
+        return {
+            "status": "NOT_OBSERVED",
+            "observation_count": 0,
+            "observations": [],
+            "flows": [],
+            "association": {"status": "NOT_OBSERVED", "flows": [], "sdp_association_counts": {}},
+            "note": "No accepted Diameter IMS Rx artifact was produced for this capture.",
+        }
+    observations = _list(rx.get("observations"))
+    association = ims_rx_correlation.build_rx_association(
+        rx,
+        _dict(documents.get("sdp_analysis")) or None,
+        _dict(documents.get("transport_correlation")) or None,
+    )
+    published: list[dict[str, Any]] = []
+    for observation in observations[:MAX_SUBJECTS]:
+        result = _dict(observation.get("result"))
+        media = _dict(observation.get("media_authorization"))
+        frames = [
+            frame
+            for frame in (
+                _int(observation.get("request_frame")),
+                _int(observation.get("answer_frame")),
+            )
+            if isinstance(frame, int)
+        ]
+        published.append(
+            {
+                "observation_reference": _text(observation.get("observation_reference")),
+                "command_name": _text(observation.get("command_name")),
+                "request_message_name": _text(observation.get("request_message_name")),
+                "answer_message_name": _text(observation.get("answer_message_name")),
+                "transaction_reference": _text(observation.get("transaction_reference")),
+                "correlation_status": _text(observation.get("correlation_status")),
+                "request_frame": _int(observation.get("request_frame")),
+                "answer_frame": _int(observation.get("answer_frame")),
+                "procedure_outcome": _text(observation.get("procedure_outcome")),
+                "result_status": _text(result.get("status")),
+                "base_result_codes": _list(result.get("base_result_codes"))[:MAX_REFS_PER_SUBJECT],
+                "experimental_result_codes": _list(result.get("experimental_result_codes"))[:MAX_REFS_PER_SUBJECT],
+                "media_component_count": _int(media.get("media_component_count")),
+                "media_sub_component_count": _int(media.get("media_sub_component_count")),
+                "flow_description_count": _int(media.get("flow_description_count")),
+                "codec_data_present": bool(media.get("codec_data_present")),
+                "specific_actions": _list(media.get("specific_actions"))[:MAX_REFS_PER_SUBJECT],
+                "structure_proven": bool(media.get("structure_proven")),
+                "undecoded_component_count": _int(media.get("undecoded_component_count")),
+                "bearer_evidence_status": _text(observation.get("bearer_evidence_status")),
+                "rtp_delivery_status": _text(observation.get("rtp_delivery_status")),
+                "missing_evidence": _list(observation.get("missing_evidence"))[:MAX_REFS_PER_SUBJECT],
+                "wireshark_filter": _wireshark_filter(frames),
+            }
+        )
+    flow_association = _list(association.get("flows"))
+    matched_sdp = sum(1 for item in flow_association if item.get("sdp_association_status") == "MATCHED")
+    matched_rtp = sum(
+        1 for item in flow_association if item.get("media_flow_association") == "MEDIA_FLOW_ASSOCIATION_ESTABLISHED"
+    )
+    rx_to_rtp_verified = matched_rtp > 0
+    return {
+        "status": "COMPLETED" if observations else "NO_RX_OBSERVATIONS",
+        "observation_count": len(observations),
+        "published_observation_count": len(published),
+        "omitted_observation_count": max(0, len(observations) - len(published)),
+        "application_id": _int(_dict(rx.get("capability")).get("application_id")),
+        "command_inventory": _list(rx.get("command_inventory"))[:MAX_SUBJECTS],
+        "endpoint_key_status": _text(_dict(rx.get("flow_inventory")).get("endpoint_key_status")),
+        "flow_count": _int(_dict(rx.get("flow_inventory")).get("flow_count")),
+        "observations": published,
+        "flows": flow_association[:MAX_SUBJECTS],
+        "association": {
+            "status": association.get("status"),
+            "sdp_association_counts": association.get("sdp_association_counts") or {},
+            "flow_count": association.get("flow_count"),
+            "rx_authorization_reported": association.get("rx_authorization_reported"),
+            "rx_to_sdp_association": "VERIFIED" if matched_sdp else "NOT_ESTABLISHED",
+            "rx_to_rtp_association": "VERIFIED" if rx_to_rtp_verified else "NOT_ESTABLISHED",
+            "rx_authorization_reported_but_media_not_established": bool(observations) and not matched_rtp,
+        },
+        "interpretation": [
+            "RX_AUTHORIZATION_REPORTED is an observed Diameter response, not BEARER_ESTABLISHMENT_SUCCESS or RTP_DELIVERY_SUCCESS.",
+            "A flow association requires exact capture-scoped endpoint equality and a unique SDP media candidate.",
+            "No association is made by timestamp proximity or by joining a Diameter Session-Id to a SIP Call-ID.",
+        ],
+    }
+
+
+def render_rx_markdown(review: dict[str, Any]) -> str:
+    lines = ["# Rx Media Authorization Review", ""]
+    if review.get("status") == "NOT_OBSERVED":
+        lines.append(f"Rx review is not observed: {_md_escape(review.get('note'))}")
+        return "\n".join(lines).rstrip() + "\n"
+    lines.append(
+        f"Rx observations: {review.get('observation_count')} | flows: {review.get('flow_count')} | "
+        f"Rx-to-SDP: {review['association'].get('rx_to_sdp_association')} | "
+        f"Rx-to-RTP: {review['association'].get('rx_to_rtp_association')}"
+    )
+    lines.extend(
+        [
+            "",
+            "An Rx 2xxx is an observed Diameter authorization response. It is not proof of "
+            "bearer establishment, RTP delivery or two-way audio.",
+            "",
+            "## A. Rx transaction inventory",
+            "",
+            "| Observation | Command | Status | Request frame | Answer frame | Result | Outcome |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+        ]
+    )
+    for observation in review.get("observations", []):
+        lines.append(
+            f"| {_md_escape(observation.get('observation_reference'))} | "
+            f"{_md_escape(observation.get('request_message_name'))}/{_md_escape(observation.get('answer_message_name'))} | "
+            f"{_md_escape(observation.get('correlation_status'))} | {_md_escape(observation.get('request_frame'))} | "
+            f"{_md_escape(observation.get('answer_frame'))} | "
+            f"{_md_escape(observation.get('base_result_codes') or observation.get('experimental_result_codes'))} | "
+            f"{_md_escape(observation.get('procedure_outcome'))} |"
+        )
+    lines.extend(["", "## B. Media authorization inventory", ""])
+    lines.extend(
+        [
+            "| Observation | Components | Sub-components | Flow descriptions | Codec-Data | Structure proven | Undecoded |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+        ]
+    )
+    for observation in review.get("observations", []):
+        lines.append(
+            f"| {_md_escape(observation.get('observation_reference'))} | "
+            f"{_md_escape(observation.get('media_component_count'))} | "
+            f"{_md_escape(observation.get('media_sub_component_count'))} | "
+            f"{_md_escape(observation.get('flow_description_count'))} | "
+            f"{observation.get('codec_data_present')} | {observation.get('structure_proven')} | "
+            f"{_md_escape(observation.get('undecoded_component_count'))} |"
+        )
+    lines.extend(["", "## C. Cross-layer media evidence", ""])
+    if review.get("flows"):
+        lines.extend(
+            [
+                "| Rx flow | Source frame | Direction | Rx-to-SDP | SDP media (frame/index) | Rx-to-RTP | RTP streams | Media flow |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        for flow in review["flows"]:
+            media = ", ".join(
+                f"{candidate.get('frame_number')}/{candidate.get('media_index')}"
+                for candidate in flow.get("sdp_candidates", [])
+            ) or "none"
+            lines.append(
+                f"| {_md_escape(flow.get('flow_reference'))} | {_md_escape(flow.get('source_frame'))} | {_md_escape(flow.get('flow_direction'))} | "
+                f"{_md_escape(flow.get('sdp_association_status'))} ({_md_escape(flow.get('sdp_reason_code'))}) | "
+                f"{_md_escape(media)} | {_md_escape(flow.get('rtp_association_status'))} | "
+                f"{_md_escape(flow.get('rtp_stream_references'))} | {_md_escape(flow.get('media_flow_association'))} |"
+            )
+    else:
+        lines.append(
+            "No decoded Rx flow was available for association. "
+            f"Endpoint key status: {_md_escape(review.get('endpoint_key_status'))}. "
+            "An undecoded Media-Component-Description cannot produce a proven flow association."
+        )
+    lines.append("")
+    lines.append(f"Bearer evidence: every observation reports `BEARER_ESTABLISHMENT_NOT_PROVEN`.")
+    lines.extend(["", "## D. Operator interpretation", ""])
+    lines.append(f"- Observed evidence: {review.get('observation_count')} Rx observation(s).")
+    lines.append(
+        f"- Established relationships: Rx-to-SDP {review['association'].get('rx_to_sdp_association')}, "
+        f"Rx-to-RTP {review['association'].get('rx_to_rtp_association')}."
+    )
+    lines.append(
+        "- Interpretation boundary: " + " ".join(review.get("interpretation") or [])
+    )
+    missing = sorted(
+        {
+            code
+            for observation in review.get("observations", [])
+            for code in observation.get("missing_evidence") or []
+        }
+    )
+    lines.append(
+        "- First missing/conflicting evidence: "
+        + (", ".join(missing) if missing else "none recorded; an undecoded grouped AVP limits flow association")
+    )
+    frames = sorted(
+        {
+            frame
+            for observation in review.get("observations", [])
+            for frame in (observation.get("request_frame"), observation.get("answer_frame"))
+            if isinstance(frame, int)
+        }
+    )
+    helper = _wireshark_filter(frames)
+    if helper["filter"]:
+        lines.append("- Exact source frames:")
+        lines.append("")
+        lines.append("```text")
+        lines.append(helper["filter"])
+        lines.append("```")
+    lines.append(
+        "- Next local checks: capture a decoder-proven Media-Component-Description/Flow-Description, "
+        "and provide the matching SDP and RTP transport evidence for the same branch."
+    )
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def _collection_conservation(
     produced: Any, published: Any, omitted: Any
 ) -> dict[str, Any]:
@@ -1646,7 +1981,9 @@ def build_manifest(
     *,
     overall_execution_status: str | None,
     media_status: str | None,
+    rx_review: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    rx_review = rx_review or {}
     diagnostics = _dict(sources["documents"].get("call_diagnostics"))
     transactions = _dict(sources["documents"].get("sip_transactions"))
     dialogs = _dict(sources["documents"].get("sip_dialogs"))
@@ -1704,6 +2041,11 @@ def build_manifest(
             unresolved_review.get("published_unresolved_count"),
             unresolved_review.get("omitted_unresolved_count"),
         ),
+        "rx_observations": _collection_conservation(
+            rx_review.get("observation_count", 0),
+            rx_review.get("published_observation_count", 0),
+            rx_review.get("omitted_observation_count", 0),
+        ),
     }
     rejected_artifacts = [
         entry
@@ -1727,6 +2069,13 @@ def build_manifest(
         "media_status": media_status,
         "source_artifacts": sources["artifacts"],
         "collections": collections,
+        "rx_evidence": {
+            "status": rx_review.get("status"),
+            "observation_count": rx_review.get("observation_count", 0),
+            "flow_count": rx_review.get("flow_count", 0),
+            "endpoint_key_status": rx_review.get("endpoint_key_status"),
+            "association": rx_review.get("association") or {},
+        },
         "review_complete": complete,
         "coverage": {
             "complete": complete,
@@ -1765,6 +2114,7 @@ def render_index_markdown(
     call_review: dict[str, Any],
     media_review: dict[str, Any],
     unresolved_review: dict[str, Any],
+    rx_review: dict[str, Any] | None = None,
 ) -> str:
     lines = [
         f"# IMS Evidence Review — {_md_escape(manifest['capture']['name'])}",
@@ -1789,6 +2139,7 @@ def render_index_markdown(
             "| `registration-review.md` | Registration procedures, CSeq and challenge/retry status |",
             "| `call-review.md` | Logical calls, transactions, branches and outcomes |",
             "| `media-review.md` | Offer/Answer, transport, RTP and RTCP evidence |",
+            "| `rx-review.md` | Diameter Rx authorization and media-flow evidence |",
             "| `unresolved-evidence.md` | Unbound, ambiguous and missing evidence with next checks |",
             "| `evidence-index.json` | Every accepted reference and its navigation status |",
             "| `manifest.json` | Machine-readable provenance and conservation counts |",
@@ -1814,6 +2165,9 @@ def render_index_markdown(
             f"- Calls: {call_summary.get('logical_call_count', 0)} logical call(s), "
             f"{call_summary.get('accepted_logical_call_count', 0)} grouping-accepted.",
             f"- Media: {media_review.get('status')} with {media_review.get('published_source_stream_count', 0)} published source stream(s).",
+            f"- Rx: {(rx_review or {}).get('status')} with {(rx_review or {}).get('observation_count', 0)} observation(s), "
+            f"Rx-to-SDP {(((rx_review or {}).get('association') or {}).get('rx_to_sdp_association'))}, "
+            f"Rx-to-RTP {(((rx_review or {}).get('association') or {}).get('rx_to_rtp_association'))}.",
             f"- Unresolved evidence items: {unresolved_review.get('published_unresolved_count', 0)} published.",
         ]
     )
@@ -2073,7 +2427,7 @@ def render_call_markdown(review: dict[str, Any]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_media_markdown(review: dict[str, Any]) -> str:
+def render_media_markdown(review: dict[str, Any], rx_review: dict[str, Any] | None = None) -> str:
     lines = ["# Media Review", ""]
     if review.get("status") == "NOT_OBSERVED":
         lines.append(f"Media review is not observed: {_md_escape(review.get('message'))}")
@@ -2123,6 +2477,18 @@ def render_media_markdown(review: dict[str, Any]) -> str:
                 lines.append(f"  - {_md_escape(item)}")
     lines.append("")
     lines.append("Duplicate observation summary: " + _md_escape((review.get("duplicate_observation") or {}).get("classification_counts")))
+    if rx_review and rx_review.get("status") not in (None, "NOT_OBSERVED"):
+        association = rx_review.get("association") or {}
+        lines.append("")
+        lines.append("## Rx media authorization cross-layer")
+        lines.append(
+            f"- Rx observations: {rx_review.get('observation_count')} | flows: {rx_review.get('flow_count')} | "
+            f"Rx-to-SDP: {association.get('rx_to_sdp_association')} | Rx-to-RTP: {association.get('rx_to_rtp_association')}"
+        )
+        lines.append(
+            "- RX_AUTHORIZATION_REPORTED is not RTP_FLOW_OBSERVED and is not MEDIA_FLOW_ASSOCIATION_ESTABLISHED. "
+            "See `rx-review.md` for per-flow evidence."
+        )
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -2169,8 +2535,9 @@ def build_review_pack(
     registration_review = build_registration_review(sources, navigation)
     call_review = build_call_review(sources, navigation)
     media_review = build_media_review(sources, navigation)
+    rx_review = build_rx_review(sources, navigation)
     unresolved_review = build_unresolved_review(
-        sources, navigation, registration_review, call_review, media_review
+        sources, navigation, registration_review, call_review, media_review, rx_review
     )
     manifest = build_manifest(
         sources,
@@ -2181,17 +2548,19 @@ def build_review_pack(
         unresolved_review,
         overall_execution_status=overall_execution_status,
         media_status=media_status,
+        rx_review=rx_review,
     )
     return {
         "index.md": render_index_markdown(
-            manifest, registration_review, call_review, media_review, unresolved_review
+            manifest, registration_review, call_review, media_review, unresolved_review, rx_review
         ),
         "manifest.json": json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         "evidence-index.json": json.dumps(evidence_index, indent=2, sort_keys=True) + "\n",
         "signaling-timeline.md": render_timeline_markdown(sources, navigation),
         "registration-review.md": render_registration_markdown(registration_review),
         "call-review.md": render_call_markdown(call_review),
-        "media-review.md": render_media_markdown(media_review),
+        "media-review.md": render_media_markdown(media_review, rx_review),
+        "rx-review.md": render_rx_markdown(rx_review),
         "unresolved-evidence.md": render_unresolved_markdown(unresolved_review),
     }
 
@@ -2214,6 +2583,7 @@ def review_pack_summary(files: dict[str, str]) -> dict[str, Any]:
         "unresolved_entry_count": evidence_index["unresolved_entry_count"],
         "cross_capture_entry_count": evidence_index["cross_capture_entry_count"],
         "artifact_hashes": manifest["artifact_hashes"],
+        "rx_evidence": manifest.get("rx_evidence"),
     }
 
 

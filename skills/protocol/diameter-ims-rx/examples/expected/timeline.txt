@@ -1,0 +1,9 @@
+Diameter IMS Rx application timeline
+capture(s): ims-rx-synthetic.pcapng
+
+frame 1: AAR/AAA AA status=MATCHED result=[2001] outcome=AUTHORIZATION_SUCCESS_RESPONSE_OBSERVED media_components=2 flows=2
+frame 3: RAR/RAA Re-Auth status=MATCHED result=[2001] outcome=RE_AUTH_SUCCESS_RESPONSE_OBSERVED media_components=1 flows=1
+frame 5: ASR/ASA Abort-Session status=MATCHED result=[2001] outcome=ABORT_SUCCESS_RESPONSE_OBSERVED media_components=0 flows=0
+frame 7: STR/STA Session-Termination status=MATCHED result=[2001] outcome=TERMINATION_SUCCESS_RESPONSE_OBSERVED media_components=0 flows=0
+
+Bearer establishment, RTP delivery and audio success are never inferred from Rx.

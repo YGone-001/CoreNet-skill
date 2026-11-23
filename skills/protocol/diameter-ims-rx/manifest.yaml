@@ -1,0 +1,60 @@
+name: "diameter-ims-rx"
+version: "0.1.0"
+category: protocol
+description: "Bounded Diameter Rx (TS 29.214) application and media-authorization evidence over accepted diameter-core events and transactions: Application-ID 16777236 command identity for AAR/AAA, RAR/RAA, ASR/ASA and STR/STA, reviewed AVP presence with exact code/vendor identity, decoder-proven Media-Component-Description and Media-Sub-Component structure, Flow-Description direction with capture-scoped HMAC endpoint references, independent base and 3GPP Experimental-Result namespaces, and explicit non-assertion of bearer, RTP or media-delivery success."
+scope:
+  includes:
+    - "Rx Application-ID 16777236 command identity for AA (265), Re-Auth (258), Abort-Session (274) and Session-Termination (275)"
+    - "reviewed Rx AVP presence, occurrence counts and decoder-proven grouped child structure"
+    - "media-component, sub-component and flow-description counts with Codec-Data presence and Specific-Action"
+    - "Flow-Description direction and capture-scoped HMAC endpoint references for cross-layer association"
+    - "independent header-error, base Result-Code, 3GPP Experimental-Result, application-result and transaction-status dimensions"
+    - "exact Diameter Core frame, occurrence and transaction provenance"
+  excludes:
+    - "Diameter base-header, AVP structure, transport association and Request/Answer correlation parsing"
+    - "Gx, Cx/Dx, Sh, Ro/Gy or other Diameter application semantics"
+    - "bearer establishment, RTP delivery, QoS, audio or call-success verdicts"
+    - "Session-Id to SIP Call-ID joins or subscriber identity bridging"
+    - "raw Session-Id, Subscription-Id, identity, Flow-Description endpoint or Codec-Data publication"
+dependencies:
+  required:
+    - "diameter-core >=0.1.0"
+  optional:
+    - "sdp-rtp endpoint HMAC helper (capture-scoped flow endpoint references)"
+inputs:
+  - "diameter-core event JSONL"
+  - "diameter-core transaction JSON"
+  - "optional owner-only 32-byte HMAC key and capture SHA-256"
+outputs:
+  - "Diameter IMS Rx analysis JSON (schemas/diameter-ims-rx-analysis.schema.json)"
+  - "Rx application timeline text"
+protocols:
+  - "Diameter"
+interfaces: []
+network_functions: []
+evidence_levels:
+  - "OBSERVED"
+  - "DERIVED"
+  - "INFERRED"
+  - "HYPOTHESIS"
+  - "CONFIRMED"
+upstream:
+  repository: null
+  path: null
+  commit: null
+  license: null
+  local_modifications: "Original CoreNet Protocol-layer package; no upstream material imported."
+testing:
+  fixtures:
+    - "examples/core/events.jsonl"
+    - "examples/core/transactions.json"
+  expected_results:
+    - "examples/expected/analysis.json"
+    - "examples/expected/timeline.txt"
+references:
+  - "references/standards.md"
+  - "references/commands.md"
+  - "references/avp-reference.md"
+  - "references/evidence-model.md"
+  - "references/privacy.md"
+  - "references/failure-cases.md"

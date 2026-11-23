@@ -102,7 +102,7 @@ NGAP mobility-adjacent procedures (RAN Status Transfer and similar), broader
 5GC mobility beyond the bounded handover/path-switch Domain analysis (UPF
 relocation, inter-system and 5GS-EPS mobility, RAN Status Transfer Domain
 semantics), remaining
-5GC SBI services, GTP-U on N9/S1-U/S5-S8-U, remaining protocol work (RTP media QoS and Diameter IMS Sh/Rx/charging), IMS session modification and media-domain analysis,
+5GC SBI services, GTP-U on N9/S1-U/S5-S8-U, remaining protocol work (RTP media QoS and Diameter IMS Sh/charging), IMS session modification and media-domain analysis,
 broader EPC procedures (bearer and session lifecycle, Diameter EPC, cross-interface session association, end-to-end EPC diagnosis),
 implementation-specific mappings, or root-cause hypothesis reasoning and deeper
 diagnosis orchestration.
@@ -129,9 +129,9 @@ CoreNet Skill focuses on network signaling evidence analysis rather than impleme
 
 ## EPC, IMS, 5GC, and Diameter
 
-EPC procedures reuse NAS-EPS, S1AP, the implemented GTPv2-C session-control Skill, GTP-U, and Diameter EPC. IMS registration and session evidence reuse the implemented SIP Protocol Skill (including its bounded Dialog evidence), the implemented Diameter IMS Cx/Dx Protocol Skill, the implemented IMS Registration Domain Skill and the implemented IMS Session Domain Skill; bounded SDP and RTP/RTCP packet evidence exists as standalone Protocol Skills; the standalone `sdp-rtp-transport` Correlation Skill matches accepted SDP media transport endpoints with observed RTP UDP streams by capture-scoped HMAC endpoint equality, the standalone `ims-media-signaling` Domain Skill associates accepted SIP session attempts and independent dialog branches with accepted SDP messages, and the standalone `ims-media-session` Domain Skill composes IMS Session, IMS Media Signaling, SDP Analysis and transport-correlation evidence into branch-scoped media transport observations without a temporal or media-delivery verdict; these Skills are not yet integrated into that path. RTP stream reconstruction is implemented as the standalone `rtp-stream` Protocol Skill; RTP media QoS, Diameter Charging, session modification and media-domain analysis remain future work. 5GC procedures reuse NAS-5GS, NGAP, PFCP, GTP-U, and SBI/HTTP2.
+EPC procedures reuse NAS-EPS, S1AP, the implemented GTPv2-C session-control Skill, GTP-U, and Diameter EPC. IMS registration and session evidence reuse the implemented SIP Protocol Skill (including its bounded Dialog evidence), the implemented Diameter IMS Cx/Dx Protocol Skill, the implemented IMS Registration Domain Skill and the implemented IMS Session Domain Skill, plus the implemented Diameter IMS Rx Protocol Skill for bounded Rx media-authorization evidence; bounded SDP and RTP/RTCP packet evidence exists as standalone Protocol Skills; the standalone `sdp-rtp-transport` Correlation Skill matches accepted SDP media transport endpoints with observed RTP UDP streams by capture-scoped HMAC endpoint equality, the standalone `ims-media-signaling` Domain Skill associates accepted SIP session attempts and independent dialog branches with accepted SDP messages, and the standalone `ims-media-session` Domain Skill composes IMS Session, IMS Media Signaling, SDP Analysis and transport-correlation evidence into branch-scoped media transport observations without a temporal or media-delivery verdict; these Skills are not yet integrated into that path. RTP stream reconstruction is implemented as the standalone `rtp-stream` Protocol Skill; RTP media QoS, Diameter Charging, session modification and media-domain analysis remain future work. 5GC procedures reuse NAS-5GS, NGAP, PFCP, GTP-U, and SBI/HTTP2.
 
-Diameter is explicitly cross-domain—not an IMS-owned protocol. `diameter-core` owns base-protocol behavior; `diameter-epc` owns bounded S6a/S6d AIR/AIA and ULR/ULA application-message evidence; `diameter-ims` owns bounded Cx/Dx UAR/UAA, SAR/SAA, LIR/LIA, MAR/MAA, RTR/RTA and PPR/PPA application-message evidence; and `diameter-charging` will own shared credit-control semantics and remains planned, together with the Diameter IMS Sh and Rx applications. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Diameter is explicitly cross-domain—not an IMS-owned protocol. `diameter-core` owns base-protocol behavior; `diameter-epc` owns bounded S6a/S6d AIR/AIA and ULR/ULA application-message evidence; `diameter-ims` owns bounded Cx/Dx UAR/UAA, SAR/SAA, LIR/LIA, MAR/MAA, RTR/RTA and PPR/PPA application-message evidence; `diameter-ims-rx` owns bounded Rx AAR/AAA, RAR/RAA, ASR/ASA and STR/STA application-message evidence with decoder-proven media-component and flow structure, capture-scoped flow endpoint references and no bearer or media-delivery verdict; and `diameter-charging` will own shared credit-control semantics and remains planned, together with the Diameter IMS Sh application. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Evidence first
 
@@ -201,7 +201,7 @@ python3 scripts/corenet-analyze.py \
 
 The pack writes `index.md`, `manifest.json`, `evidence-index.json`,
 `signaling-timeline.md`, `registration-review.md`, `call-review.md`,
-`media-review.md` and `unresolved-evidence.md`. Every conclusion resolves to an
+`media-review.md`, `rx-review.md` and `unresolved-evidence.md`. Every conclusion resolves to an
 accepted producer reference and, where the reference carries one, a capture frame
 number, so an operator can navigate from a conclusion to the exact frames to inspect
 with a bounded, frame-number-only Wireshark filter. The review re-publishes accepted
@@ -377,7 +377,7 @@ The repository foundation and six accepted Foundation Skills establish the
 stable investigation-method baseline; GitHub Actions reproduces repository
 validation remotely.
 Future milestones are Packet and Protocol Core (continuing), remaining Diameter IMS
-Sh/Rx and charging, IMS media/QoS, Advanced 5GC Interfaces, and End-to-End Root Cause
+Sh and charging, IMS media/QoS, Advanced 5GC Interfaces, and End-to-End Root Cause
 Analysis; the implemented 5GC, EPC, IMS registration, IMS session and standalone
 IMS SDP media-signaling paths remain bounded evidence capabilities. IMS media QoS, RTP endpoint
 correlation and unified media execution remain planned; RTP source-stream
