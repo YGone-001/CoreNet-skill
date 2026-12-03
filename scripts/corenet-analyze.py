@@ -39,6 +39,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import stat
 import subprocess
 import sys
@@ -956,16 +957,104 @@ def project_primary_boundary(summary: dict[str, Any]) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------
 
 
+SENSITIVE_RUN_DOMAINS = (
+    DOMAIN_5GC,
+    DOMAIN_EPC,
+    DOMAIN_IMS,
+    "diameter-gx",
+    "ims-epc-correlation",
+)
+
+# The cross-layer artifact is a published conclusion that the final report
+# references, so it is hardened but not removed. Raw protocol and media
+# intermediates are removed after the outputs have been written.
+CLEANUP_RUN_DOMAINS = (DOMAIN_5GC, DOMAIN_EPC, DOMAIN_IMS, "diameter-gx")
+
+SENSITIVE_PLATFORM_NOTE = (
+    "POSIX owner-only permissions (0700 directories, 0600 files) are enforced "
+    "locally. Windows and SMB shares cannot enforce those POSIX modes; access "
+    "control there depends on the host ACL and the share configuration."
+)
+
+
 def create_run_directory(work_dir: Path, domain: str = DOMAIN_5GC) -> Path:
     """Create a fresh, uniquely named scratch directory for one domain run.
 
     A run-scoped directory guarantees that an interrupted or failed run can never
     be read as fresh evidence from an earlier run, and nothing is ever deleted to
-    achieve that.
+    achieve that. Sensitive intermediates are owner-only on POSIX.
     """
     run_dir = work_dir / domain / "runs" / uuid.uuid4().hex[:16]
     run_dir.mkdir(parents=True, exist_ok=False)
+    if os.name == "posix":
+        os.chmod(run_dir, 0o700)
     return run_dir
+
+
+def harden_sensitive_intermediates(work_dir: Path) -> str:
+    """Apply owner-only permissions to retained intermediate artifacts.
+
+    The function never follows an unexpected path outside the work directory and
+    returns an explicit platform status instead of claiming an enforcement that
+    the local filesystem cannot provide.
+    """
+    if os.name != "posix":
+        return "NOT_ENFORCED_NON_POSIX_PLATFORM"
+    try:
+        os.chmod(work_dir, 0o700)
+        for domain in SENSITIVE_RUN_DOMAINS:
+            runs = work_dir / domain / "runs"
+            if not runs.is_dir():
+                continue
+            for root, _directories, filenames in os.walk(runs):
+                os.chmod(root, 0o700)
+                for name in filenames:
+                    os.chmod(os.path.join(root, name), 0o600)
+        keys = work_dir / "keys"
+        if keys.is_dir():
+            os.chmod(keys, 0o700)
+            for item in keys.iterdir():
+                if item.is_file():
+                    os.chmod(item, 0o600)
+    except OSError:
+        return "UNAVAILABLE"
+    return "ENFORCED_POSIX_0700_0600"
+
+
+def cleanup_sensitive_intermediates(work_dir: Path) -> dict[str, Any]:
+    """Remove this run's sensitive intermediates after outputs are published.
+
+    Only the run directories created by the workflow itself are removed. The
+    work directory, its parent and any user-supplied key outside ``keys/`` are
+    never touched.
+    """
+    removed: list[str] = []
+    for domain in CLEANUP_RUN_DOMAINS:
+        runs = work_dir / domain / "runs"
+        if not runs.is_dir():
+            continue
+        shutil.rmtree(runs, ignore_errors=True)
+        removed.append(f"{domain}/runs")
+    keys_removed = False
+    keys = work_dir / "keys"
+    if keys.is_dir():
+        for item in keys.iterdir():
+            if item.is_file():
+                try:
+                    item.unlink()
+                    keys_removed = True
+                except OSError:
+                    continue
+        try:
+            keys.rmdir()
+        except OSError:
+            pass
+    return {
+        "retention": "CLEANED_AFTER_OUTPUT_PUBLICATION",
+        "removed_paths": removed,
+        "identity_keys_removed": keys_removed,
+        "platform_note": SENSITIVE_PLATFORM_NOTE,
+    }
 
 
 def execute_5gc_pipeline(
@@ -4192,17 +4281,29 @@ def execute_epc_pipeline(
     try:
         # Exit 3 is the Diameter CLI's only legitimate empty result. Exit 2, 4,
         # 5, 6 and any unexpected code are component failures, never absence.
+        diameter_command = [
+            sys.executable,
+            str(DIAMETER_CORE_EXTRACT_SCRIPT),
+            str(capture),
+            "--output",
+            str(diameter_events),
+            "--trace-output",
+            str(diameter_trace),
+            "--force",
+        ]
+        if identity_key_file is not None:
+            # Session-Id and rule-name projections stay keyed and capture-scoped;
+            # the raw reviewed value never becomes a persistent intermediate.
+            diameter_command.extend(
+                [
+                    "--endpoint-key-file",
+                    str(identity_key_file),
+                    "--capture-sha256",
+                    capture_digest(capture),
+                ]
+            )
         diameter_present = _run_named_stage(
-            [
-                sys.executable,
-                str(DIAMETER_CORE_EXTRACT_SCRIPT),
-                str(capture),
-                "--output",
-                str(diameter_events),
-                "--trace-output",
-                str(diameter_trace),
-                "--force",
-            ],
+            diameter_command,
             "Diameter Core extraction",
             DIAMETER_CORE_EXTRACTION_FAILURE,
             allow_empty=True,
@@ -4405,15 +4506,27 @@ def execute_epc_pipeline(
     gtpu_event_count = _count_lines(gtpu_events) if gtpu_present else 0
     gtpu_stream_count = 0
     if gtpu_event_count:
+        gtpu_summary_command = [
+            sys.executable,
+            str(GTPU_SUMMARIZE_SCRIPT),
+            str(gtpu_events),
+            "--output",
+            str(gtpu_streams),
+            "--force",
+        ]
+        if identity_key_file is not None:
+            # Inner-flow and tunnel-path references stay capture-scoped and
+            # keyed; raw outer or inner endpoints never reach cross-layer output.
+            gtpu_summary_command.extend(
+                [
+                    "--endpoint-key-file",
+                    str(identity_key_file),
+                    "--capture-sha256",
+                    capture_digest(capture),
+                ]
+            )
         _run_component(
-            [
-                sys.executable,
-                str(GTPU_SUMMARIZE_SCRIPT),
-                str(gtpu_events),
-                "--output",
-                str(gtpu_streams),
-                "--force",
-            ],
+            gtpu_summary_command,
             "GTP-U stream summarization",
         )
         try:
@@ -6674,19 +6787,29 @@ def execute_ims_pipeline(
         "observation_count": 0,
     }
     if "Diameter" in observed_set:
+        diameter_command = [
+            sys.executable,
+            str(DIAMETER_CORE_EXTRACT_SCRIPT),
+            str(capture),
+            "--input-format",
+            "capture",
+            "--output",
+            str(diameter_events),
+            "--trace-output",
+            str(diameter_trace),
+            "--force",
+        ]
+        if identity_key_file is not None:
+            diameter_command.extend(
+                [
+                    "--endpoint-key-file",
+                    str(identity_key_file),
+                    "--capture-sha256",
+                    capture_digest(capture),
+                ]
+            )
         code, detail = _ims_stage(
-            [
-                sys.executable,
-                str(DIAMETER_CORE_EXTRACT_SCRIPT),
-                str(capture),
-                "--input-format",
-                "capture",
-                "--output",
-                str(diameter_events),
-                "--trace-output",
-                str(diameter_trace),
-                "--force",
-            ],
+            diameter_command,
             "Diameter Core extractor",
         )
         if code == 0 and diameter_events.is_file():
@@ -7455,6 +7578,7 @@ def analyze(
     endpoint_key_file: Path | None = None,
     expected_capture_sha256: str | None = None,
     review_pack: bool = False,
+    keep_sensitive_intermediates: bool = False,
 ) -> tuple[dict[str, Any], int]:
     """Execute the workflow and return the report and the CLI exit code."""
     inventory_fn = inventory or inventory_capture
@@ -7565,17 +7689,27 @@ def analyze(
             gx_events = gx_run_dir / "diameter-events.jsonl"
             gx_trace = gx_run_dir / "diameter-trace.jsonl"
             gx_transactions = gx_run_dir / "diameter-transactions.json"
+            gx_diameter_command = [
+                sys.executable,
+                str(DIAMETER_CORE_EXTRACT_SCRIPT),
+                str(capture),
+                "--output",
+                str(gx_events),
+                "--trace-output",
+                str(gx_trace),
+                "--force",
+            ]
+            if gx_identity_key_file is not None:
+                gx_diameter_command.extend(
+                    [
+                        "--endpoint-key-file",
+                        str(gx_identity_key_file),
+                        "--capture-sha256",
+                        capture_digest(capture),
+                    ]
+                )
             if _run_component(
-                [
-                    sys.executable,
-                    str(DIAMETER_CORE_EXTRACT_SCRIPT),
-                    str(capture),
-                    "--output",
-                    str(gx_events),
-                    "--trace-output",
-                    str(gx_trace),
-                    "--force",
-                ],
+                gx_diameter_command,
                 "Diameter Core extraction",
                 allow_empty=True,
             ) and gx_events.is_file() and _count_lines(gx_events):
@@ -7671,6 +7805,14 @@ def analyze(
             cross_layer_path=cross_layer_path,
         )
     status = report["overall_execution_status"]
+    if keep_sensitive_intermediates:
+        report["sensitive_intermediates"] = {
+            "retention": "RETAINED_BY_REQUEST",
+            "permissions": harden_sensitive_intermediates(work_dir),
+            "platform_note": SENSITIVE_PLATFORM_NOTE,
+        }
+    else:
+        report["sensitive_intermediates"] = cleanup_sensitive_intermediates(work_dir)
     publish_reports(
         output_dir,
         json.dumps(report, indent=2, sort_keys=True) + "\n",
@@ -7753,6 +7895,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="assert that the analysis path requires no external network service",
     )
     parser.add_argument(
+        "--keep-sensitive-intermediates",
+        action="store_true",
+        help=(
+            "retain raw protocol, SIP/SDP and media intermediates under the work "
+            "directory with owner-only permissions; by default they are removed "
+            "after the final outputs are published"
+        ),
+    )
+    parser.add_argument(
         "--endpoint-key-file",
         type=Path,
         help="owner-only 32-byte local HMAC endpoint key for capture-scoped media matching",
@@ -7792,6 +7943,7 @@ def main(argv: list[str] | None = None) -> int:
             endpoint_key_file=args.endpoint_key_file,
             expected_capture_sha256=args.expected_capture_sha256,
             review_pack=args.review_pack,
+            keep_sensitive_intermediates=args.keep_sensitive_intermediates,
         )
     except AnalysisError as error:
         _write_failure_report(args, error)

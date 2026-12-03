@@ -123,22 +123,33 @@ dual results and header E-bit independence. `scripts/validate-diameter-gx.py` ch
 standalone contract, schema, determinism, privacy and Diameter Core compatibility.
 
 The IMS-EPC cross-layer tests in `tests/test_ims_epc_correlation.py` cover capture and
-key-domain compatibility, cross-capture rejection, missing endpoint references, exact
-direction-compatible Rx-to-Gx flow establishment, direction-not-proven candidates,
-multiple-candidate ambiguity, TFT/QoS/scoped-EBI bearer association, missing bearer
-identity and QoS mismatch candidates, TFT mismatch and unsupported TFT components,
-multiple rule candidates, accepted attribution consumption, shared-transaction-frame
-generation linkage, multiple-generation ambiguity, fail-closed tunnel-to-RTP evidence,
-logical-call media ownership, unsupported transitive call-to-bearer ownership,
-source-frame traceability, produced/published/omitted conservation, deterministic
-replay, privacy of raw endpoints and identities, and a single authoritative Gx
-invocation in the integrated producer. The GTPv2 dedicated-bearer tests additionally
-assert that TFT packet filters are projected without raw addresses, ports or masks and
-that missing key material yields no endpoint reference.
+key-domain compatibility, cross-capture rejection, missing endpoint references,
+direction-compatible flow compatibility as a distinct scope, explicit shared policy
+context and unique-rule ownership, Linked EBI versus the assigned Bearer Context EBI,
+invalid EBI, valid capture-local bearer identity, EBI reuse across transactions,
+accepted-response generation linkage, rejection and unresolved outcomes, TFT mismatch
+and unsupported TFT components, multiple rule candidates, accepted attribution
+consumption, fail-closed and positive decoder-proven tunnel-to-RTP paths, RTP outside
+the proven tunnel, multiple RTP streams, logical-call media ownership, claim-aware
+rule-scoped and capture-level chains, missing-versus-negative boundary classification,
+bilateral source/target frame provenance, schema version and migration metadata,
+produced/published/omitted conservation, deterministic replay, privacy of raw endpoints
+and identities, and a single authoritative Gx invocation in the integrated producer.
+The GTP-U tests additionally cover keyed inner-flow projection, capture-scope changes,
+missing-key `UNAVAILABLE` behavior and the absence of raw inner endpoints in the
+summary. The GTPv2 dedicated-bearer tests assert that TFT packet filters are projected
+without raw addresses, ports or masks and that missing key material yields no endpoint
+reference.
 `scripts/validate-ims-epc-correlation.py` checks the versioned artifact contract, the
-relationship-type schema enum, proof-state behavior, conservation, determinism, privacy,
-cross-capture rejection, absence of unsupported transitive ownership, the review and CLI
-integration markers, and the CI workflow entry.
+relationship-type schema enum, scope and proof-state behavior, bilateral provenance,
+claim status, conservation, determinism, privacy, cross-capture rejection, the positive
+tunnel path, absence of unsupported transitive ownership, the review and CLI integration
+markers, and the CI workflow entry. `scripts/validate-offline-readiness.py` checks local
+routing and references, knowledge sufficiency, runtime remote-dependency absence,
+missing-input and missing-decoder behavior, and optionally performs network-isolated
+execution in a Linux network namespace. `tests/test_offline_readiness.py` covers routing,
+local explanations, runtime dependency scanning, missing prerequisites, intermediate
+cleanup and the retention flag.
 
 The Rx-to-SDP/RTP association tests in `tests/test_ims_rx_correlation.py` cover exact
 flow-to-SDP endpoint matching and RTP source-stream association, endpoint mismatch,

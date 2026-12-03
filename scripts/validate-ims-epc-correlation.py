@@ -34,24 +34,43 @@ REQUIRED_TEST_TOKENS = (
     "test_cross_capture_rx_is_rejected",
     "test_cross_capture_gx_is_rejected",
     "test_missing_endpoint_references_are_insufficient",
-    "test_direction_compatible_exact_pair_established",
+    "test_direction_compatible_pair_establishes_compatibility_only",
+    "test_endpoint_pair_alone_is_not_shared_policy_context",
+    "test_explicit_shared_context_and_unique_rule_establish_ownership",
     "test_direction_not_proven_stays_candidate",
     "test_multiple_direction_candidates_are_ambiguous",
     "test_no_paired_flow_is_not_observed",
-    "test_tft_qos_and_scoped_ebi_establish_association",
-    "test_missing_bearer_identity_stays_candidate",
-    "test_qos_mismatch_stays_candidate",
+    "test_tft_correspondence_establishes_procedure_item_only",
+    "test_linked_ebi_is_not_an_assigned_dedicated_bearer_identity",
+    "test_invalid_ebi_is_never_a_bearer_identity",
+    "test_valid_assigned_ebi_establishes_capture_local_identity",
+    "test_accepted_response_with_generation_establishes_bearer_generation",
+    "test_rejected_transaction_never_establishes_generation",
     "test_tft_mismatch_is_not_observed",
     "test_unsupported_tft_filter_never_matches",
     "test_multiple_rule_candidates_are_ambiguous",
+    "test_ebi_reuse_across_transactions_stays_capture_local",
     "test_attribution_links_are_consumed_not_rebuilt",
-    "test_shared_transaction_frame_links_generation",
+    "test_unresolved_procedure_never_links_tunnel_generation",
+    "test_accepted_procedure_links_generation_by_response_f_teid",
     "test_multiple_generations_are_ambiguous",
-    "test_tunnel_to_rtp_never_infers_delivery",
+    "test_tunnel_to_rtp_requires_decoder_proven_inner_flow",
+    "test_tunnel_to_rtp_positive_inner_flow_path",
+    "test_rtp_outside_proven_tunnel_is_not_observed",
+    "test_multiple_rtp_streams_are_ambiguous",
     "test_accepted_media_section_is_established",
     "test_unproven_call_media_ownership_stays_candidate",
     "test_no_transitive_call_to_bearer_ownership",
-    "test_established_relationships_have_source_frames",
+    "test_established_relationships_have_bilateral_source_provenance",
+    "test_policy_claim_is_scoped_to_the_procedure_item",
+    "test_end_to_end_claim_never_completes_without_bearer_and_rtp",
+    "test_candidate_edges_never_promote_the_end_to_end_claim",
+    "test_missing_abort_result_is_missing_observation",
+    "test_negative_rx_result_is_an_observed_negative_outcome",
+    "test_unresolved_bearer_outcome_is_not_a_negative_outcome",
+    "test_rejected_bearer_outcome_is_a_negative_outcome",
+    "test_media_boundary_never_confirms_delivery",
+    "test_schema_version_and_forward_migration_are_published",
     "test_conservation_and_determinism",
     "test_no_raw_endpoint_or_identity_published",
     "test_single_gx_invocation_and_artifact_publication",
@@ -60,8 +79,13 @@ REQUIRED_TEST_TOKENS = (
 REQUIRED_RELATIONSHIP_TYPES = {
     "IMS_LOGICAL_CALL_TO_SDP_MEDIA",
     "RX_MEDIA_FLOW_TO_SDP_MEDIA",
-    "RX_MEDIA_FLOW_TO_GX_PCC_FLOW",
-    "EPS_BEARER_TO_GX_PCC_RULE",
+    "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY",
+    "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT",
+    "RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP",
+    "PCC_RULE_TO_BEARER_PROCEDURE_ITEM",
+    "PCC_RULE_TO_PDN_CONTEXT",
+    "PCC_RULE_TO_EPS_BEARER_IDENTITY",
+    "PCC_RULE_TO_EPS_BEARER_GENERATION",
     "EPS_BEARER_TO_CONTROL_SESSION_CONTEXT",
     "EPS_BEARER_TO_ERAB",
     "ERAB_TO_NAS_EPS_BEARER",
@@ -75,6 +99,13 @@ SHA = "c" * 64
 
 def endpoint(name: str) -> str:
     return "endpoint-hmac-sha256:v1:" + hashlib.sha256(name.encode()).hexdigest()
+
+
+def boundary_classification(document: dict, name: str) -> str | None:
+    for item in document.get("boundaries") or []:
+        if item.get("boundary_name") == name:
+            return item.get("classification")
+    return None
 
 
 def provenance() -> dict:
@@ -305,6 +336,8 @@ def main() -> int:
     sys.path.insert(0, str(SCRIPTS))
     import ims_epc_correlation as correlation  # noqa: PLC0415
 
+    remote = endpoint("remote")
+    local = endpoint("local")
     documents = scenario()
     first = correlation.build_analysis(
         documents, capture_name=CAPTURE, capture_sha256=SHA
@@ -324,22 +357,41 @@ def main() -> int:
     if first["identity_domain"]["status"] != "COMPATIBLE_CAPTURE_SCOPED_HMAC_SHA256_V1":
         errors.append("compatible identity domain was not established")
 
-    by_type = {
-        item["relationship_type"]: item for item in first["relationships"]
+    def only(name: str) -> dict:
+        matches = [
+            item for item in first["relationships"] if item["relationship_type"] == name
+        ]
+        return matches[0] if len(matches) == 1 else {}
+
+    expected_status = {
+        "IMS_LOGICAL_CALL_TO_SDP_MEDIA": "ESTABLISHED",
+        "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY": "ESTABLISHED",
+        "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT": "CANDIDATE",
+        "RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP": "NOT_OBSERVED",
+        "PCC_RULE_TO_BEARER_PROCEDURE_ITEM": "ESTABLISHED",
+        "PCC_RULE_TO_PDN_CONTEXT": "CANDIDATE",
+        "PCC_RULE_TO_EPS_BEARER_IDENTITY": "NOT_OBSERVED",
+        "PCC_RULE_TO_EPS_BEARER_GENERATION": "NOT_OBSERVED",
+        "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION": "NOT_OBSERVED",
     }
-    for relationship_type in (
-        "RX_MEDIA_FLOW_TO_GX_PCC_FLOW",
-        "EPS_BEARER_TO_GX_PCC_RULE",
-        "IMS_LOGICAL_CALL_TO_SDP_MEDIA",
-        "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION",
-    ):
-        item = by_type.get(relationship_type)
-        if item is None or item["status"] != "ESTABLISHED":
-            errors.append(f"{relationship_type} was not established for the valid scenario")
-    for item in first["relationships"]:
-        if item["status"] == "ESTABLISHED" and not item["source_frames"]:
+    for relationship_type, status in expected_status.items():
+        item = only(relationship_type)
+        if not item:
+            errors.append(f"{relationship_type} was not published exactly once")
+        elif item["status"] != status:
             errors.append(
-                f"established relationship lacks a source frame: {item['relationship_reference']}"
+                f"{relationship_type} status {item['status']} != {status}"
+            )
+    for item in first["relationships"]:
+        if item["status"] == "ESTABLISHED" and (
+            not item["source_frames"] or not item["target_frames"]
+        ):
+            errors.append(
+                f"established relationship lacks bilateral frames: {item['relationship_reference']}"
+            )
+        if item["status"] == "ESTABLISHED" and not item["relationship_scope"]:
+            errors.append(
+                f"established relationship lacks a scope: {item['relationship_reference']}"
             )
     if any(
         item["relationship_type"].startswith("IMS_LOGICAL_CALL_TO_GX")
@@ -347,8 +399,135 @@ def main() -> int:
         for item in first["relationships"]
     ):
         errors.append("unsupported transitive call-to-bearer ownership was published")
-    if by_type.get("GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM") is not None:
+    if only("GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM"):
         errors.append("tunnel-to-RTP ownership was published without inner-flow evidence")
+    if first["schema_version"] != "2.0.0":
+        errors.append("unexpected cross-layer schema version")
+    if not first.get("schema_compatibility"):
+        errors.append("schema compatibility and migration metadata are missing")
+    rule_chain = next(
+        (
+            chain
+            for chain in first["chains"]
+            if chain.get("chain_scope") == "GX_RULE_EPOCH"
+        ),
+        {},
+    )
+    if rule_chain.get("claim_status") != "PROVEN":
+        errors.append("scoped policy chain claim was not proven for the valid scenario")
+    end_to_end = next(
+        (
+            chain
+            for chain in first["chains"]
+            if chain.get("chain_scope") == "CAPTURE_END_TO_END"
+        ),
+        {},
+    )
+    if end_to_end.get("claim_status") == "PROVEN":
+        errors.append("end-to-end claim was proven without bearer and RTP evidence")
+    if boundary_classification(first, "RX_AUTHORIZATION") not in (
+        "OBSERVED_UNRESOLVED_OUTCOME",
+        "MISSING_OBSERVATION",
+        "NOT_OBSERVED",
+    ):
+        errors.append("Rx boundary classification is not evidence-aware")
+    if boundary_classification(first, "EPC_BEARER_PROCEDURE") != "OBSERVED_UNRESOLVED_OUTCOME":
+        errors.append("unresolved bearer outcome was not classified as unresolved")
+
+    positive = scenario()
+    positive["epc_dedicated_bearer"]["control_transactions"][0].update(
+        {
+            "transaction_outcome": "CONTROL_ACCEPTED_OBSERVED",
+            "message_outcome": {"status": "MESSAGE_ACCEPTED_OBSERVED"},
+        }
+    )
+    positive["epc_dedicated_bearer"]["bearer_item_observations"][0].update(
+        {"ebi": 5, "ebi_valid": True}
+    )
+    positive["epc_dedicated_bearer"]["bearer_item_observations"].append(
+        {
+            "item_reference": f"epc-db-item:{positive['epc_dedicated_bearer']['control_transactions'][0]['transaction_reference']}:response:120:0:0",
+            "transaction_reference": positive["epc_dedicated_bearer"]["control_transactions"][0]["transaction_reference"],
+            "side": "RESPONSE",
+            "frame_number": 120,
+            "ebi": 5,
+            "ebi_valid": True,
+            "tft": {"filters": []},
+            "f_teids": [{"interface_type": 1, "teid": 46564}],
+        }
+    )
+    positive["epc_s1u"] = {
+        "input_provenance": provenance(),
+        "stream_observations": [
+            {
+                "stream_reference": "epc-s1u-stream-0000000001",
+                "outer_source": "10.0.0.40",
+                "outer_destination": "10.0.0.50",
+                "teid": 46564,
+            }
+        ],
+    }
+    positive["gtpu_streams"] = {
+        "streams": [
+            {
+                "outer_source": "10.0.0.40",
+                "outer_destination": "10.0.0.50",
+                "teid": 46564,
+                "tunnel_path_reference": "gtpu-path-hmac-sha256:v1:" + "9" * 64,
+                "inner_flow_observations": [
+                    {
+                        "protocol": 17,
+                        "observation_count": 2,
+                        "first_frame": 131,
+                        "last_frame": 133,
+                        "source_endpoint_reference": remote,
+                        "destination_endpoint_reference": local,
+                        "endpoint_reference_status": "ESTABLISHED",
+                    }
+                ],
+            }
+        ]
+    }
+    positive["epc_lifecycle"]["generation_scoped_s1u_observations"] = [
+        {
+            "generation_reference": "epc-bearer-generation-validator",
+            "source_stream_reference": "epc-s1u-stream-0000000001",
+            "first_observed_frame": 130,
+            "last_observed_frame": 134,
+        }
+    ]
+    positive["rtp_stream"] = {
+        "input_provenance": provenance(),
+        "source_streams": [
+            {
+                "source_stream_reference": "rtp-source-stream:validator",
+                "source_endpoint_references": [remote],
+                "destination_endpoint_references": [local],
+                "rtp_packet_count": 5,
+                "first_frame_number": 130,
+                "last_frame_number": 140,
+            }
+        ],
+    }
+    positive_document = correlation.build_analysis(
+        positive, capture_name=CAPTURE, capture_sha256=SHA
+    )
+    tunnel_rtp = next(
+        (
+            item
+            for item in positive_document["relationships"]
+            if item["relationship_type"] == "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM"
+        ),
+        {},
+    )
+    if tunnel_rtp.get("status") != "ESTABLISHED":
+        errors.append("positive decoder-proven tunnel-to-RTP path was not established")
+    if not tunnel_rtp.get("source_frames") or not tunnel_rtp.get("target_frames"):
+        errors.append("positive tunnel-to-RTP relationship lacks bilateral frames")
+    positive_serialized = json.dumps(positive_document, sort_keys=True)
+    for token in ("10.0.0.40", "10.0.0.50", '"local_port"', '"remote_port"'):
+        if token in positive_serialized:
+            errors.append(f"privacy leak in the positive artifact: {token}")
 
     serialized = json.dumps(first, sort_keys=True)
     for token in ("10.0.0.1", "172.19.", "local_port", "remote_port", "RAW-SESSION-ID"):

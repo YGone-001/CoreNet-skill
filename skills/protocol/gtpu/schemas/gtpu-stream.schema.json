@@ -71,7 +71,43 @@
         "end_marker_frames": {"type": "array", "items": {"type": "integer", "minimum": 1}},
         "error_indication_refs": {"type": "array", "items": {"type": "integer", "minimum": 1}},
         "duplicate_observation_candidates": {"type": "array", "items": {"type": "integer", "minimum": 1}},
-        "limitations": {"type": "array", "items": {"type": "string", "minLength": 1}}
+        "limitations": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "tunnel_path_reference": {
+          "type": ["string", "null"],
+          "description": "Capture-scoped keyed reference for the outer endpoint pair and TEID. Raw outer endpoints are never republished in this field."
+        },
+        "inner_flow_projection_status": {
+          "enum": ["ESTABLISHED", "UNAVAILABLE_KEY", "NOT_OBSERVED"]
+        },
+        "inner_flow_observations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "protocol",
+              "observation_count",
+              "first_frame",
+              "last_frame",
+              "source_endpoint_reference",
+              "destination_endpoint_reference",
+              "endpoint_reference_status",
+              "raw_values_published"
+            ],
+            "properties": {
+              "protocol": {"type": "integer"},
+              "observation_count": {"type": "integer", "minimum": 0},
+              "first_frame": {"type": ["integer", "null"], "minimum": 1},
+              "last_frame": {"type": ["integer", "null"], "minimum": 1},
+              "source_endpoint_reference": {"type": ["string", "null"]},
+              "destination_endpoint_reference": {"type": ["string", "null"]},
+              "endpoint_reference_status": {
+                "enum": ["ESTABLISHED", "UNAVAILABLE_KEY", "UNSUPPORTED_ENDPOINT", "INCOMPLETE_ENDPOINT"]
+              },
+              "raw_values_published": {"const": false}
+            }
+          }
+        }
       }
     },
     "unboundEvent": {

@@ -1,4 +1,8 @@
-"""Behavior tests for the IMS-EPC cross-layer evidence producer."""
+"""Tests for the bounded IMS-EPC cross-layer evidence producer.
+
+The suite covers scoped identity, claim-aware traversal, missing-versus-negative
+semantics, bilateral source provenance, privacy, and the positive tunnel path.
+"""
 
 from __future__ import annotations
 
@@ -26,6 +30,7 @@ def load_corenet_analyze():
     spec.loader.exec_module(module)
     return module
 
+
 CAPTURE = "cross-layer.pcap"
 SHA = "a" * 64
 
@@ -41,10 +46,31 @@ RULE_TWO = "rule-hmac-sha256:v1:" + "2" * 64
 TX = "epc-db-tx:%s:gtpv2-create-bearer-110-1-ebi-0-6" % CAPTURE
 ITEM = "epc-db-item:%s:request:110:0:0" % TX
 GEN = "epc-bearer-generation-0001"
+S1U_STREAM = "epc-s1u-stream-0000000001"
 
 
 def provenance() -> dict:
     return {"capture_files": [CAPTURE], "capture_sha256": SHA}
+
+
+def gx_flow(
+    index: int,
+    direction: str,
+    *,
+    policy_context: str | None = None,
+) -> dict:
+    return {
+        "flow_reference": f"gx-rule-flow:{CAPTURE}:100.1:install.1.1.{index}",
+        "direction": direction,
+        "protocol": 17,
+        "action": "permit",
+        "source_endpoint_reference": REMOTE,
+        "destination_endpoint_reference": LOCAL,
+        "endpoint_reference_status": "ESTABLISHED",
+        "flow_description_status": "DECODED",
+        "source_event_reference": f"diameter-event:{CAPTURE}:100.1",
+        "policy_context_reference": policy_context,
+    }
 
 
 def gx_document(
@@ -52,45 +78,12 @@ def gx_document(
     rule_reference: str = RULE,
     flow_direction: str = "UPLINK",
     extra_uplink: bool = False,
+    policy_context: str | None = None,
 ) -> dict:
-    flows = [
-        {
-            "flow_reference": f"gx-rule-flow:{CAPTURE}:100.1:install.1.1.1",
-            "direction": "DOWNLINK",
-            "protocol": 17,
-            "action": "permit",
-            "source_endpoint_reference": REMOTE,
-            "destination_endpoint_reference": LOCAL,
-            "endpoint_reference_status": "ESTABLISHED",
-            "flow_description_status": "DECODED",
-            "source_event_reference": f"diameter-event:{CAPTURE}:100.1",
-        },
-        {
-            "flow_reference": f"gx-rule-flow:{CAPTURE}:100.1:install.1.1.2",
-            "direction": flow_direction,
-            "protocol": 17,
-            "action": "permit",
-            "source_endpoint_reference": REMOTE,
-            "destination_endpoint_reference": LOCAL,
-            "endpoint_reference_status": "ESTABLISHED",
-            "flow_description_status": "DECODED",
-            "source_event_reference": f"diameter-event:{CAPTURE}:100.1",
-        },
-    ]
+    flows = [gx_flow(1, "DOWNLINK", policy_context=policy_context)]
+    flows.append(gx_flow(2, flow_direction, policy_context=policy_context))
     if extra_uplink:
-        flows.append(
-            {
-                "flow_reference": f"gx-rule-flow:{CAPTURE}:100.1:install.1.1.3",
-                "direction": "UPLINK",
-                "protocol": 17,
-                "action": "permit",
-                "source_endpoint_reference": REMOTE,
-                "destination_endpoint_reference": LOCAL,
-                "endpoint_reference_status": "ESTABLISHED",
-                "flow_description_status": "DECODED",
-                "source_event_reference": f"diameter-event:{CAPTURE}:100.1",
-            }
-        )
+        flows.append(gx_flow(3, "UPLINK", policy_context=policy_context))
     return {
         "analysis_name": "diameter-gx",
         "analysis_version": "1.0.0",
@@ -132,7 +125,13 @@ def gx_document(
     }
 
 
-def rx_document(*, direction: str = "out", capture: str = CAPTURE) -> dict:
+def rx_document(
+    *,
+    direction: str = "out",
+    capture: str = CAPTURE,
+    policy_context: str | None = None,
+    observations: list[dict] | None = None,
+) -> dict:
     return {
         "analysis_name": "diameter-ims-rx",
         "analysis_version": "1.0.0",
@@ -140,7 +139,9 @@ def rx_document(*, direction: str = "out", capture: str = CAPTURE) -> dict:
             "capture_files": [capture],
             "capture_sha256": SHA if capture == CAPTURE else "b" * 64,
         },
-        "observations": [{"observation_reference": f"diameter-rx:{CAPTURE}:90.1"}],
+        "observations": observations
+        if observations is not None
+        else [{"observation_reference": f"diameter-rx:{CAPTURE}:90.1"}],
         "flow_inventory": {
             "endpoint_key_status": "PROVIDED",
             "flows": [
@@ -154,6 +155,7 @@ def rx_document(*, direction: str = "out", capture: str = CAPTURE) -> dict:
                     "destination_endpoint_reference": LOCAL,
                     "endpoint_reference_status": "ESTABLISHED",
                     "source_event_reference": f"diameter-event:{CAPTURE}:90.1",
+                    "policy_context_reference": policy_context,
                 }
             ],
         },
@@ -207,53 +209,101 @@ def tft_filter(
     }
 
 
+def bearer_item(
+    *,
+    item_reference: str = ITEM,
+    transaction_reference: str = TX,
+    side: str = "REQUEST",
+    frame_number: int = 110,
+    ebi: int = 0,
+    ebi_valid: bool = False,
+    filters: list[dict] | None = None,
+    f_teids: list[dict] | None = None,
+) -> dict:
+    return {
+        "item_reference": item_reference,
+        "transaction_reference": transaction_reference,
+        "procedure_family": "create-bearer",
+        "side": side,
+        "frame_number": frame_number,
+        "ebi": ebi,
+        "ebi_status": "VALID" if ebi_valid else "INVALID",
+        "ebi_valid": ebi_valid,
+        "qos": {"qci": 1, "gbr_uplink_kbps": 82, "gbr_downlink_kbps": 82},
+        "tft": {
+            "present": filters is not None,
+            "filters": filters
+            if filters is not None
+            else [tft_filter("DOWNLINK"), tft_filter("UPLINK")],
+        },
+        "f_teids": f_teids or [],
+        "item_outcome": "ITEM_REQUEST_EVIDENCE_ONLY",
+    }
+
+
 def dedicated_bearer_document(
     *,
     filters: list[dict] | None = None,
-    top_ebi: bool = True,
+    top_ebi: int | None = 6,
     qci: int = 1,
     gbr: int = 82,
+    accepted: bool = False,
+    ebi: int = 0,
+    ebi_valid: bool = False,
+    include_response_item: bool = False,
+    item_overrides: list[dict] | None = None,
+    transaction_overrides: list[dict] | None = None,
 ) -> dict:
+    if accepted:
+        transaction_outcome = "CONTROL_ACCEPTED_OBSERVED"
+        message_status = "MESSAGE_ACCEPTED_OBSERVED"
+    else:
+        transaction_outcome = "CONTROL_OUTCOME_UNRESOLVED"
+        message_status = "MESSAGE_OUTCOME_UNRESOLVED"
+    transaction = {
+        "transaction_reference": TX,
+        "procedure_family": "create-bearer",
+        "request": {"frame_number": 110, "message_type": "Create Bearer Request"},
+        "response": {"frame_number": 120, "message_type": "Create Bearer Response"},
+        "transaction_outcome": transaction_outcome,
+        "message_outcome": {"status": message_status},
+        "request_top_level_ebi_references": (
+            [f"epc-db-top-ebi:{CAPTURE}:110:{top_ebi}"] if top_ebi is not None else []
+        ),
+    }
+    if transaction_overrides:
+        transaction.update(transaction_overrides)
+    items = [
+        bearer_item(
+            ebi=ebi,
+            ebi_valid=ebi_valid,
+            filters=filters,
+        )
+    ]
+    if item_overrides is not None:
+        items = item_overrides
+    if include_response_item:
+        items.append(
+            bearer_item(
+                item_reference=f"epc-db-item:{TX}:response:120:0:0",
+                side="RESPONSE",
+                frame_number=120,
+                ebi=ebi,
+                ebi_valid=ebi_valid,
+                filters=[],
+                f_teids=[{"interface_type": 1, "teid": 46564}],
+            )
+        )
+    for item in items:
+        item.setdefault("qos", {})["qci"] = qci
+        item["qos"]["gbr_uplink_kbps"] = gbr
+        item["qos"]["gbr_downlink_kbps"] = gbr
     return {
         "analysis_name": "epc-dedicated-bearer-control",
         "analysis_version": "1.0.0",
         "input_provenance": provenance(),
-        "control_transactions": [
-            {
-                "transaction_reference": TX,
-                "procedure_family": "create-bearer",
-                "request": {"frame_number": 110, "message_type": "Create Bearer Request"},
-                "response": {"frame_number": 120, "message_type": "Create Bearer Response"},
-                "transaction_outcome": "CONTROL_OUTCOME_UNRESOLVED",
-                "message_outcome": {"status": "MESSAGE_OUTCOME_UNRESOLVED"},
-                "request_top_level_ebi_references": (
-                    [f"epc-db-top-ebi:{CAPTURE}:110:6"] if top_ebi else []
-                ),
-            }
-        ],
-        "bearer_item_observations": [
-            {
-                "item_reference": ITEM,
-                "transaction_reference": TX,
-                "procedure_family": "create-bearer",
-                "side": "REQUEST",
-                "frame_number": 110,
-                "ebi": 0,
-                "ebi_status": "INVALID",
-                "qos": {
-                    "qci": qci,
-                    "gbr_uplink_kbps": gbr,
-                    "gbr_downlink_kbps": gbr,
-                },
-                "tft": {
-                    "present": True,
-                    "filters": filters
-                    if filters is not None
-                    else [tft_filter("DOWNLINK"), tft_filter("UPLINK")],
-                },
-                "item_outcome": "ITEM_REQUEST_EVIDENCE_ONLY",
-            }
-        ],
+        "control_transactions": [transaction],
+        "bearer_item_observations": items,
     }
 
 
@@ -283,7 +333,11 @@ def attribution_document(*, links: list[str] | None = None) -> dict:
     }
 
 
-def lifecycle_document(*, duplicate_generation: bool = False) -> dict:
+def lifecycle_document(
+    *,
+    duplicate_generation: bool = False,
+    scoped_s1u: bool = True,
+) -> dict:
     subjects = [
         {
             "generation_reference": GEN,
@@ -302,25 +356,28 @@ def lifecycle_document(*, duplicate_generation: bool = False) -> dict:
             {
                 "generation_reference": "epc-bearer-generation-0002",
                 "generation_state": "OPEN_AT_CAPTURE_END",
+                "receiving_endpoint_teid": 46564,
                 "evidence_refs": [
                     {"frame_number": 120, "message_type": "Create Bearer Response"}
                 ],
             }
         )
-    return {
+    document = {
         "input_provenance": provenance(),
         "lifecycle_subjects": subjects,
-        "generation_scoped_s1u_observations": [
+    }
+    if scoped_s1u:
+        document["generation_scoped_s1u_observations"] = [
             {
                 "generation_reference": GEN,
-                "source_stream_reference": "epc-s1u-stream-0000000001",
+                "source_stream_reference": S1U_STREAM,
                 "association_status": "SUPPORTED",
                 "direction": "UPLINK",
                 "first_observed_frame": 130,
                 "last_observed_frame": 134,
             }
-        ],
-    }
+        ]
+    return document
 
 
 def rtp_document() -> dict:
@@ -334,6 +391,48 @@ def rtp_document() -> dict:
                 "rtp_packet_count": 10,
                 "first_frame_number": 130,
                 "last_frame_number": 140,
+            }
+        ],
+    }
+
+
+def s1u_document() -> dict:
+    return {
+        "input_provenance": provenance(),
+        "stream_observations": [
+            {
+                "stream_reference": S1U_STREAM,
+                "outer_source": "10.0.0.40",
+                "outer_destination": "10.0.0.50",
+                "teid": 46564,
+                "direction": "UPLINK",
+            }
+        ],
+    }
+
+
+def gtpu_streams_document(*, inner_remote: str = REMOTE, inner_local: str = LOCAL) -> dict:
+    return {
+        "capture_file": CAPTURE,
+        "streams": [
+            {
+                "outer_source": "10.0.0.40",
+                "outer_destination": "10.0.0.50",
+                "teid": 46564,
+                "tunnel_path_reference": "gtpu-path-hmac-sha256:v1:" + "9" * 64,
+                "inner_flow_projection_status": "ESTABLISHED",
+                "inner_flow_observations": [
+                    {
+                        "protocol": 17,
+                        "observation_count": 4,
+                        "first_frame": 131,
+                        "last_frame": 133,
+                        "source_endpoint_reference": inner_remote,
+                        "destination_endpoint_reference": inner_local,
+                        "endpoint_reference_status": "ESTABLISHED",
+                        "raw_values_published": False,
+                    }
+                ],
             }
         ],
     }
@@ -392,6 +491,18 @@ def relationships(document: dict, relationship_type: str) -> list[dict]:
     ]
 
 
+def singular(document: dict, relationship_type: str) -> dict:
+    items = relationships(document, relationship_type)
+    assert len(items) == 1, (relationship_type, len(items))
+    return items[0]
+
+
+def boundary(document: dict, name: str) -> dict:
+    return next(
+        item for item in document["boundaries"] if item["boundary_name"] == name
+    )
+
+
 class IdentityTests(unittest.TestCase):
     def test_compatible_capture_and_key_domain(self) -> None:
         document = build(base_documents())
@@ -408,10 +519,15 @@ class IdentityTests(unittest.TestCase):
             "INCOMPATIBLE_SOURCE_CAPTURE_OR_KEY_DOMAIN",
         )
         statuses = {
-            item["status"] for item in relationships(document, "RX_MEDIA_FLOW_TO_GX_PCC_FLOW")
+            item["status"]
+            for item in relationships(
+                document, "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY"
+            )
         }
         self.assertEqual(statuses, {"INVALID_SOURCE"})
-        self.assertEqual(family(document, "RX_MEDIA_FLOW_TO_GX_PCC_FLOW")["established"], 0)
+        self.assertEqual(
+            family(document, "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY")["established"], 0
+        )
 
     def test_cross_capture_gx_is_rejected(self) -> None:
         gx = gx_document()
@@ -421,11 +537,11 @@ class IdentityTests(unittest.TestCase):
         }
         document = build(base_documents(gx=gx))
         self.assertEqual(
-            relationships(document, "EPS_BEARER_TO_GX_PCC_RULE")[0]["status"],
+            singular(document, "PCC_RULE_TO_BEARER_PROCEDURE_ITEM")["status"],
             "INVALID_SOURCE",
         )
         self.assertEqual(
-            family(document, "EPS_BEARER_TO_GX_PCC_RULE")["established"], 0
+            family(document, "PCC_RULE_TO_BEARER_PROCEDURE_ITEM")["established"], 0
         )
 
     def test_missing_endpoint_references_are_insufficient(self) -> None:
@@ -435,26 +551,51 @@ class IdentityTests(unittest.TestCase):
         flow["destination_endpoint_reference"] = None
         document = build(base_documents(rx=rx))
         self.assertEqual(
-            relationships(document, "RX_MEDIA_FLOW_TO_GX_PCC_FLOW")[0]["status"],
+            singular(document, "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY")["status"],
             "INSUFFICIENT_EVIDENCE",
         )
 
 
 class RxGxTests(unittest.TestCase):
-    def test_direction_compatible_exact_pair_established(self) -> None:
+    def test_direction_compatible_pair_establishes_compatibility_only(self) -> None:
         document = build(base_documents())
-        rel = relationships(document, "RX_MEDIA_FLOW_TO_GX_PCC_FLOW")[0]
+        rel = singular(document, "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY")
         self.assertEqual(rel["status"], "ESTABLISHED")
+        self.assertEqual(rel["relationship_scope"], "FLOW_COMPATIBILITY")
         self.assertTrue(rel["proof_dimensions"]["flow_compatibility_only"])
         self.assertIn("RX_REQUEST_CAUSED_PCC_RULE", rel["unsupported_conclusions"])
         self.assertEqual(rel["causal_attribution"], "NOT_ESTABLISHED")
+
+    def test_endpoint_pair_alone_is_not_shared_policy_context(self) -> None:
+        document = build(base_documents())
+        context = singular(document, "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT")
+        self.assertEqual(context["status"], "CANDIDATE")
+        self.assertEqual(context["rejection_reason"], "NO_SHARED_POLICY_CONTEXT_BRIDGE")
+        ownership = singular(document, "RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP")
+        self.assertEqual(ownership["status"], "NOT_OBSERVED")
+
+    def test_explicit_shared_context_and_unique_rule_establish_ownership(self) -> None:
+        document = build(
+            base_documents(
+                rx=rx_document(policy_context="policy-context:1"),
+                gx=gx_document(policy_context="policy-context:1"),
+            )
+        )
+        self.assertEqual(
+            singular(document, "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT")["status"],
+            "ESTABLISHED",
+        )
+        ownership = singular(document, "RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP")
+        self.assertEqual(ownership["status"], "ESTABLISHED")
+        self.assertEqual(ownership["target_entity_reference"], RULE)
+        self.assertEqual(ownership["causal_attribution"], "NOT_ESTABLISHED")
 
     def test_direction_not_proven_stays_candidate(self) -> None:
         gx = gx_document(flow_direction="UPLINK")
         gx["flow_inventory"]["flows"] = [gx["flow_inventory"]["flows"][1]]
         document = build(base_documents(rx=rx_document(direction="out"), gx=gx))
         self.assertEqual(
-            relationships(document, "RX_MEDIA_FLOW_TO_GX_PCC_FLOW")[0]["status"],
+            singular(document, "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY")["status"],
             "CANDIDATE",
         )
 
@@ -465,7 +606,7 @@ class RxGxTests(unittest.TestCase):
             )
         )
         self.assertEqual(
-            relationships(document, "RX_MEDIA_FLOW_TO_GX_PCC_FLOW")[0]["status"],
+            singular(document, "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY")["status"],
             "AMBIGUOUS",
         )
 
@@ -474,37 +615,101 @@ class RxGxTests(unittest.TestCase):
         gx["flow_inventory"]["flows"] = []
         document = build(base_documents(gx=gx))
         self.assertEqual(
-            relationships(document, "RX_MEDIA_FLOW_TO_GX_PCC_FLOW")[0]["status"],
+            singular(document, "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY")["status"],
             "NOT_OBSERVED",
         )
 
 
 class GxBearerTests(unittest.TestCase):
-    def test_tft_qos_and_scoped_ebi_establish_association(self) -> None:
+    def test_tft_correspondence_establishes_procedure_item_only(self) -> None:
         document = build(base_documents())
-        rel = relationships(document, "EPS_BEARER_TO_GX_PCC_RULE")[0]
-        self.assertEqual(rel["status"], "ESTABLISHED")
-        self.assertEqual(rel["proof_dimensions"]["matched_filter_count"], 2)
-        self.assertTrue(rel["proof_dimensions"]["scoped_bearer_identity"])
-        self.assertIn("PCC_RULE_ENFORCEMENT", rel["unsupported_conclusions"])
+        procedure = singular(document, "PCC_RULE_TO_BEARER_PROCEDURE_ITEM")
+        self.assertEqual(procedure["status"], "ESTABLISHED")
+        self.assertEqual(procedure["relationship_scope"], "BEARER_PROCEDURE_ITEM")
+        self.assertEqual(procedure["proof_dimensions"]["matched_filter_count"], 2)
+        self.assertFalse(procedure["proof_dimensions"]["bearer_identity_claimed"])
+        self.assertIn("DEDICATED_BEARER_IDENTITY", procedure["unsupported_conclusions"])
 
-    def test_missing_bearer_identity_stays_candidate(self) -> None:
+    def test_linked_ebi_is_not_an_assigned_dedicated_bearer_identity(self) -> None:
+        document = build(base_documents())
+        pdn = singular(document, "PCC_RULE_TO_PDN_CONTEXT")
+        self.assertEqual(pdn["status"], "CANDIDATE")
+        self.assertEqual(pdn["relationship_scope"], "PDN_CONTEXT")
+        self.assertEqual(pdn["proof_dimensions"]["linked_ebi"], 6)
+        self.assertFalse(pdn["proof_dimensions"]["linked_ebi_is_dedicated_bearer_identity"])
+        identity = singular(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
+        self.assertEqual(identity["status"], "NOT_OBSERVED")
+        self.assertEqual(identity["rejection_reason"], "BEARER_CONTEXT_EBI_NOT_ASSIGNED")
+        self.assertFalse(identity["proof_dimensions"]["linked_ebi_substituted"])
+        self.assertEqual(identity["proof_dimensions"]["bearer_context_ebi"], 0)
+
+    def test_invalid_ebi_is_never_a_bearer_identity(self) -> None:
         document = build(
-            base_documents(epc_dedicated_bearer=dedicated_bearer_document(top_ebi=False))
+            base_documents(
+                epc_dedicated_bearer=dedicated_bearer_document(ebi=0, ebi_valid=False)
+            )
         )
+        identity = singular(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
+        self.assertEqual(identity["status"], "NOT_OBSERVED")
+        self.assertEqual(identity["proof_dimensions"]["bearer_context_ebi_valid"], False)
+
+    def test_valid_assigned_ebi_establishes_capture_local_identity(self) -> None:
+        document = build(
+            base_documents(
+                epc_dedicated_bearer=dedicated_bearer_document(ebi=5, ebi_valid=True)
+            )
+        )
+        identity = singular(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
+        self.assertEqual(identity["status"], "ESTABLISHED")
+        self.assertEqual(identity["relationship_scope"], "EPS_BEARER_IDENTITY")
+        self.assertEqual(identity["proof_dimensions"]["bearer_context_ebi"], 5)
+        self.assertIn("GLOBALLY_UNIQUE_EBI", identity["unsupported_conclusions"])
+
+    def test_accepted_response_with_generation_establishes_bearer_generation(self) -> None:
+        document = build(
+            base_documents(
+                epc_dedicated_bearer=dedicated_bearer_document(
+                    accepted=True,
+                    ebi=5,
+                    ebi_valid=True,
+                    include_response_item=True,
+                )
+            )
+        )
+        generation = singular(document, "PCC_RULE_TO_EPS_BEARER_GENERATION")
+        self.assertEqual(generation["status"], "ESTABLISHED")
+        self.assertEqual(generation["relationship_scope"], "EPS_BEARER_GENERATION")
+        self.assertEqual(generation["target_entity_reference"], GEN)
         self.assertEqual(
-            relationships(document, "EPS_BEARER_TO_GX_PCC_RULE")[0]["status"],
-            "CANDIDATE",
+            generation["proof_dimensions"]["accepted_s1u_teid_observed"], True
         )
 
-    def test_qos_mismatch_stays_candidate(self) -> None:
+    def test_rejected_transaction_never_establishes_generation(self) -> None:
         document = build(
-            base_documents(epc_dedicated_bearer=dedicated_bearer_document(gbr=64))
+            base_documents(
+                epc_dedicated_bearer=dedicated_bearer_document(
+                    accepted=False,
+                    ebi=5,
+                    ebi_valid=True,
+                    include_response_item=True,
+                    transaction_overrides={
+                        "transaction_outcome": "CONTROL_REJECTED_OBSERVED",
+                        "message_outcome": {"status": "MESSAGE_REJECTED_OBSERVED"},
+                    },
+                )
+            )
         )
-        self.assertEqual(
-            relationships(document, "EPS_BEARER_TO_GX_PCC_RULE")[0]["status"],
-            "CANDIDATE",
+        generation = singular(document, "PCC_RULE_TO_EPS_BEARER_GENERATION")
+        self.assertEqual(generation["status"], "NOT_OBSERVED")
+        self.assertEqual(generation["rejection_reason"], "BEARER_PROCEDURE_NOT_ACCEPTED")
+
+    def test_missing_tft_correspondence_is_not_observed(self) -> None:
+        document = build(
+            base_documents(
+                epc_dedicated_bearer=dedicated_bearer_document(filters=[])
+            )
         )
+        self.assertEqual(relationships(document, "PCC_RULE_TO_BEARER_PROCEDURE_ITEM"), [])
 
     def test_tft_mismatch_is_not_observed(self) -> None:
         filters = [
@@ -515,7 +720,7 @@ class GxBearerTests(unittest.TestCase):
             base_documents(epc_dedicated_bearer=dedicated_bearer_document(filters=filters))
         )
         self.assertEqual(
-            relationships(document, "EPS_BEARER_TO_GX_PCC_RULE")[0]["status"],
+            singular(document, "PCC_RULE_TO_BEARER_PROCEDURE_ITEM")["status"],
             "NOT_OBSERVED",
         )
 
@@ -524,7 +729,7 @@ class GxBearerTests(unittest.TestCase):
         document = build(
             base_documents(epc_dedicated_bearer=dedicated_bearer_document(filters=filters))
         )
-        self.assertEqual(relationships(document, "EPS_BEARER_TO_GX_PCC_RULE"), [])
+        self.assertEqual(relationships(document, "PCC_RULE_TO_BEARER_PROCEDURE_ITEM"), [])
 
     def test_multiple_rule_candidates_are_ambiguous(self) -> None:
         gx = gx_document()
@@ -541,8 +746,41 @@ class GxBearerTests(unittest.TestCase):
         )
         document = build(base_documents(gx=gx))
         self.assertEqual(
-            relationships(document, "EPS_BEARER_TO_GX_PCC_RULE")[0]["status"],
+            singular(document, "PCC_RULE_TO_BEARER_PROCEDURE_ITEM")["status"],
             "AMBIGUOUS",
+        )
+
+    def test_ebi_reuse_across_transactions_stays_capture_local(self) -> None:
+        second_tx = f"epc-db-tx:{CAPTURE}:gtpv2-create-bearer-140-1-ebi-0-7"
+        second_item = f"epc-db-item:{second_tx}:request:140:0:0"
+        items = [
+            bearer_item(ebi=5, ebi_valid=True),
+            bearer_item(
+                item_reference=second_item,
+                transaction_reference=second_tx,
+                frame_number=140,
+                ebi=5,
+                ebi_valid=True,
+            ),
+        ]
+        document = build(
+            base_documents(
+                epc_dedicated_bearer=dedicated_bearer_document(
+                    ebi=5,
+                    ebi_valid=True,
+                    item_overrides=items,
+                    transaction_overrides=None,
+                )
+            )
+        )
+        identities = relationships(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
+        self.assertEqual(len(identities), 2)
+        self.assertTrue(
+            all(item["proof_dimensions"]["identity_scope"] == "CAPTURE_LOCAL_TRANSACTION_AND_F_TEID" for item in identities)
+        )
+        self.assertEqual(
+            len({item["target_entity_reference"] for item in identities}),
+            2,
         )
 
 
@@ -553,51 +791,132 @@ class AccessAndTunnelTests(unittest.TestCase):
             family(document, "BEARER_ACCESS_ATTRIBUTION")["established"], 3
         )
         self.assertEqual(
-            relationships(document, "EPS_BEARER_TO_ERAB")[0]["status"], "ESTABLISHED"
+            singular(document, "EPS_BEARER_TO_ERAB")["status"], "ESTABLISHED"
         )
         self.assertEqual(
-            relationships(document, "ERAB_TO_NAS_EPS_BEARER")[0]["status"], "ESTABLISHED"
+            singular(document, "ERAB_TO_NAS_EPS_BEARER")["status"], "ESTABLISHED"
         )
         document = build(base_documents(epc_attribution=attribution_document(links=[])))
         self.assertEqual(
             family(document, "BEARER_ACCESS_ATTRIBUTION")["established"], 1
         )
         self.assertEqual(
-            relationships(document, "EPS_BEARER_TO_ERAB")[0]["status"], "NOT_OBSERVED"
+            singular(document, "EPS_BEARER_TO_ERAB")["status"], "NOT_OBSERVED"
         )
         self.assertEqual(
-            relationships(document, "ERAB_TO_NAS_EPS_BEARER")[0]["status"],
-            "NOT_OBSERVED",
+            singular(document, "ERAB_TO_NAS_EPS_BEARER")["status"], "NOT_OBSERVED"
         )
 
-    def test_shared_transaction_frame_links_generation(self) -> None:
+    def test_unresolved_procedure_never_links_tunnel_generation(self) -> None:
         document = build(base_documents())
-        rel = relationships(document, "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION")[0]
+        rel = singular(document, "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION")
+        self.assertEqual(rel["status"], "NOT_OBSERVED")
+        self.assertEqual(rel["rejection_reason"], "BEARER_PROCEDURE_NOT_ACCEPTED")
+
+    def test_accepted_procedure_links_generation_by_response_f_teid(self) -> None:
+        document = build(
+            base_documents(
+                epc_dedicated_bearer=dedicated_bearer_document(
+                    accepted=True,
+                    ebi=5,
+                    ebi_valid=True,
+                    include_response_item=True,
+                )
+            )
+        )
+        rel = singular(document, "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION")
         self.assertEqual(rel["status"], "ESTABLISHED")
+        self.assertEqual(rel["relationship_scope"], "TUNNEL_GENERATION")
         self.assertEqual(rel["target_entity_reference"], GEN)
+        self.assertEqual(rel["proof_dimensions"]["generation_identity_basis"], "ACCEPTED_RESPONSE_F_TEID_GENERATION")
+        self.assertIn("TUNNEL_ESTABLISHED", rel["unsupported_conclusions"])
 
     def test_multiple_generations_are_ambiguous(self) -> None:
         document = build(
-            base_documents(epc_lifecycle=lifecycle_document(duplicate_generation=True))
+            base_documents(
+                epc_dedicated_bearer=dedicated_bearer_document(
+                    accepted=True,
+                    ebi=5,
+                    ebi_valid=True,
+                    include_response_item=True,
+                ),
+                epc_lifecycle=lifecycle_document(duplicate_generation=True),
+            )
         )
         self.assertEqual(
-            relationships(document, "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION")[0]["status"],
+            singular(document, "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION")["status"],
             "AMBIGUOUS",
         )
 
-    def test_tunnel_to_rtp_never_infers_delivery(self) -> None:
+    def test_tunnel_to_rtp_requires_decoder_proven_inner_flow(self) -> None:
         document = build(base_documents())
-        rel = relationships(document, "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM")[0]
-        self.assertEqual(rel["status"], "INSUFFICIENT_EVIDENCE")
+        rel = singular(document, "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM")
+        self.assertEqual(rel["status"], "NOT_OBSERVED")
+        self.assertEqual(rel["rejection_reason"], "DECODER_PROVEN_INNER_FLOW_NOT_OBSERVED")
         self.assertIn("RTP_DELIVERY", rel["unsupported_conclusions"])
         self.assertIn("RTP_DELIVERY", document["not_confirmed"])
+
+    def test_tunnel_to_rtp_positive_inner_flow_path(self) -> None:
+        document = build(
+            base_documents(
+                epc_s1u=s1u_document(),
+                gtpu_streams=gtpu_streams_document(),
+            )
+        )
+        rel = singular(document, "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM")
+        self.assertEqual(rel["status"], "ESTABLISHED")
+        self.assertEqual(rel["relationship_scope"], "MEDIA_OBSERVATION")
+        self.assertEqual(rel["target_entity_reference"], "rtp-source-stream:0001")
+        self.assertTrue(rel["proof_dimensions"]["decoder_proven_inner_flow"])
+        self.assertTrue(rel["proof_dimensions"]["temporal_compatibility"])
+        self.assertTrue(rel["proof_dimensions"]["tunnel_path_reference"].startswith("gtpu-path-hmac-sha256:v1:"))
+        self.assertIn("RTP_DELIVERY", rel["unsupported_conclusions"])
+
+    def test_rtp_outside_proven_tunnel_is_not_observed(self) -> None:
+        document = build(
+            base_documents(
+                epc_s1u=s1u_document(),
+                gtpu_streams=gtpu_streams_document(
+                    inner_remote=endpoint("other-remote"),
+                    inner_local=endpoint("other-local"),
+                ),
+            )
+        )
+        rel = singular(document, "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM")
+        self.assertEqual(rel["status"], "NOT_OBSERVED")
+        self.assertEqual(rel["rejection_reason"], "RTP_OUTSIDE_PROVEN_TUNNEL")
+
+    def test_multiple_rtp_streams_are_ambiguous(self) -> None:
+        rtp = rtp_document()
+        rtp["source_streams"].append(
+            {
+                "source_stream_reference": "rtp-source-stream:0002",
+                "source_endpoint_references": [REMOTE],
+                "destination_endpoint_references": [LOCAL],
+                "rtp_packet_count": 3,
+                "first_frame_number": 132,
+                "last_frame_number": 139,
+            }
+        )
+        document = build(
+            base_documents(
+                epc_s1u=s1u_document(),
+                gtpu_streams=gtpu_streams_document(),
+                rtp_stream=rtp,
+            )
+        )
+        self.assertEqual(
+            singular(document, "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM")["status"],
+            "AMBIGUOUS",
+        )
 
 
 class CallMediaGraphTests(unittest.TestCase):
     def test_accepted_media_section_is_established(self) -> None:
         document = build(base_documents())
-        rel = relationships(document, "IMS_LOGICAL_CALL_TO_SDP_MEDIA")[0]
+        rel = singular(document, "IMS_LOGICAL_CALL_TO_SDP_MEDIA")
         self.assertEqual(rel["status"], "ESTABLISHED")
+        self.assertEqual(rel["relationship_scope"], "LOGICAL_CALL_MEDIA")
         self.assertEqual(rel["target_entity_reference"], f"sdp-media:{CAPTURE}:80.0")
 
     def test_unproven_call_media_ownership_stays_candidate(self) -> None:
@@ -607,7 +926,7 @@ class CallMediaGraphTests(unittest.TestCase):
             )
         )
         self.assertEqual(
-            relationships(document, "IMS_LOGICAL_CALL_TO_SDP_MEDIA")[0]["status"],
+            singular(document, "IMS_LOGICAL_CALL_TO_SDP_MEDIA")["status"],
             "CANDIDATE",
         )
 
@@ -618,11 +937,139 @@ class CallMediaGraphTests(unittest.TestCase):
         self.assertNotIn("IMS_LOGICAL_CALL_TO_EPS_BEARER", types)
         self.assertIn("IMS_CALL_SUCCESS", document["not_confirmed"])
 
-    def test_established_relationships_have_source_frames(self) -> None:
-        document = build(base_documents())
+    def test_established_relationships_have_bilateral_source_provenance(self) -> None:
+        document = build(
+            base_documents(
+                epc_dedicated_bearer=dedicated_bearer_document(
+                    accepted=True,
+                    ebi=5,
+                    ebi_valid=True,
+                    include_response_item=True,
+                ),
+                epc_s1u=s1u_document(),
+                gtpu_streams=gtpu_streams_document(),
+            )
+        )
         for item in document["relationships"]:
             if item["status"] == "ESTABLISHED":
                 self.assertTrue(item["source_frames"], item["relationship_reference"])
+                self.assertTrue(item["target_frames"], item["relationship_reference"])
+                self.assertTrue(
+                    item["source_evidence_references"], item["relationship_reference"]
+                )
+
+
+class ClaimTests(unittest.TestCase):
+    def test_policy_claim_is_scoped_to_the_procedure_item(self) -> None:
+        document = build(base_documents())
+        rule_chain = next(
+            chain
+            for chain in document["chains"]
+            if chain["chain_scope"] == "GX_RULE_EPOCH"
+        )
+        self.assertEqual(rule_chain["claim"], "POLICY_TO_BEARER_PROCEDURE_EVIDENCE")
+        self.assertEqual(
+            rule_chain["required_relationship_families"],
+            ["PCC_RULE_TO_BEARER_PROCEDURE_ITEM"],
+        )
+        self.assertEqual(rule_chain["claim_status"], "PROVEN")
+
+    def test_end_to_end_claim_never_completes_without_bearer_and_rtp(self) -> None:
+        document = build(base_documents())
+        chain = next(
+            chain
+            for chain in document["chains"]
+            if chain["chain_scope"] == "CAPTURE_END_TO_END"
+        )
+        self.assertEqual(chain["claim_status"], "PARTIAL")
+        self.assertEqual(chain["evidence_completeness"], "PARTIAL")
+        self.assertIn("PCC_RULE_TO_EPS_BEARER_IDENTITY", chain["missing_required_families"])
+        self.assertIn("GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM", chain["missing_required_families"])
+
+    def test_candidate_edges_never_promote_the_end_to_end_claim(self) -> None:
+        document = build(base_documents())
+        chain = next(
+            chain
+            for chain in document["chains"]
+            if chain["chain_scope"] == "CAPTURE_END_TO_END"
+        )
+        self.assertNotEqual(chain["claim_status"], "PROVEN")
+        self.assertIn(
+            "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT", chain["missing_required_families"]
+        )
+
+
+class BoundaryTests(unittest.TestCase):
+    def test_missing_abort_result_is_missing_observation(self) -> None:
+        rx = rx_document(
+            observations=[
+                {
+                    "observation_reference": f"diameter-rx:{CAPTURE}:90.1",
+                    "procedure_outcome": "ABORT_RESULT_NOT_OBSERVED",
+                    "result": {"status": "MISSING"},
+                }
+            ]
+        )
+        document = build(base_documents(rx=rx))
+        boundary_item = boundary(document, "RX_AUTHORIZATION")
+        self.assertEqual(boundary_item["classification"], "MISSING_OBSERVATION")
+        self.assertEqual(boundary_item["negative_evidence"], [])
+
+    def test_negative_rx_result_is_an_observed_negative_outcome(self) -> None:
+        rx = rx_document(
+            observations=[
+                {
+                    "observation_reference": f"diameter-rx:{CAPTURE}:90.1",
+                    "procedure_outcome": "AUTHORIZATION_REJECTED",
+                    "result": {"base_result_codes": [5003]},
+                }
+            ]
+        )
+        document = build(base_documents(rx=rx))
+        self.assertEqual(
+            boundary(document, "RX_AUTHORIZATION")["classification"],
+            "OBSERVED_NEGATIVE_OUTCOME",
+        )
+
+    def test_unresolved_bearer_outcome_is_not_a_negative_outcome(self) -> None:
+        document = build(base_documents())
+        boundary_item = boundary(document, "EPC_BEARER_PROCEDURE")
+        self.assertEqual(
+            boundary_item["classification"], "OBSERVED_UNRESOLVED_OUTCOME"
+        )
+        self.assertEqual(boundary_item["negative_evidence"], [])
+
+    def test_rejected_bearer_outcome_is_a_negative_outcome(self) -> None:
+        document = build(
+            base_documents(
+                epc_dedicated_bearer=dedicated_bearer_document(
+                    transaction_overrides={
+                        "transaction_outcome": "CONTROL_REJECTED_OBSERVED",
+                        "message_outcome": {"status": "MESSAGE_REJECTED_OBSERVED"},
+                    }
+                )
+            )
+        )
+        boundary_item = boundary(document, "EPC_BEARER_PROCEDURE")
+        self.assertEqual(
+            boundary_item["classification"], "OBSERVED_NEGATIVE_OUTCOME"
+        )
+        self.assertTrue(boundary_item["negative_evidence"])
+
+    def test_media_boundary_never_confirms_delivery(self) -> None:
+        document = build(base_documents())
+        media = boundary(document, "MEDIA_OBSERVATION")
+        self.assertIn("RTP_DELIVERY", media["unsupported_conclusions"])
+
+
+class SchemaTests(unittest.TestCase):
+    def test_schema_version_and_forward_migration_are_published(self) -> None:
+        document = build(base_documents())
+        self.assertEqual(document["schema_version"], "2.0.0")
+        compatibility = document["schema_compatibility"]
+        self.assertEqual(compatibility["previous_versions"], ["1.0.0"])
+        self.assertIn("EPS_BEARER_TO_GX_PCC_RULE", compatibility["migration"])
+        self.assertIn("RX_MEDIA_FLOW_TO_GX_PCC_FLOW", compatibility["migration"])
 
 
 class EndpointContractTests(unittest.TestCase):
@@ -668,10 +1115,17 @@ class ConservationAndPrivacyTests(unittest.TestCase):
         )
 
     def test_no_raw_endpoint_or_identity_published(self) -> None:
-        document = build(base_documents())
+        document = build(
+            base_documents(
+                epc_s1u=s1u_document(),
+                gtpu_streams=gtpu_streams_document(),
+            )
+        )
         serialized = json.dumps(document, sort_keys=True)
         for raw in (
             "10.0.0.1",
+            "10.0.0.40",
+            "10.0.0.50",
             "172.19.104.199",
             "RAW-SESSION-ID",
             "permit out 17",
@@ -684,17 +1138,6 @@ class ConservationAndPrivacyTests(unittest.TestCase):
         self.assertFalse(document["privacy"]["raw_endpoints_published"])
         self.assertFalse(document["privacy"]["raw_identities_published"])
         self.assertEqual(document["identity_domain"]["cross_capture_linkage"], "PROHIBITED")
-
-    def test_boundaries_distinguish_negative_and_missing(self) -> None:
-        document = build(base_documents())
-        names = {item["boundary_name"] for item in document["boundaries"]}
-        self.assertIn("PCC_POLICY", names)
-        self.assertIn("EPC_BEARER_PROCEDURE", names)
-        self.assertIn("MEDIA_OBSERVATION", names)
-        media = next(
-            item for item in document["boundaries"] if item["boundary_name"] == "MEDIA_OBSERVATION"
-        )
-        self.assertIn("RTP_DELIVERY", media["unsupported_conclusions"])
 
 
 class IntegrationTests(unittest.TestCase):
@@ -735,13 +1178,11 @@ class IntegrationTests(unittest.TestCase):
             )
             self.assertEqual(summary["analysis_status"], "COMPLETED")
             self.assertEqual(summary["producer_invocations"].get("gx"), 1)
-            self.assertEqual(
-                sum(1 for key in summary["producer_invocations"] if key == "gx"), 1
-            )
             artifact = Path(summary["artifact_path"])
             self.assertTrue(artifact.is_file())
             published = json.loads(artifact.read_text(encoding="utf-8"))
             self.assertEqual(published["analysis_name"], "ims-epc-correlation")
+            self.assertEqual(published["schema_version"], "2.0.0")
             self.assertTrue(published["completeness"]["conservation"])
 
     def test_parser_exposes_no_redundant_cross_layer_mode(self) -> None:

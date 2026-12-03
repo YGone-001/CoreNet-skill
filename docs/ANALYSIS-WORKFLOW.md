@@ -124,6 +124,7 @@ python3 scripts/corenet-analyze.py \
 | `--with-media` | Run the bounded IMS SDP/RTP/IMS media pipeline after IMS signaling. Requires an executable IMS path. |
 | `--review-pack` | Publish an offline IMS evidence review package under `<output-dir>/ims-review/` from the accepted IMS artifacts of this run. Requires an executed IMS domain; the flag is opt-in and does not change the analysis when absent. |
 | `--offline` | Assert that the analysis path needs no external network service. Git push and CI are outside this boundary. |
+| `--keep-sensitive-intermediates` | Retain raw protocol, SIP/SDP and media intermediates under the work directory with owner-only permissions. By default they are removed after the final reports and review pack are published. |
 | `--endpoint-key-file PATH` | Optional owner-only 32-byte HMAC key for capture-scoped SDP/RTP endpoint references. Without it, a capture-scoped key is created under `~/.local/share/corenet-skill/endpoint-keys/`. |
 | `--expected-capture-sha256 HEX` | Optional capture pin. A mismatch fails before analysis and is never silently replaced. |
 | `--force` | Replace an existing `analysis.json` and `report.txt` pair. It never deletes work directories. |
@@ -379,32 +380,59 @@ re-runs a protocol component or rewrites an upstream conclusion.
 
 Supported relationship families:
 
-| Family | Established when | Never implies |
-| --- | --- | --- |
-| `IMS_LOGICAL_CALL_TO_SDP_MEDIA` | The accepted logical-call context owns an accepted SDP media section. | RTP delivery, call success. |
-| `RX_MEDIA_FLOW_TO_SDP_MEDIA` | The accepted Rx association matches exactly one SDP media candidate. | SDP ownership, IMS identity, delivery. |
-| `RX_MEDIA_FLOW_TO_GX_PCC_FLOW` | Same capture/key domain, exact endpoint-reference pair, equal protocol and direction-compatible (`in`->UPLINK, `out`->DOWNLINK per TS 29.214 clause 5.3.8) unique Gx flow. | PCRF causation, rule enforcement. |
-| `EPS_BEARER_TO_GX_PCC_RULE` | Direction-compatible TFT packet-filter to Gx-flow correspondence, compatible QoS, and a scoped bearer identity from the top-level EBI plus transaction and F-TEID context. | Rule enforcement, bearer acceptance, delivery, one-rule-one-bearer. |
-| `EPS_BEARER_TO_CONTROL_SESSION_CONTEXT`, `EPS_BEARER_TO_ERAB`, `ERAB_TO_NAS_EPS_BEARER` | Re-published from the accepted EPC attribution artifact only. | ERAB establishment, NAS activation. |
-| `EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION` | An accepted generation subject is advertised by the same capture-local control transaction frame. | Tunnel establishment/release, delivery. |
-| `GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM` | Requires decoder-proven inner-flow evidence and a matching accepted RTP source stream. | RTP delivery, two-way audio, call success. |
+| Family | Scope | Established when | Never implies |
+| --- | --- | --- | --- |
+| `IMS_LOGICAL_CALL_TO_SDP_MEDIA` | `LOGICAL_CALL_MEDIA` | The accepted logical-call context owns an accepted SDP media section. | RTP delivery, call success. |
+| `RX_MEDIA_FLOW_TO_SDP_MEDIA` | `MEDIA_OBSERVATION` | The accepted Rx association matches exactly one SDP media candidate. | SDP ownership, IMS identity, delivery. |
+| `RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY` | `FLOW_COMPATIBILITY` | Same capture/key domain, exact endpoint-reference pair, equal protocol and direction-compatible (`in`->UPLINK, `out`->DOWNLINK per TS 29.214 clause 5.3.8) unique Gx flow. | Shared policy context, ownership, PCRF causation. |
+| `RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT` | `FLOW_COMPATIBILITY` | Flow compatibility plus an equal explicit capture-local policy-context reference on both sides. | Policy ownership, PCRF decision. |
+| `RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP` | `FLOW_COMPATIBILITY` | Shared context plus exactly one Gx rule installed at the flow frame. | Rule enforcement, delivery. |
+| `PCC_RULE_TO_BEARER_PROCEDURE_ITEM` | `BEARER_PROCEDURE_ITEM` | Direction-compatible TFT packet-filter to Gx-flow correspondence; QoS is supporting evidence. | Dedicated bearer identity, acceptance, generation, enforcement. |
+| `PCC_RULE_TO_PDN_CONTEXT` | `PDN_CONTEXT` | The procedure item is established and a Linked EBI is observed. | The Linked EBI is the requested dedicated bearer. |
+| `PCC_RULE_TO_EPS_BEARER_IDENTITY` | `EPS_BEARER_IDENTITY` | A valid Bearer Context EBI (1-15, explicitly valid) and a unique rule. | Global EBI uniqueness, generation, acceptance. |
+| `PCC_RULE_TO_EPS_BEARER_GENERATION` | `EPS_BEARER_GENERATION` | Accepted transaction, RESPONSE-side interface-1 F-TEID and a matching lifecycle generation. | Delivery, enforcement. |
+| `EPS_BEARER_TO_CONTROL_SESSION_CONTEXT`, `EPS_BEARER_TO_ERAB`, `ERAB_TO_NAS_EPS_BEARER` | `ACCESS_BEARER` | Re-published from the accepted EPC attribution artifact only. | ERAB establishment, NAS activation. |
+| `EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION` | `TUNNEL_GENERATION` | An accepted transaction advertises an F-TEID that matches a lifecycle generation. | Tunnel establishment/release, delivery. |
+| `GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM` | `MEDIA_OBSERVATION` | Generation-scoped S1-U observation, matching GTP-U stream, decoder-proven inner UDP flow, unique accepted RTP source stream and compatible observation window. | RTP delivery, two-way audio, call success. |
 
 Every relationship publishes `ESTABLISHED`, `CANDIDATE`, `AMBIGUOUS`,
 `INSUFFICIENT_EVIDENCE`, `CONTRADICTORY_EVIDENCE`, `NOT_OBSERVED`, `NOT_APPLICABLE`,
-`UNSUPPORTED` or `INVALID_SOURCE`, with proof dimensions, candidate references, source
-frames, lifecycle scope, observed outcome, causal attribution and unsupported
-conclusions. An established edge followed by a candidate edge remains a partially
-established chain; no weaker edge is promoted through transitive inference. Missing
-evidence is never reported as network failure, and produced/published/omitted counts are
-conserved.
+`UNSUPPORTED` or `INVALID_SOURCE`, with a relationship scope, proof requirements,
+candidate references, separate source and target frames, source and target evidence
+references, lifecycle scope, observed outcome, causal attribution and unsupported
+conclusions. An `ESTABLISHED` relationship requires bilateral frame provenance; a
+one-sided frame downgrades it to `INSUFFICIENT_EVIDENCE` with reason
+`BILATERAL_SOURCE_FRAME_PROVENANCE_INCOMPLETE`. Chains are claim-aware: a rule-scoped
+claim requires only the procedure-item family, while the capture-level claim requires
+every media, policy, identity, generation and tunnel family and stays `PARTIAL` or
+`INSUFFICIENT` until all are established. No weaker edge is promoted through transitive
+inference. Missing evidence is never reported as network failure, and
+produced/published/omitted counts are conserved.
 
 GTPv2-C TFT packet filters are decoded by the `gtpv2` Protocol Skill only when an
 owner-only endpoint key and the capture SHA-256 are supplied; filters are projected as
-capture-scoped keyed endpoint references. Unsupported component types, non-full masks,
-port ranges, unsupported protocols and missing key material fail closed, and raw
-addresses, ports and filters are never published. The EPC review CLI accepts the same
-accepted Gx and cross-layer artifacts via `--gx-analysis` and `--cross-layer-analysis`,
-and the IMS review pack publishes `ims-epc-correlation-review.md` when the graph exists.
+capture-scoped keyed endpoint references. The same projection keys Diameter Core
+Session-Id and rule-name intermediates. GTP-U inner flows are projected from structured
+inner-packet evidence only; TShark cannot safely supply inner addresses. Unsupported
+component types, non-full masks, port ranges, unsupported protocols and missing key
+material fail closed, and raw addresses, ports and filters are never published. The EPC
+review CLI accepts the same accepted Gx and cross-layer artifacts via `--gx-analysis` and
+`--cross-layer-analysis`, and the IMS review pack publishes
+`ims-epc-correlation-review.md` when the graph exists.
+
+Raw protocol and media intermediates are owner-only (0700 directories, 0600 files on
+POSIX) and are removed after the final reports and review pack are published. Pass
+`--keep-sensitive-intermediates` to retain them deliberately. Windows and SMB shares
+cannot enforce POSIX modes; the workflow reports that limitation instead of claiming it.
+
+The artifact is `ims-epc-correlation` schema `2.0.0`. `schema_compatibility` maps the
+superseded `RX_MEDIA_FLOW_TO_GX_PCC_FLOW` and `EPS_BEARER_TO_GX_PCC_RULE` names to the
+compatibility-only and procedure-item-only scopes; a previous established value must not
+be reinterpreted as policy ownership, bearer identity or bearer generation.
+
+Offline operation is governed by [OFFLINE-AGENT.md](OFFLINE-AGENT.md), routed by
+[offline-routing.json](offline-routing.json) and explained locally in
+[IMS-EPC-EVIDENCE-KNOWLEDGE.md](IMS-EPC-EVIDENCE-KNOWLEDGE.md).
 
 An Rx application with no reviewed observations publishes `NO_RX_OBSERVATIONS`; it is
 not a failed IMS analysis. An Rx extraction or application failure is reported in its

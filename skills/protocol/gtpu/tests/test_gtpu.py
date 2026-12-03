@@ -541,6 +541,125 @@ class GtpuFieldResolutionTests(unittest.TestCase):
                 self.assertNotIn(forbidden, text, script.name)
 
 
+class GtpuInnerFlowProjectionTests(unittest.TestCase):
+    KEY = bytes(range(32))
+    CAPTURE_SHA = "a" * 64
+
+    def projection(self) -> dict:
+        return {"key": self.KEY, "capture_sha256": self.CAPTURE_SHA}
+
+    def test_inner_flow_without_key_is_unavailable(self):
+        summary = SUMMARIZE.summarize(events_for("inner-packets.jsonl"))
+        stream = summary["streams"][0]
+        self.assertEqual(stream["inner_flow_projection_status"], "UNAVAILABLE_KEY")
+        self.assertIsNone(stream["tunnel_path_reference"])
+        flows = stream["inner_flow_observations"]
+        self.assertEqual(len(flows), 1)
+        self.assertEqual(flows[0]["protocol"], 17)
+        self.assertEqual(flows[0]["endpoint_reference_status"], "UNAVAILABLE_KEY")
+        self.assertIsNone(flows[0]["source_endpoint_reference"])
+        self.assertFalse(flows[0]["raw_values_published"])
+
+    def test_inner_flow_projection_is_keyed_and_capture_scoped(self):
+        summary = SUMMARIZE.summarize(
+            events_for("inner-packets.jsonl"), self.projection()
+        )
+        stream = summary["streams"][0]
+        self.assertEqual(stream["inner_flow_projection_status"], "ESTABLISHED")
+        self.assertTrue(
+            stream["tunnel_path_reference"].startswith(SUMMARIZE.TUNNEL_PATH_PREFIX)
+        )
+        self.assertEqual(
+            stream["tunnel_path_reference"],
+            SUMMARIZE.tunnel_path_reference(
+                self.KEY, self.CAPTURE_SHA, "192.0.2.10", "192.0.2.20", 305419896
+            ),
+        )
+        flow = stream["inner_flow_observations"][0]
+        self.assertEqual(flow["endpoint_reference_status"], "ESTABLISHED")
+        self.assertEqual(
+            flow["source_endpoint_reference"],
+            SUMMARIZE.endpoint_reference(
+                self.KEY, self.CAPTURE_SHA, "192.0.2.55", 5060
+            ),
+        )
+        self.assertEqual(
+            flow["destination_endpoint_reference"],
+            SUMMARIZE.endpoint_reference(
+                self.KEY, self.CAPTURE_SHA, "198.51.100.7", 5060
+            ),
+        )
+        self.assertEqual((flow["first_frame"], flow["last_frame"]), (61, 61))
+
+    def test_inner_flow_projection_publishes_no_raw_inner_endpoint(self):
+        summary = SUMMARIZE.summarize(
+            events_for("inner-packets.jsonl"), self.projection()
+        )
+        serialized = json.dumps(summary, sort_keys=True)
+        for raw in ("192.0.2.55", "198.51.100.7", "5060"):
+            self.assertNotIn(raw, serialized)
+        self.assertNotIn('"source_address"', serialized)
+        self.assertNotIn('"source_port"', serialized)
+
+    def test_capture_digest_changes_the_projection(self):
+        first = SUMMARIZE.summarize(
+            events_for("inner-packets.jsonl"), self.projection()
+        )
+        second = SUMMARIZE.summarize(
+            events_for("inner-packets.jsonl"),
+            {"key": self.KEY, "capture_sha256": "b" * 64},
+        )
+        self.assertNotEqual(
+            first["streams"][0]["inner_flow_observations"][0][
+                "source_endpoint_reference"
+            ],
+            second["streams"][0]["inner_flow_observations"][0][
+                "source_endpoint_reference"
+            ],
+        )
+
+    def test_projection_requires_both_key_and_digest(self):
+        from argparse import Namespace
+
+        with self.assertRaises(SUMMARIZE.InputError):
+            SUMMARIZE._load_projection(
+                Namespace(endpoint_key_file=Path("key.bin"), capture_sha256=None)
+            )
+        with self.assertRaises(SUMMARIZE.InputError):
+            SUMMARIZE._load_projection(
+                Namespace(endpoint_key_file=None, capture_sha256=self.CAPTURE_SHA)
+            )
+
+    def test_projection_rejects_bad_key_material(self):
+        from argparse import Namespace
+
+        with tempfile.TemporaryDirectory() as directory:
+            key_file = Path(directory) / "endpoint.key"
+            key_file.write_bytes(b"short")
+            with self.assertRaises(SUMMARIZE.InputError):
+                SUMMARIZE._load_projection(
+                    Namespace(
+                        endpoint_key_file=key_file,
+                        capture_sha256=self.CAPTURE_SHA,
+                    )
+                )
+            key_file.write_bytes(self.KEY)
+            projection = SUMMARIZE._load_projection(
+                Namespace(
+                    endpoint_key_file=key_file,
+                    capture_sha256=self.CAPTURE_SHA,
+                )
+            )
+            self.assertEqual(projection, self.projection())
+            with self.assertRaises(SUMMARIZE.InputError):
+                SUMMARIZE._load_projection(
+                    Namespace(
+                        endpoint_key_file=key_file,
+                        capture_sha256="A" * 64,
+                    )
+                )
+
+
 class GtpuStandaloneTests(unittest.TestCase):
     def test_standalone_copy_runs(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -9,6 +9,7 @@ telecom procedure semantics.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import re
 import shutil
@@ -495,16 +496,47 @@ def _avp_value(code: int, identity: dict[str, Any], semantic: ElementTree.Elemen
     return raw, "STRING"
 
 
+SENSITIVE_PROJECTION_DOMAIN = b"corenet-diameter-sensitive:v1"
+
+
+def _keyed_reviewed_digest(
+    projection: dict[str, Any] | None, code: int, raw: str
+) -> str | None:
+    if not isinstance(projection, dict):
+        return None
+    key = projection.get("key")
+    capture_sha256 = projection.get("capture_sha256")
+    if not isinstance(key, bytes) or len(key) != 32 or not isinstance(capture_sha256, str):
+        return None
+    try:
+        capture_bytes = bytes.fromhex(capture_sha256)
+    except ValueError:
+        return None
+    digest = hmac.new(
+        key,
+        SENSITIVE_PROJECTION_DOMAIN
+        + b"\x00"
+        + capture_bytes
+        + int(code).to_bytes(4, "big")
+        + raw.encode("utf-8", "surrogatepass"),
+        hashlib.sha256,
+    ).hexdigest()
+    return "hmac-sha256:v1:" + digest
+
+
 def _reviewed_value(
-    code: int, identity: dict[str, Any], semantic: ElementTree.Element | None
-) -> tuple[Any, str | None]:
+    code: int,
+    identity: dict[str, Any],
+    semantic: ElementTree.Element | None,
+    projection: dict[str, Any] | None = None,
+) -> tuple[Any, str | None, str | None]:
     """Project an allowlisted 3GPP scalar for internal downstream association.
 
     The public `value` field remains redacted (OPAQUE). This projection is
     additive, appears only for reviewed codes, and must not be republished.
     """
     if semantic is None:
-        return None, None
+        return None, None, None
     if identity["namespace"] == "BASE":
         kind = BASE_REVIEWED_VALUE_CODES.get(code)
     elif identity["namespace"] == "3GPP":
@@ -512,10 +544,10 @@ def _reviewed_value(
     else:
         kind = None
     if kind is None:
-        return None, None
+        return None, None, None
     raw = semantic.get("show")
     if raw is None or raw == "":
-        return None, None
+        return None, None, None
     if kind == "INTEGER":
         number = _int_text(raw)
         if number is None:
@@ -523,13 +555,20 @@ def _reviewed_value(
             decorated = re.search(r"\((?P<value>-?[0-9]+)\)\s*$", raw)
             if decorated is not None:
                 number = _int_text(decorated.group("value"))
-        return (number, "INTEGER") if number is not None else (None, None)
+        return (number, "INTEGER", None) if number is not None else (None, None, None)
     if code in HASH_ONLY_REVIEWED_VALUE_CODES:
         # Session-Id and rule names may embed or reveal subscriber/operator
-        # identity. The intermediate projection is a stable digest only, so a
-        # downstream Skill can group identities without retaining the raw value.
-        return hashlib.sha256(raw.encode("utf-8", "surrogatepass")).hexdigest(), "STRING"
-    return raw, "STRING"
+        # identity. A keyed capture-scoped projection is preferred; the unkeyed
+        # digest remains clearly labelled for backward-compatible local grouping.
+        keyed = _keyed_reviewed_digest(projection, code, raw)
+        if keyed is not None:
+            return keyed, "STRING", "HMAC_SHA256_V1"
+        return (
+            hashlib.sha256(raw.encode("utf-8", "surrogatepass")).hexdigest(),
+            "STRING",
+            "UNKEYED_SHA256",
+        )
+    return raw, "STRING", "RAW_INTERMEDIATE"
 
 
 def _avp_child_nodes(node: ElementTree.Element) -> list[ElementTree.Element]:
@@ -560,6 +599,7 @@ def _parse_avp(
     path: str,
     depth: int,
     budget: list[int],
+    projection: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     if budget[0] <= 0:
         return None
@@ -577,7 +617,9 @@ def _parse_avp(
         break
     vendor_specific = bool((flags or 0) & 0x80)
     identity = avp_identity(code, vendor_id, vendor_specific)
-    reviewed_value, reviewed_value_kind = _reviewed_value(code, identity, semantic)
+    reviewed_value, reviewed_value_kind, reviewed_value_projection = _reviewed_value(
+        code, identity, semantic, projection
+    )
     name = identity["name"]
     sensitive = identity["sensitive"]
     value, value_kind = _avp_value(code, identity, semantic)
@@ -597,6 +639,7 @@ def _parse_avp(
                 path=f"{path}.{index}",
                 depth=depth + 1,
                 budget=budget,
+                projection=projection,
             )
             if parsed is None:
                 omitted += 1 + _count_avps(child)
@@ -610,7 +653,7 @@ def _parse_avp(
         grouping_status = "NOT_DECODED"
     else:
         grouping_status = "NOT_GROUPED"
-    projection = {
+    projected = {
         "avp_reference": f"diameter-avp:{capture}:{frame}.{occurrence}:{path}",
         "code": code,
         "namespace": identity["namespace"],
@@ -632,12 +675,20 @@ def _parse_avp(
         "children": children,
     }
     if reviewed_value_kind is not None:
-        projection["reviewed_value"] = reviewed_value
-        projection["reviewed_value_kind"] = reviewed_value_kind
-    return projection
+        projected["reviewed_value"] = reviewed_value
+        projected["reviewed_value_kind"] = reviewed_value_kind
+        if reviewed_value_projection is not None:
+            projected["reviewed_value_projection"] = reviewed_value_projection
+    return projected
 
 
-def _parse_avps(proto: ElementTree.Element, capture: str, frame: int, occurrence: int) -> tuple[list[dict[str, Any]], int]:
+def _parse_avps(
+    proto: ElementTree.Element,
+    capture: str,
+    frame: int,
+    occurrence: int,
+    projection: dict[str, Any] | None = None,
+) -> tuple[list[dict[str, Any]], int]:
     nodes = [child for child in proto.findall("field") if child.get("name") == "diameter.avp"]
     total = sum(1 + _count_avps(node) for node in nodes)
     budget = [MAX_AVPS]
@@ -651,6 +702,7 @@ def _parse_avps(proto: ElementTree.Element, capture: str, frame: int, occurrence
             path=str(index),
             depth=1,
             budget=budget,
+            projection=projection,
         )
         if parsed is not None:
             avps.append(parsed)
@@ -850,7 +902,11 @@ def _contains_sensitive(avp: dict[str, Any]) -> bool:
     return any(_contains_sensitive(child) for child in (avp.get("children") or []))
 
 
-def parse_pdml(text: str, capture_file: str | None = None) -> list[dict[str, Any]]:
+def parse_pdml(
+    text: str,
+    capture_file: str | None = None,
+    projection: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     try:
         root = ElementTree.fromstring(text)
     except ElementTree.ParseError as exc:
@@ -878,7 +934,9 @@ def parse_pdml(text: str, capture_file: str | None = None) -> list[dict[str, Any
             version = _int_text(_show(proto, "diameter.version"))
             declared_length = _int_text(_show(proto, "diameter.length"))
             observed_length = _int_text(proto.get("size"))
-            avps, omitted = _parse_avps(proto, capture, frame, occurrence)
+            avps, omitted = _parse_avps(
+                proto, capture, frame, occurrence, projection
+            )
             events.append(
                 _base_event(
                     capture=capture,
@@ -1161,7 +1219,11 @@ def pdml_for_capture(capture: Path, tshark_bin: str | None = None) -> str:
     return completed.stdout
 
 
-def events_for_input(path: Path, input_format: str = "auto") -> tuple[list[dict[str, Any]], str | None]:
+def events_for_input(
+    path: Path,
+    input_format: str = "auto",
+    projection: dict[str, Any] | None = None,
+) -> tuple[list[dict[str, Any]], str | None]:
     if not path.is_file():
         raise InputError(f"input does not exist: {path}")
     fmt = input_format
@@ -1177,10 +1239,10 @@ def events_for_input(path: Path, input_format: str = "auto") -> tuple[list[dict[
             raise InputError(f"cannot infer input format from {path.suffix}")
     if fmt == "capture":
         decoder = tshark_version()
-        events = parse_pdml(pdml_for_capture(path), path.name)
+        events = parse_pdml(pdml_for_capture(path), path.name, projection)
         return events, decoder
     if fmt == "pdml":
-        return parse_pdml(path.read_text(encoding="utf-8"), path.name), None
+        return parse_pdml(path.read_text(encoding="utf-8"), path.name, projection), None
     if fmt == "fields-jsonl":
         return records_from_jsonl(path), None
     raise InputError(f"unsupported input format: {fmt}")

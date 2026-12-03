@@ -219,6 +219,22 @@ or subscriber data) and published atomically, never replacing an existing pack w
 `--force`. `scripts/validate-ims-review.py` checks the navigation, conservation,
 provenance, privacy and overwrite contract.
 
+### Offline-first operation
+
+CoreNet-skill is offline-first: supported runtime tasks use local knowledge, local
+dependencies, local artifacts and user-authorized local evidence, with no online
+knowledge lookup, remote inference, telemetry or automatic download. The operating
+contract is [docs/OFFLINE-AGENT.md](docs/OFFLINE-AGENT.md), the local task routing is
+[docs/offline-routing.json](docs/offline-routing.json), and the cross-layer local
+knowledge is
+[docs/IMS-EPC-EVIDENCE-KNOWLEDGE.md](docs/IMS-EPC-EVIDENCE-KNOWLEDGE.md).
+`scripts/validate-offline-readiness.py --execute` checks local references, routing,
+runtime dependency absence and missing-prerequisite behavior, then performs bounded
+network-isolated execution inside a Linux network namespace. Raw protocol, SIP/SDP and
+media intermediates are owner-only and are removed after final publication unless
+`--keep-sensitive-intermediates` is passed. Offline readiness is reported separately
+from real-capture operational acceptance.
+
 The workflow also publishes per-call and per-branch diagnostics. A capture-wide media
 result is never substituted for an individual call's evidence coverage: each attempt
 and branch receives its own `EVIDENCE_CHAIN_SUPPORTED`, `SIGNALING_ONLY`,

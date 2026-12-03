@@ -2925,6 +2925,7 @@ def _project_relationship(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "relationship_reference": _text(item.get("relationship_reference")),
         "relationship_type": _text(item.get("relationship_type")),
+        "relationship_scope": _text(item.get("relationship_scope")),
         "source_entity_reference": _text(item.get("source_entity_reference")),
         "target_entity_reference": _text(item.get("target_entity_reference")),
         "status": _text(item.get("status")),
@@ -2933,8 +2934,19 @@ def _project_relationship(item: dict[str, Any]) -> dict[str, Any]:
             for frame in (_int(value) for value in _list(item.get("source_frames")))
             if frame is not None
         ],
+        "target_frames": [
+            frame
+            for frame in (_int(value) for value in _list(item.get("target_frames")))
+            if frame is not None
+        ],
+        "source_evidence_references": _list(item.get("source_evidence_references")),
+        "target_evidence_references": _list(item.get("target_evidence_references")),
+        "candidate_references": _list(item.get("candidate_references")),
         "proof_dimensions": _dict(item.get("proof_dimensions")),
+        "proof_requirements": _list(item.get("proof_requirements")),
         "lifecycle_scope": _text(item.get("lifecycle_scope")),
+        "observed_outcome": _text(item.get("observed_outcome")),
+        "causal_attribution": _text(item.get("causal_attribution")),
         "rejection_reason": _text(item.get("rejection_reason")),
         "unsupported_conclusions": _list(item.get("unsupported_conclusions")),
     }
@@ -2968,6 +2980,10 @@ def build_cross_layer_review(sources: dict[str, Any]) -> dict[str, Any]:
         "rejected_relationship_count": len(rejected),
         "conservation": completeness.get("conservation"),
         "family_counts": _dict(completeness.get("family_counts")),
+        "chains": [
+            item for item in _list(document.get("chains")) if isinstance(item, dict)
+        ][:MAX_SUBJECTS],
+        "schema_compatibility": _dict(document.get("schema_compatibility")),
         "established": [_project_relationship(item) for item in established[:MAX_EVIDENCE_ENTRIES]],
         "candidates": [
             _project_relationship(item)
@@ -3009,16 +3025,25 @@ def render_cross_layer_markdown(review: dict[str, Any]) -> str:
     if not review.get("established"):
         lines.append("No cross-layer relationship was established within the analyzed scope.")
     else:
-        lines.append("| Reference | Type | Source | Target | Frames | Lifecycle |")
-        lines.append("| --- | --- | --- | --- | --- | --- |")
+        lines.append(
+            "| Reference | Type | Scope | Source | Target | Source frames | Target frames | Lifecycle |"
+        )
+        lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
         for item in review.get("established", []):
-            frames = ", ".join(str(frame) for frame in item.get("source_frames") or [])
+            source_frames = ", ".join(
+                str(frame) for frame in item.get("source_frames") or []
+            )
+            target_frames = ", ".join(
+                str(frame) for frame in item.get("target_frames") or []
+            )
             lines.append(
                 f"| {_md_escape(item.get('relationship_reference'))} | "
                 f"{_md_escape(item.get('relationship_type'))} | "
+                f"{_md_escape(item.get('relationship_scope'))} | "
                 f"{_md_escape(item.get('source_entity_reference'))} | "
                 f"{_md_escape(item.get('target_entity_reference'))} | "
-                f"{_md_escape(frames)} | {_md_escape(item.get('lifecycle_scope'))} |"
+                f"{_md_escape(source_frames)} | {_md_escape(target_frames)} | "
+                f"{_md_escape(item.get('lifecycle_scope'))} |"
             )
     lines.append("")
     lines.append("## Unresolved and candidate relationships")
@@ -3037,7 +3062,27 @@ def render_cross_layer_markdown(review: dict[str, Any]) -> str:
                 f"{_md_escape(item.get('rejection_reason'))} |"
             )
     lines.append("")
-    lines.append("## Failure and missing-evidence boundaries")
+    lines.append("## Claim-aware chains")
+    lines.append("")
+    chains = list(review.get("chains") or [])
+    if not chains:
+        lines.append("No cross-layer chain was published.")
+    else:
+        lines.append(
+            "| Chain | Claim | Scope | Claim status | Completeness | Missing families |"
+        )
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+        for chain in chains:
+            lines.append(
+                f"| {_md_escape(chain.get('chain_reference'))} | "
+                f"{_md_escape(chain.get('claim'))} | "
+                f"{_md_escape(chain.get('chain_scope'))} | "
+                f"{_md_escape(chain.get('claim_status'))} | "
+                f"{_md_escape(chain.get('evidence_completeness'))} | "
+                f"{_md_escape(', '.join(_list(chain.get('missing_required_families'))))} |"
+            )
+    lines.append("")
+    lines.append("## Failure, unresolved and missing-evidence boundaries")
     lines.append("")
     for boundary in review.get("boundaries", []):
         lines.append(
@@ -3048,6 +3093,8 @@ def render_cross_layer_markdown(review: dict[str, Any]) -> str:
             lines.append(f"  - missing: {_md_escape(missing)}")
         for negative in _list(boundary.get("negative_evidence")):
             lines.append(f"  - negative: {_md_escape(negative)}")
+        for unresolved in _list(boundary.get("unresolved_outcome")):
+            lines.append(f"  - unresolved: {_md_escape(unresolved)}")
     lines.append("")
     lines.append("## Unsupported conclusions")
     lines.append("")

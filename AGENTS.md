@@ -37,6 +37,25 @@ These rules are permanent and apply to every future task:
 9. Private capture data, raw public-capture content, extracted SIP/SDP bodies, subscriber identities, RTP payloads, endpoint keys and real-capture working directories remain outside Git.
 10. Never upload raw captures, derived plaintext bodies or endpoint keys to GitHub Actions or to any remote analysis service.
 
+## Offline-First Product Constraint
+
+CoreNet-skill is an offline-first core network expertise and analysis Skill system intended for AI Agents without Internet access. This constraint is permanent and applies to every future capability.
+
+> Supported runtime tasks must rely on local knowledge, local dependencies, local artifacts and user-authorized local evidence.
+>
+> Every new protocol, domain or orchestration capability must include sufficient locally discoverable knowledge for an offline Agent to understand, select, execute and interpret that capability.
+>
+> If local knowledge or evidence is insufficient, the Agent must explicitly identify the missing information and preserve uncertainty rather than inventing protocol behavior or initiating an unauthorized online lookup.
+
+Consequences for repository content:
+
+- Local `SKILL.md` and `references/` material must be sufficient to explain supported semantics without opening an external URL. A URL is a citation for human verification, never a runtime dependency.
+- Executable code must not acquire remote runtime dependencies: no automatic `pip install`, `git clone`, remote schema fetch, model download, standards download, external API contact or telemetry.
+- A missing prerequisite fails locally with an actionable message. The Agent retains knowledge-only capability and reports the affected stage as `NOT_OBSERVED` or `INSUFFICIENT_EVIDENCE`.
+- Offline readiness is validated structurally and by actual network-isolated execution where the platform provides a verified isolation mechanism. A check that did not run is reported as not run, never as a pass.
+- The offline routing contract is `docs/offline-routing.json`; the operating guide is `docs/OFFLINE-AGENT.md`; cross-layer local knowledge is `docs/IMS-EPC-EVIDENCE-KNOWLEDGE.md`.
+- Offline readiness is reported independently from real-capture operational acceptance. Neither substitutes for the other.
+
 ## Authoritative Documentation
 
 Read the relevant contract before editing. Do not duplicate it unnecessarily.

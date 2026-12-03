@@ -1,0 +1,234 @@
+{
+  "schema_version": "1.0.0",
+  "name": "corenet-offline-routing",
+  "description": "Local, offline task routing for CoreNet Skill. Every path is relative to the repository root and exists locally. URLs are citations only and are never runtime dependencies.",
+  "modes": [
+    {
+      "id": "knowledge-only",
+      "requires_pcap": false,
+      "requires_tshark": false,
+      "description": "Explain standard behavior, required evidence and failure boundaries without asserting a capture fact."
+    },
+    {
+      "id": "evidence-assisted",
+      "requires_pcap": false,
+      "requires_tshark": false,
+      "description": "Consume user-supplied logs or structured events and separate observed facts from inference and missing evidence."
+    },
+    {
+      "id": "local-pcap",
+      "requires_pcap": true,
+      "requires_tshark": true,
+      "description": "Execute the local Python tools over a user-authorized capture and interpret accepted artifacts."
+    }
+  ],
+  "routes": [
+    {
+      "task_id": "explain-rx-aar-aaa",
+      "example_queries": [
+        "Explain the Rx AAR/AAA exchange",
+        "What does an AAA 2001 mean for media authorization?"
+      ],
+      "primary_skills": ["skills/protocol/diameter-ims-rx"],
+      "references": [
+        "skills/protocol/diameter-ims-rx/SKILL.md",
+        "skills/protocol/diameter-ims-rx/references/commands.md",
+        "skills/protocol/diameter-ims-rx/references/evidence-model.md",
+        "skills/protocol/diameter-ims-rx/references/failure-cases.md",
+        "docs/IMS-EPC-EVIDENCE-KNOWLEDGE.md"
+      ],
+      "entrypoints": [
+        "skills/protocol/diameter-ims-rx/scripts/analyze-diameter-ims-rx.py"
+      ],
+      "local_answers": [
+        "A 2xxx is an observed authorization response and does not prove bearer establishment, RTP delivery, two-way audio or call success",
+        "The Diameter header error flag, base Result-Code, experimental result and transaction status are independent dimensions"
+      ],
+      "missing_prerequisites": "A capture input requires a local decoder; structured Rx JSON artifacts stay executable without TShark"
+    },
+    {
+      "task_id": "explain-pcc-rule-installation",
+      "example_queries": [
+        "Explain PCC rule installation",
+        "Does a Gx rule prove that the policy was enforced?"
+      ],
+      "primary_skills": ["skills/protocol/diameter-gx"],
+      "references": [
+        "skills/protocol/diameter-gx/SKILL.md",
+        "skills/protocol/diameter-gx/references/pcc-rule-evidence.md",
+        "skills/protocol/diameter-gx/references/qos-flow-evidence.md",
+        "skills/protocol/diameter-gx/references/failure-cases.md",
+        "docs/IMS-EPC-EVIDENCE-KNOWLEDGE.md"
+      ],
+      "entrypoints": [
+        "skills/protocol/diameter-gx/scripts/analyze-diameter-gx.py"
+      ],
+      "local_answers": [
+        "A Charging-Rule-Install is a policy instruction, not proof of enforcement",
+        "A rule removal instruction is not confirmed resource release"
+      ],
+      "missing_prerequisites": "Rule and flow identities require keyed capture-scoped references; missing key material yields UNAVAILABLE"
+    },
+    {
+      "task_id": "diagnose-create-bearer-rejection",
+      "example_queries": [
+        "Diagnose a Create Bearer rejection",
+        "Why did the dedicated bearer procedure fail?"
+      ],
+      "primary_skills": ["skills/protocol/gtpv2", "skills/domain/epc-procedures"],
+      "references": [
+        "skills/protocol/gtpv2/SKILL.md",
+        "skills/protocol/gtpv2/references/procedure-map.md",
+        "skills/protocol/gtpv2/references/failure-cases.md",
+        "skills/domain/epc-procedures/SKILL.md",
+        "skills/domain/epc-procedures/references/dedicated-bearer-control.md",
+        "docs/IMS-EPC-EVIDENCE-KNOWLEDGE.md"
+      ],
+      "entrypoints": [
+        "skills/protocol/gtpv2/scripts/extract-gtpv2.py",
+        "skills/domain/epc-procedures/scripts/analyze_epc_dedicated_bearer_control.py"
+      ],
+      "local_answers": [
+        "A cause-bearing rejection is an observed negative outcome and is not a protocol violation",
+        "A transaction-level 2xxx never erases a rule-specific failure report",
+        "A rejection does not establish dedicated bearer identity, generation or call ownership"
+      ],
+      "missing_prerequisites": "A capture requires TShark; event JSON and correlation JSON are executable without it"
+    },
+    {
+      "task_id": "explain-linked-ebi",
+      "example_queries": [
+        "Explain Linked EBI",
+        "Is the Linked EBI the dedicated bearer identity?"
+      ],
+      "primary_skills": ["skills/domain/epc-procedures"],
+      "references": [
+        "skills/domain/epc-procedures/references/identity-linking.md",
+        "skills/domain/epc-procedures/references/dedicated-bearer-control.md",
+        "docs/IMS-EPC-EVIDENCE-KNOWLEDGE.md"
+      ],
+      "entrypoints": [
+        "skills/domain/epc-procedures/scripts/analyze_epc_default_bearer.py",
+        "skills/domain/epc-procedures/scripts/analyze_epc_dedicated_bearer_control.py"
+      ],
+      "local_answers": [
+        "The Linked EBI names the default bearer of the PDN connection",
+        "The Bearer Context EBI names the dedicated bearer being requested",
+        "EBI 0 is invalid and an EBI is never globally unique"
+      ],
+      "missing_prerequisites": "None for the knowledge-only explanation"
+    },
+    {
+      "task_id": "investigate-volte-no-audio",
+      "example_queries": [
+        "Investigate a VoLTE call with no audio",
+        "Why is there no media even though the call connected?"
+      ],
+      "primary_skills": [
+        "skills/domain/ims-media-session",
+        "skills/protocol/diameter-ims-rx",
+        "skills/protocol/diameter-gx",
+        "skills/domain/epc-procedures"
+      ],
+      "references": [
+        "skills/domain/ims-media-session/SKILL.md",
+        "skills/domain/ims-media-session/references/media-session-evidence.md",
+        "skills/domain/ims-media-session/references/privacy.md",
+        "docs/IMS-EPC-EVIDENCE-KNOWLEDGE.md"
+      ],
+      "entrypoints": [
+        "scripts/corenet-analyze.py",
+        "scripts/ims_epc_correlation.py",
+        "scripts/ims_review.py"
+      ],
+      "local_answers": [
+        "A signaling success is not media delivery",
+        "A tunnel-to-RTP association requires a decoder-proven inner flow and a unique accepted RTP stream",
+        "A missing RTP observation is missing evidence, not automatically a media failure"
+      ],
+      "missing_prerequisites": "Requires a capture with TShark, a local endpoint key and the accepted upstream artifacts for the strongest association"
+    },
+    {
+      "task_id": "investigate-5gc-registration",
+      "example_queries": [
+        "Investigate a 5GC registration failure",
+        "Why was the UE registration rejected?"
+      ],
+      "primary_skills": [
+        "skills/domain/5gc-registration-mobility",
+        "skills/protocol/ngap",
+        "skills/protocol/nas-5gs"
+      ],
+      "references": [
+        "skills/domain/5gc-registration-mobility/SKILL.md",
+        "skills/domain/5gc-registration-mobility/references/registration.md",
+        "skills/domain/5gc-registration-mobility/references/limitations.md",
+        "skills/protocol/ngap/SKILL.md",
+        "skills/protocol/nas-5gs/SKILL.md"
+      ],
+      "entrypoints": [
+        "scripts/corenet-analyze.py"
+      ],
+      "local_answers": [
+        "A NAS rejection is an observed negative outcome with its own cause space",
+        "An SCTP transport failure is not automatically an NGAP procedure failure"
+      ],
+      "missing_prerequisites": "A capture requires TShark; the knowledge-only explanation requires no tool"
+    },
+    {
+      "task_id": "interpret-gtpu-tunnel-ownership",
+      "example_queries": [
+        "Interpret GTP-U tunnel ownership",
+        "Does this tunnel carry the RTP stream?"
+      ],
+      "primary_skills": ["skills/protocol/gtpu", "skills/domain/epc-procedures"],
+      "references": [
+        "skills/protocol/gtpu/SKILL.md",
+        "skills/protocol/gtpu/references/stream-correlation.md",
+        "skills/protocol/gtpu/references/teid-model.md",
+        "skills/domain/epc-procedures/references/bearer-lifecycle.md",
+        "docs/IMS-EPC-EVIDENCE-KNOWLEDGE.md"
+      ],
+      "entrypoints": [
+        "skills/protocol/gtpu/scripts/summarize-gtpu.py"
+      ],
+      "local_answers": [
+        "A TEID is scoped by capture, outer endpoint pair and direction",
+        "A generation is not merged by TEID alone",
+        "Traffic presence or absence never proves tunnel establishment or release"
+      ],
+      "missing_prerequisites": "Inner-flow identity requires a local endpoint key and the capture SHA-256"
+    },
+    {
+      "task_id": "review-sip-rejection",
+      "example_queries": [
+        "Review a SIP rejection",
+        "Was the INVITE rejected by the network?"
+      ],
+      "primary_skills": ["skills/protocol/sip", "skills/domain/ims-session"],
+      "references": [
+        "skills/protocol/sip/SKILL.md",
+        "skills/protocol/sip/references/transactions.md",
+        "skills/protocol/sip/references/dialogs.md",
+        "skills/domain/ims-session/SKILL.md",
+        "skills/domain/ims-session/references/failure-cases.md"
+      ],
+      "entrypoints": [
+        "skills/protocol/sip/scripts/extract-sip.py"
+      ],
+      "local_answers": [
+        "A 4xx, 5xx or 6xx is an observed negative SIP outcome and not a protocol violation",
+        "A matching CANCEL with its own 200 and an INVITE 487 is normal termination processing",
+        "A response belongs to a request transaction only when the RFC 3261 matching identity agrees"
+      ],
+      "missing_prerequisites": "A capture requires TShark; an unbound response stays observation-only"
+    }
+  ],
+  "missing_prerequisites": {
+    "no_tshark": "Report the missing local decoder; structured JSON and PDML input stay executable.",
+    "no_key": "Report keyed identity as UNAVAILABLE; never publish an unkeyed digest as a stable identity.",
+    "no_artifact": "Report the affected stage as NOT_OBSERVED while other stages keep their independent conclusions.",
+    "no_capture": "Run knowledge-only or evidence-assisted analysis; do not infer a packet observation.",
+    "insufficient_evidence": "Stop at a supported failure boundary and state the evidence still required."
+  }
+}

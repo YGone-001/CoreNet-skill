@@ -102,6 +102,19 @@ artifacts; raw captures remain in a private local directory and are never upload
 CI. The offline mode asserts that interpretation needs no
 external network service. TShark remains only the local dissector.
 
+## Offline-first constraint
+
+Offline operation is an architectural constraint, not a deployment option. Every
+supported runtime path must be understandable and executable from local repository
+content and locally provisioned tools. Executable code owns no remote runtime
+dependency: no automatic package installation, repository clone, remote schema or model
+fetch, external API contact or telemetry. A missing prerequisite fails locally and
+preserves knowledge-only capability. The operating contract is
+[docs/OFFLINE-AGENT.md](OFFLINE-AGENT.md), the machine-readable routing is
+[docs/offline-routing.json](offline-routing.json), and the cross-layer local knowledge is
+[docs/IMS-EPC-EVIDENCE-KNOWLEDGE.md](IMS-EPC-EVIDENCE-KNOWLEDGE.md). TShark is the only
+external executable dependency and operates only as the local dissector.
+
 ## Offline IMS evidence review pack
 
 `scripts/ims_review.py` is an application-level review layer, not a Skill layer. It

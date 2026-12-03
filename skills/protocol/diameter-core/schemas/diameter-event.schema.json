@@ -127,6 +127,10 @@
         "value_kind": {"type": "string", "enum": ["STRING", "INTEGER", "OPAQUE", "GROUPED", "SENSITIVE_REDACTED"]},
         "reviewed_value": {"type": ["string", "integer", "null"]},
         "reviewed_value_kind": {"type": ["string", "null"], "enum": ["STRING", "INTEGER", null]},
+        "reviewed_value_projection": {
+          "type": "string",
+          "enum": ["HMAC_SHA256_V1", "UNKEYED_SHA256", "RAW_INTERMEDIATE"]
+        },
         "grouping_status": {"type": "string", "enum": ["DECODED", "NOT_DECODED", "NOT_GROUPED", "DEPTH_LIMITED", "REDACTED", "UNKNOWN"]},
         "children_omitted": {"type": "integer", "minimum": 0},
         "children": {"type": "array", "items": {"$ref": "#/$defs/avp"}}

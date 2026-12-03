@@ -494,6 +494,115 @@ class DiameterCorrelationSemanticsTest(unittest.TestCase):
                 )
 
 
+class ReviewedValueProjectionTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._temporary = tempfile.TemporaryDirectory()
+        self.base = Path(self._temporary.name)
+
+    def tearDown(self) -> None:
+        self._temporary.cleanup()
+
+    def test_unkeyed_hash_only_projection_is_labelled(self) -> None:
+        events = model.parse_pdml(
+            (EXAMPLES / "pdml/base-exchange.pdml").read_text(encoding="utf-8"),
+            "base-exchange.pcap",
+        )
+        session = [
+            avp
+            for event in events
+            for avp in event["avps"]
+            if avp.get("code") == 263
+        ][0]
+        self.assertEqual(session["reviewed_value_projection"], "UNKEYED_SHA256")
+
+    def test_keyed_hash_only_projection_changes_and_hides_the_raw_value(self) -> None:
+        projection = {"key": bytes(range(32)), "capture_sha256": "a" * 64}
+        events = model.parse_pdml(
+            (EXAMPLES / "pdml/base-exchange.pdml").read_text(encoding="utf-8"),
+            "base-exchange.pcap",
+            projection,
+        )
+        session = [
+            avp
+            for event in events
+            for avp in event["avps"]
+            if avp.get("code") == 263
+        ][0]
+        self.assertEqual(session["reviewed_value_projection"], "HMAC_SHA256_V1")
+        self.assertTrue(session["reviewed_value"].startswith("hmac-sha256:v1:"))
+        self.assertNotIn("a" * 64, json.dumps(events))
+        unkeyed = model.parse_pdml(
+            (EXAMPLES / "pdml/base-exchange.pdml").read_text(encoding="utf-8"),
+            "base-exchange.pcap",
+        )
+        unkeyed_session = [
+            avp
+            for event in unkeyed
+            for avp in event["avps"]
+            if avp.get("code") == 263
+        ][0]
+        self.assertNotEqual(
+            session["reviewed_value"], unkeyed_session["reviewed_value"]
+        )
+
+    def test_capture_scope_changes_the_keyed_projection(self) -> None:
+        first = model.parse_pdml(
+            (EXAMPLES / "pdml/base-exchange.pdml").read_text(encoding="utf-8"),
+            "base-exchange.pcap",
+            {"key": bytes(range(32)), "capture_sha256": "a" * 64},
+        )
+        second = model.parse_pdml(
+            (EXAMPLES / "pdml/base-exchange.pdml").read_text(encoding="utf-8"),
+            "base-exchange.pcap",
+            {"key": bytes(range(32)), "capture_sha256": "b" * 64},
+        )
+        def session(events):
+            return [
+                avp
+                for event in events
+                for avp in event["avps"]
+                if avp.get("code") == 263
+            ][0]["reviewed_value"]
+        self.assertNotEqual(session(first), session(second))
+
+    def test_cli_requires_both_key_and_digest(self) -> None:
+        key_file = self.base / "endpoint.key"
+        key_file.write_bytes(bytes(range(32)))
+        output = self.base / "events.jsonl"
+        completed = run(
+            str(EXTRACT),
+            str(EXAMPLES / "pdml/base-exchange.pdml"),
+            "--output",
+            str(output),
+            "--endpoint-key-file",
+            str(key_file),
+            "--force",
+        )
+        self.assertEqual(completed.returncode, 2)
+        self.assertIn("--capture-sha256", completed.stderr)
+
+    def test_cli_keyed_projection_is_reproducible(self) -> None:
+        key_file = self.base / "endpoint.key"
+        key_file.write_bytes(bytes(range(32)))
+        first = self.base / "first.jsonl"
+        second = self.base / "second.jsonl"
+        for output in (first, second):
+            completed = run(
+                str(EXTRACT),
+                str(EXAMPLES / "pdml/base-exchange.pdml"),
+                "--output",
+                str(output),
+                "--endpoint-key-file",
+                str(key_file),
+                "--capture-sha256",
+                "a" * 64,
+                "--force",
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+        self.assertIn("HMAC_SHA256_V1", first.read_text(encoding="utf-8"))
+
+
 def make_record(
     *,
     frame: int,

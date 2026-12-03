@@ -29,8 +29,19 @@ from typing import Any
 import ims_rx_correlation
 
 ANALYSIS_NAME = "ims-epc-correlation"
-ANALYSIS_VERSION = "1.0.0"
-SCHEMA_VERSION = "1.0.0"
+ANALYSIS_VERSION = "2.0.0"
+SCHEMA_VERSION = "2.0.0"
+SUPPORTED_SCHEMA_VERSIONS = ("2.0.0",)
+
+RELATIONSHIP_SCOPE_COMPATIBILITY = "FLOW_COMPATIBILITY"
+RELATIONSHIP_SCOPE_PROCEDURE = "BEARER_PROCEDURE_ITEM"
+RELATIONSHIP_SCOPE_PDN = "PDN_CONTEXT"
+RELATIONSHIP_SCOPE_IDENTITY = "EPS_BEARER_IDENTITY"
+RELATIONSHIP_SCOPE_GENERATION = "EPS_BEARER_GENERATION"
+RELATIONSHIP_SCOPE_ACCESS = "ACCESS_BEARER"
+RELATIONSHIP_SCOPE_TUNNEL = "TUNNEL_GENERATION"
+RELATIONSHIP_SCOPE_MEDIA = "MEDIA_OBSERVATION"
+RELATIONSHIP_SCOPE_CALL = "LOGICAL_CALL_MEDIA"
 
 ENDPOINT_PREFIX = "endpoint-hmac-sha256:v1:"
 
@@ -504,40 +515,83 @@ def _logical_call_entities(
 def _relationship(
     index: int,
     relationship_type: str,
+    relationship_scope: str,
     source: str,
     target: str,
     capture_sha256: str,
     status: str,
     proof_dimensions: dict[str, Any],
     *,
+    proof_requirements: list[str] | None = None,
     candidates: list[str] | None = None,
-    supporting_references: list[str] | None = None,
+    source_evidence_references: list[str] | None = None,
+    target_evidence_references: list[str] | None = None,
     source_frames: list[int] | None = None,
+    target_frames: list[int] | None = None,
     rejection_reason: str | None = None,
     lifecycle_scope: str | None = None,
     unsupported_conclusions: list[str] | None = None,
     observed_outcome: str | None = None,
     causal_attribution: str = "NOT_ESTABLISHED",
 ) -> dict[str, Any]:
-    return {
+    source_frames = sorted(
+        {frame for frame in (source_frames or []) if frame is not None}
+    )[:MAX_CANDIDATES]
+    target_frames = sorted(
+        {frame for frame in (target_frames or []) if frame is not None}
+    )[:MAX_CANDIDATES]
+    supporting_frames = sorted(set(source_frames) | set(target_frames))[
+        :MAX_CANDIDATES
+    ]
+    relationship = {
         "relationship_reference": f"ims-epc-rel:{index:04d}",
         "relationship_type": relationship_type,
+        "relationship_scope": relationship_scope,
         "source_entity_reference": source,
         "target_entity_reference": target,
         "capture_sha256": capture_sha256,
         "status": status,
         "proof_dimensions": proof_dimensions,
+        "proof_requirements": (proof_requirements or [])[:MAX_CANDIDATES],
         "candidate_references": (candidates or [])[:MAX_CANDIDATES],
-        "supporting_source_references": (supporting_references or [])[:MAX_CANDIDATES],
-        "source_frames": sorted({frame for frame in (source_frames or []) if frame is not None})[
+        "source_evidence_references": (source_evidence_references or [])[
             :MAX_CANDIDATES
         ],
+        "target_evidence_references": (target_evidence_references or [])[
+            :MAX_CANDIDATES
+        ],
+        "source_frames": source_frames,
+        "target_frames": target_frames,
+        "supporting_frames": supporting_frames,
         "rejection_reason": rejection_reason,
         "lifecycle_scope": lifecycle_scope,
         "observed_outcome": observed_outcome,
         "causal_attribution": causal_attribution,
         "unsupported_conclusions": (unsupported_conclusions or [])[:MAX_CANDIDATES],
     }
+    # Bilateral source provenance is mandatory for an established relationship.
+    if (
+        relationship["status"] == STATUS_ESTABLISHED
+        and (not source_frames or not target_frames)
+    ):
+        relationship["status"] = STATUS_INSUFFICIENT
+        relationship["rejection_reason"] = "BILATERAL_SOURCE_FRAME_PROVENANCE_INCOMPLETE"
+    return relationship
+
+
+def _empty_counter() -> dict[str, int]:
+    return {"produced": 0, "established": 0, "candidate": 0, "ambiguous": 0, "rejected": 0}
+
+
+def _count_status(counter: dict[str, int], status: str) -> None:
+    if status == STATUS_ESTABLISHED:
+        counter["established"] += 1
+    elif status == STATUS_CANDIDATE:
+        counter["candidate"] += 1
+    elif status == STATUS_AMBIGUOUS:
+        counter["ambiguous"] += 1
+    else:
+        counter["rejected"] += 1
 
 
 def _build_rx_gx_relationships(
@@ -547,12 +601,32 @@ def _build_rx_gx_relationships(
     identity_compatible: bool,
     start_index: int,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Flow-compatibility relationships between Rx and Gx media flows."""
+    """Compatibility, shared-context and ownership relationships between Rx and Gx flows.
+
+    A unique compatible endpoint pair proves flow compatibility only. Shared
+    policy context additionally requires an explicit capture-local context
+    reference present on both sides; policy ownership additionally requires a
+    unique Gx rule. None of these proves PCRF causation.
+    """
     relationships: list[dict[str, Any]] = []
-    counters = {"produced": 0, "established": 0, "candidate": 0, "ambiguous": 0, "rejected": 0}
+    counters = {
+        "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY": _empty_counter(),
+        "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT": _empty_counter(),
+        "RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP": _empty_counter(),
+    }
     if not rx or not gx:
-        return relationships, counters
+        return relationships, {"_families": counters}
     gx_index: dict[tuple[frozenset[str], int | None], list[dict[str, Any]]] = {}
+    rule_by_install_frame: dict[int, list[str]] = {}
+    for rule in _list(_dict(gx.get("rule_inventory")).get("rules")):
+        if not isinstance(rule, dict):
+            continue
+        rule_reference = _text(rule.get("rule_reference"))
+        if not rule_reference:
+            continue
+        for frame in _list(rule.get("install_frames")):
+            if _int(frame) is not None:
+                rule_by_install_frame.setdefault(int(frame), []).append(rule_reference)
     for flow in _list(_dict(gx.get("flow_inventory")).get("flows")):
         if not isinstance(flow, dict):
             continue
@@ -574,7 +648,6 @@ def _build_rx_gx_relationships(
         reference = _text(flow.get("flow_reference"))
         if not reference:
             continue
-        counters["produced"] += 1
         endpoints = frozenset(
             value
             for value in (
@@ -585,6 +658,11 @@ def _build_rx_gx_relationships(
         )
         protocol = _int(flow.get("protocol"))
         source_frame = _reference_frame(flow.get("source_event_reference"))
+        source_references = [
+            value
+            for value in (_text(flow.get("source_event_reference")),)
+            if value
+        ]
         if not identity_compatible:
             status = STATUS_INVALID_SOURCE
             reason = "CAPTURE_OR_KEY_DOMAIN_INCOMPATIBLE"
@@ -625,11 +703,29 @@ def _build_rx_gx_relationships(
                 reason = "DIRECTION_COMPATIBILITY_NOT_PROVEN"
                 direction_status = "NOT_PROVEN"
         candidate_references = [
-            value for value in (_text(item.get("flow_reference")) for item in candidates) if value
+            value
+            for value in (_text(item.get("flow_reference")) for item in candidates)
+            if value
         ]
-        relationship = _relationship(
+        target_flow = candidates[0] if candidates else None
+        target_references = [
+            value
+            for value in (
+                _text(target_flow.get("source_event_reference")) if target_flow else None,
+            )
+            if value
+        ]
+        target_frames = [
+            frame
+            for frame in (
+                _frame_of(target_flow.get("source_event_reference")) if target_flow else None,
+            )
+            if frame is not None
+        ]
+        compatibility = _relationship(
             start_index + len(relationships),
-            "RX_MEDIA_FLOW_TO_GX_PCC_FLOW",
+            "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY",
+            RELATIONSHIP_SCOPE_COMPATIBILITY,
             reference,
             candidate_references[0] if candidate_references else "",
             capture_sha256,
@@ -641,42 +737,148 @@ def _build_rx_gx_relationships(
                 "direction_compatibility": direction_status,
                 "flow_compatibility_only": True,
             },
+            proof_requirements=[
+                "CAPTURE_AND_KEY_DOMAIN_COMPATIBILITY",
+                "ENDPOINT_PAIR_EQUALITY",
+                "PROTOCOL_EQUALITY",
+                "DIRECTION_COMPATIBILITY",
+            ],
             candidates=candidate_references,
-            supporting_references=[
-                value
-                for value in (
-                    _text(flow.get("source_event_reference")),
-                    _text(candidates[0].get("source_event_reference")) if candidates else None,
-                )
-                if value
-            ],
-            source_frames=[
-                frame
-                for frame in (
-                    source_frame,
-                    _frame_of(candidates[0].get("source_event_reference")) if candidates else None,
-                )
-                if frame is not None
-            ],
+            source_evidence_references=source_references,
+            target_evidence_references=target_references,
+            source_frames=[source_frame] if source_frame else [],
+            target_frames=target_frames,
             rejection_reason=reason,
             lifecycle_scope="CAPTURE_OBSERVATION_ONLY",
             unsupported_conclusions=[
                 "RX_REQUEST_CAUSED_PCC_RULE",
+                "SHARED_POLICY_CONTEXT",
                 "PCC_RULE_ENFORCEMENT",
                 "PCRF_INTERNAL_DECISION",
                 "MEDIA_DELIVERY",
             ],
         )
-        if status == STATUS_ESTABLISHED:
-            counters["established"] += 1
-        elif status == STATUS_CANDIDATE:
-            counters["candidate"] += 1
-        elif status == STATUS_AMBIGUOUS:
-            counters["ambiguous"] += 1
+        relationships.append(compatibility)
+        counters["RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY"]["produced"] += 1
+        _count_status(counters["RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY"], compatibility["status"])
+
+        context_status: str
+        context_reason: str | None
+        context_candidates = candidate_references
+        if status != STATUS_ESTABLISHED:
+            context_status = STATUS_NOT_OBSERVED
+            context_reason = "FLOW_COMPATIBILITY_NOT_ESTABLISHED"
         else:
-            counters["rejected"] += 1
-        relationships.append(relationship)
-    return relationships, counters
+            rx_context = _text(flow.get("policy_context_reference"))
+            gx_context = _text(target_flow.get("policy_context_reference")) if target_flow else None
+            if rx_context and gx_context:
+                if rx_context == gx_context:
+                    context_status = STATUS_ESTABLISHED
+                    context_reason = None
+                else:
+                    context_status = STATUS_NOT_OBSERVED
+                    context_reason = "CONFLICTING_POLICY_CONTEXT_REFERENCE"
+            elif len(candidate_references) > 1:
+                context_status = STATUS_AMBIGUOUS
+                context_reason = "MULTIPLE_POLICY_CONTEXT_CANDIDATES"
+            else:
+                context_status = STATUS_CANDIDATE
+                context_reason = "NO_SHARED_POLICY_CONTEXT_BRIDGE"
+        context_relationship = _relationship(
+            start_index + len(relationships),
+            "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT",
+            RELATIONSHIP_SCOPE_COMPATIBILITY,
+            reference,
+            candidate_references[0] if candidate_references else "",
+            capture_sha256,
+            context_status,
+            {
+                "flow_compatibility": status == STATUS_ESTABLISHED,
+                "explicit_context_reference_present": bool(
+                    _text(flow.get("policy_context_reference"))
+                    and target_flow
+                    and _text(target_flow.get("policy_context_reference"))
+                ),
+                "explicit_context_reference_equal": bool(
+                    _text(flow.get("policy_context_reference"))
+                    and target_flow
+                    and _text(flow.get("policy_context_reference"))
+                    == _text(target_flow.get("policy_context_reference"))
+                ),
+                "endpoint_equality_alone_sufficient": False,
+            },
+            proof_requirements=[
+                "FLOW_COMPATIBILITY_ESTABLISHED",
+                "CAPTURE_LOCAL_SHARED_POLICY_CONTEXT_REFERENCE",
+            ],
+            candidates=context_candidates,
+            source_evidence_references=source_references,
+            target_evidence_references=target_references,
+            source_frames=[source_frame] if source_frame else [],
+            target_frames=target_frames,
+            rejection_reason=context_reason,
+            lifecycle_scope="CAPTURE_OBSERVATION_ONLY",
+            unsupported_conclusions=[
+                "POLICY_OWNERSHIP",
+                "RX_REQUEST_CAUSED_PCC_RULE",
+                "PCRF_INTERNAL_DECISION",
+            ],
+        )
+        relationships.append(context_relationship)
+        counters["RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT"]["produced"] += 1
+        _count_status(
+            counters["RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT"],
+            context_relationship["status"],
+        )
+
+        install_frame = _frame_of(target_flow.get("source_event_reference")) if target_flow else None
+        rule_references = sorted(set(rule_by_install_frame.get(install_frame or -1, [])))
+        if context_relationship["status"] == STATUS_ESTABLISHED and len(rule_references) == 1:
+            ownership_status = STATUS_ESTABLISHED
+            ownership_reason = None
+        elif context_relationship["status"] == STATUS_ESTABLISHED and len(rule_references) > 1:
+            ownership_status = STATUS_AMBIGUOUS
+            ownership_reason = "MULTIPLE_RULES_SHARE_THE_POLICY_CONTEXT"
+        else:
+            ownership_status = STATUS_NOT_OBSERVED
+            ownership_reason = "POLICY_CONTEXT_OWNERSHIP_NOT_ESTABLISHED"
+        ownership = _relationship(
+            start_index + len(relationships),
+            "RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP",
+            RELATIONSHIP_SCOPE_COMPATIBILITY,
+            reference,
+            rule_references[0] if rule_references else "",
+            capture_sha256,
+            ownership_status,
+            {
+                "shared_policy_context": context_relationship["status"] == STATUS_ESTABLISHED,
+                "unique_gx_rule": len(rule_references) == 1,
+                "causal_attribution": "NOT_ESTABLISHED",
+            },
+            proof_requirements=[
+                "SHARED_POLICY_CONTEXT_ESTABLISHED",
+                "UNIQUE_GX_RULE_OWNERSHIP",
+            ],
+            candidates=rule_references,
+            source_evidence_references=source_references,
+            target_evidence_references=target_references,
+            source_frames=[source_frame] if source_frame else [],
+            target_frames=target_frames,
+            rejection_reason=ownership_reason,
+            lifecycle_scope="CAPTURE_OBSERVATION_ONLY",
+            unsupported_conclusions=[
+                "RX_REQUEST_CAUSED_PCC_RULE",
+                "PCRF_INTERNAL_DECISION",
+                "PCC_RULE_ENFORCEMENT",
+                "MEDIA_DELIVERY",
+            ],
+        )
+        relationships.append(ownership)
+        counters["RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP"]["produced"] += 1
+        _count_status(
+            counters["RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP"], ownership["status"]
+        )
+    return relationships, {"_families": counters}
 
 
 def _qos_compatible(rule_qos: dict[str, Any] | None, item: dict[str, Any]) -> bool:
@@ -710,24 +912,116 @@ def _qos_compatible(rule_qos: dict[str, Any] | None, item: dict[str, Any]) -> bo
     return True
 
 
+def _bearer_rules_by_tft(
+    rules: list[dict[str, Any]],
+    flows_by_install: dict[int, list[dict[str, Any]]],
+    supported_filters: list[dict[str, Any]],
+) -> list[tuple[dict[str, Any], int]]:
+    matches: list[tuple[dict[str, Any], int]] = []
+    for rule in rules:
+        rule_reference = _text(rule.get("rule_reference"))
+        if not rule_reference:
+            continue
+        rule_flow_pool: list[dict[str, Any]] = []
+        for frame in _list(rule.get("install_frames")):
+            if _int(frame) is not None:
+                rule_flow_pool.extend(flows_by_install.get(int(frame), []))
+        matched = 0
+        for packet_filter in supported_filters:
+            for flow in rule_flow_pool:
+                if _int(flow.get("protocol")) != _int(packet_filter.get("protocol")):
+                    continue
+                if _text(flow.get("direction")) != TFT_TO_GX_DIRECTION.get(
+                    _text(packet_filter.get("direction")) or ""
+                ):
+                    continue
+                flow_endpoints = {
+                    value
+                    for value in (
+                        _endpoint(flow.get("source_endpoint_reference")),
+                        _endpoint(flow.get("destination_endpoint_reference")),
+                    )
+                    if value
+                }
+                filter_endpoints = {
+                    value
+                    for value in (
+                        _endpoint(packet_filter.get("local_endpoint_reference")),
+                        _endpoint(packet_filter.get("remote_endpoint_reference")),
+                    )
+                    if value
+                }
+                if len(flow_endpoints) == 2 and flow_endpoints == filter_endpoints:
+                    matched += 1
+                    break
+        if matched:
+            matches.append((rule, matched))
+    return matches
+
+
+def _transaction_is_accepted(transaction: dict[str, Any]) -> bool:
+    outcome = _text(transaction.get("transaction_outcome"))
+    message_status = _text(_dict(transaction.get("message_outcome")).get("status"))
+    return outcome == "CONTROL_ACCEPTED_OBSERVED" or message_status in (
+        "MESSAGE_ACCEPTED_OBSERVED",
+        "MESSAGE_OUTCOME_ACCEPTED",
+    )
+
+
+def _generation_matches_response(
+    lifecycle: dict[str, Any] | None,
+    response_frame: int | None,
+    receiving_teids: set[int],
+) -> list[dict[str, Any]]:
+    if not lifecycle or response_frame is None or not receiving_teids:
+        return []
+    matches: list[dict[str, Any]] = []
+    for subject in _list(lifecycle.get("lifecycle_subjects")):
+        if not isinstance(subject, dict):
+            continue
+        if _int(subject.get("receiving_endpoint_teid")) not in receiving_teids:
+            continue
+        frames = {
+            _int(_dict(reference).get("frame_number"))
+            for reference in _list(subject.get("evidence_refs"))
+        }
+        if response_frame in frames:
+            matches.append(subject)
+    return matches
+
+
 def _build_gx_bearer_relationships(
     gx: dict[str, Any] | None,
     epc: dict[str, Any] | None,
+    lifecycle: dict[str, Any] | None,
     capture_sha256: str,
     identity_compatible: bool,
     start_index: int,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Scoped PCC-rule to EPS-bearer-procedure associations."""
+    """Independent PCC-rule scopes: procedure item, PDN context, bearer identity, generation."""
     relationships: list[dict[str, Any]] = []
-    counters = {"produced": 0, "established": 0, "candidate": 0, "ambiguous": 0, "rejected": 0}
+    counters = {
+        "PCC_RULE_TO_BEARER_PROCEDURE_ITEM": _empty_counter(),
+        "PCC_RULE_TO_PDN_CONTEXT": _empty_counter(),
+        "PCC_RULE_TO_EPS_BEARER_IDENTITY": _empty_counter(),
+        "PCC_RULE_TO_EPS_BEARER_GENERATION": _empty_counter(),
+    }
     if not gx or not epc:
-        return relationships, counters
-    rules = [rule for rule in _list(_dict(gx.get("rule_inventory")).get("rules")) if isinstance(rule, dict)]
-    top_ebi_by_transaction: dict[str, int] = {}
+        return relationships, {"_families": counters}
+    rules = [
+        rule
+        for rule in _list(_dict(gx.get("rule_inventory")).get("rules"))
+        if isinstance(rule, dict)
+    ]
+    transactions: dict[str, dict[str, Any]] = {}
+    linked_ebi_by_transaction: dict[str, int] = {}
     for transaction in _list(epc.get("control_transactions")):
         if not isinstance(transaction, dict):
             continue
         reference = _text(transaction.get("transaction_reference"))
+        if not reference:
+            continue
+        transactions[reference] = transaction
         values = [
             value
             for value in (
@@ -736,8 +1030,8 @@ def _build_gx_bearer_relationships(
             )
             if value is not None
         ]
-        if reference and values:
-            top_ebi_by_transaction[reference] = values[0]
+        if values:
+            linked_ebi_by_transaction[reference] = values[0]
     rule_qos: dict[str, dict[str, Any]] = {}
     for observation in _list(_dict(gx.get("qos_inventory")).get("qos_observations")):
         if not isinstance(observation, dict):
@@ -760,9 +1054,6 @@ def _build_gx_bearer_relationships(
                     ),
                 },
             )
-
-    # Index rule flows by their install frame so a rule epoch and a bearer
-    # transaction are joined by shared capture provenance, not by timing.
     flows_by_install: dict[int, list[dict[str, Any]]] = {}
     for flow in _list(_dict(gx.get("flow_inventory")).get("flows")):
         if not isinstance(flow, dict):
@@ -770,12 +1061,20 @@ def _build_gx_bearer_relationships(
         frame = _frame_of(flow.get("source_event_reference"))
         if frame is not None:
             flows_by_install.setdefault(frame, []).append(flow)
+    response_items_by_transaction: dict[str, list[dict[str, Any]]] = {}
+    for item in _list(epc.get("bearer_item_observations")):
+        if isinstance(item, dict) and _text(item.get("side")) == "RESPONSE":
+            reference = _text(item.get("transaction_reference"))
+            if reference:
+                response_items_by_transaction.setdefault(reference, []).append(item)
 
     for item in _list(epc.get("bearer_item_observations"))[:MAX_ITEMS]:
         if not isinstance(item, dict):
             continue
         item_reference = _text(item.get("item_reference"))
         transaction_reference = _text(item.get("transaction_reference"))
+        if not item_reference or not transaction_reference:
+            continue
         tft = _dict(item.get("tft"))
         supported_filters = [
             packet_filter
@@ -784,127 +1083,302 @@ def _build_gx_bearer_relationships(
             and packet_filter.get("filter_status") == "SUPPORTED"
             and packet_filter.get("endpoint_reference_status") == "ESTABLISHED"
         ]
-        if not item_reference or not transaction_reference or not supported_filters:
+        if not supported_filters:
             continue
-        ebi = _int(item.get("top_level_ebi"))
-        if ebi is None:
-            ebi = top_ebi_by_transaction.get(transaction_reference)
-        scoped_identity = ebi is not None and 1 <= ebi <= 15
-        matches: list[tuple[dict[str, Any], int]] = []
-        for rule in rules:
-            rule_reference = _text(rule.get("rule_reference"))
-            if not rule_reference:
-                continue
-            install_frames = [_int(value) for value in _list(rule.get("install_frames"))]
-            rule_flow_pool: list[dict[str, Any]] = []
-            for frame in install_frames:
-                if frame is not None:
-                    rule_flow_pool.extend(flows_by_install.get(frame, []))
-            matched = 0
-            for packet_filter in supported_filters:
-                for flow in rule_flow_pool:
-                    if _int(flow.get("protocol")) != _int(packet_filter.get("protocol")):
-                        continue
-                    if _text(flow.get("direction")) != TFT_TO_GX_DIRECTION.get(
-                        _text(packet_filter.get("direction")) or ""
-                    ):
-                        continue
-                    flow_endpoints = {
-                        value
-                        for value in (
-                            _endpoint(flow.get("source_endpoint_reference")),
-                            _endpoint(flow.get("destination_endpoint_reference")),
-                        )
-                        if value
-                    }
-                    filter_endpoints = {
-                        value
-                        for value in (
-                            _endpoint(packet_filter.get("local_endpoint_reference")),
-                            _endpoint(packet_filter.get("remote_endpoint_reference")),
-                        )
-                        if value
-                    }
-                    if len(flow_endpoints) == 2 and flow_endpoints == filter_endpoints:
-                        matched += 1
-                        break
-            if matched:
-                matches.append((rule, matched))
-        counters["produced"] += 1
-        matched_rule = None
+        transaction = transactions.get(transaction_reference, {})
+        matches = _bearer_rules_by_tft(rules, flows_by_install, supported_filters)
+        target_rule: dict[str, Any] | None = None
         matched_count = 0
         target = ""
-        if not identity_compatible:
-            status = STATUS_INVALID_SOURCE
-            reason = "CAPTURE_OR_KEY_DOMAIN_INCOMPATIBLE"
-        elif not matches:
-            status = STATUS_NOT_OBSERVED
-            reason = "NO_RULE_FLOW_TFT_CORRESPONDENCE"
+        if len(matches) == 1:
+            target_rule, matched_count = matches[0]
+            target = _text(target_rule.get("rule_reference")) or ""
         elif len(matches) > 1:
-            status = STATUS_AMBIGUOUS
-            reason = "MULTIPLE_RULE_TFT_CANDIDATES"
             target = _text(matches[0][0].get("rule_reference")) or ""
-        else:
-            matched_rule, matched_count = matches[0]
-            target = _text(matched_rule.get("rule_reference")) or ""
-            qos_ok = _qos_compatible(rule_qos.get(target), item)
-            if scoped_identity and qos_ok:
-                status = STATUS_ESTABLISHED
-                reason = None
-            else:
-                status = STATUS_CANDIDATE
-                reason = (
-                    "BEARER_IDENTITY_SCOPE_NOT_PROVEN"
-                    if not scoped_identity
-                    else "QOS_CONSISTENCY_NOT_OBSERVED"
-                )
         install_frames = [
             frame
             for frame in (
                 _int(value)
-                for value in _list(_dict(matched_rule).get("install_frames"))
+                for value in _list(_dict(target_rule).get("install_frames"))
             )
             if frame is not None
         ]
-        relationship = _relationship(
+        item_frame = _int(item.get("frame_number"))
+        candidate_references = [
+            value
+            for value in (_text(rule.get("rule_reference")) for rule, _ in matches)
+            if value
+        ]
+        source_references = (
+            [target] if target else []
+        ) + [
+            value
+            for value in (_text(session) for session in _list(_dict(target_rule).get("session_references")))
+            if value
+        ]
+        target_references = [item_reference, transaction_reference]
+        qos_consistency = bool(
+            target_rule and _qos_compatible(rule_qos.get(target), item)
+        )
+
+        # 1. Procedure-item correspondence: TFT evidence only.
+        if not identity_compatible:
+            procedure_status = STATUS_INVALID_SOURCE
+            procedure_reason = "CAPTURE_OR_KEY_DOMAIN_INCOMPATIBLE"
+        elif not matches:
+            procedure_status = STATUS_NOT_OBSERVED
+            procedure_reason = "NO_RULE_FLOW_TFT_CORRESPONDENCE"
+        elif len(matches) > 1:
+            procedure_status = STATUS_AMBIGUOUS
+            procedure_reason = "MULTIPLE_RULE_TFT_CANDIDATES"
+        else:
+            procedure_status = STATUS_ESTABLISHED
+            procedure_reason = None
+        procedure = _relationship(
             start_index + len(relationships),
-            "EPS_BEARER_TO_GX_PCC_RULE",
-            item_reference,
+            "PCC_RULE_TO_BEARER_PROCEDURE_ITEM",
+            RELATIONSHIP_SCOPE_PROCEDURE,
             target,
+            item_reference,
             capture_sha256,
-            status,
+            procedure_status,
             {
                 "capture_identity": identity_compatible,
                 "tft_flow_correspondence": matched_count > 0,
                 "matched_filter_count": matched_count,
-                "qos_consistency": bool(matched_rule and _qos_compatible(rule_qos.get(target), item)),
-                "scoped_bearer_identity": scoped_identity,
-                "identity_basis": "CAPTURE_LOCAL_TOP_LEVEL_EBI_TRANSACTION_F_TEID",
-                "policy_association_only": True,
+                "qos_consistency_supporting": qos_consistency,
+                "bearer_identity_claimed": False,
             },
-            candidates=[value for value in (_text(rule.get("rule_reference")) for rule, _ in matches) if value],
-            supporting_references=[transaction_reference],
-            source_frames=install_frames[:1],
-            lifecycle_scope="RULE_INSTRUCTION_EPOCH_TO_BEARER_PROCEDURE",
-            observed_outcome=_text(_dict(item.get("item_outcome"))),
+            proof_requirements=[
+                "CAPTURE_AND_KEY_DOMAIN_COMPATIBILITY",
+                "DIRECTION_COMPATIBLE_TFT_FLOW_CORRESPONDENCE",
+                "CAPTURE_LOCAL_PROCEDURE_ITEM_IDENTITY",
+            ],
+            candidates=candidate_references,
+            source_evidence_references=source_references,
+            target_evidence_references=target_references,
+            source_frames=install_frames,
+            target_frames=[item_frame] if item_frame else [],
+            rejection_reason=procedure_reason,
+            lifecycle_scope="RULE_INSTRUCTION_EPOCH_TO_BEARER_PROCEDURE_ITEM",
+            observed_outcome=_text(item.get("item_outcome")),
             unsupported_conclusions=[
+                "DEDICATED_BEARER_IDENTITY",
+                "BEARER_GENERATION",
+                "BEARER_ACCEPTANCE",
                 "PCC_RULE_ENFORCEMENT",
-                "BEARER_ESTABLISHMENT_PROVEN",
                 "USER_PLANE_DELIVERY_PROVEN",
-                "PCRF_INTERNAL_DECISION",
                 "ONE_RULE_REQUIRES_ONE_BEARER",
             ],
         )
-        if status == STATUS_ESTABLISHED:
-            counters["established"] += 1
-        elif status == STATUS_CANDIDATE:
-            counters["candidate"] += 1
-        elif status == STATUS_AMBIGUOUS:
-            counters["ambiguous"] += 1
+        relationships.append(procedure)
+        counters["PCC_RULE_TO_BEARER_PROCEDURE_ITEM"]["produced"] += 1
+        _count_status(counters["PCC_RULE_TO_BEARER_PROCEDURE_ITEM"], procedure["status"])
+
+        # 2. PDN context: Linked EBI identifies the default bearer of the PDN.
+        linked_ebi = linked_ebi_by_transaction.get(transaction_reference)
+        if procedure["status"] != STATUS_ESTABLISHED:
+            pdn_status = STATUS_NOT_OBSERVED
+            pdn_reason = "PROCEDURE_ITEM_NOT_ESTABLISHED"
+        elif linked_ebi is None:
+            pdn_status = STATUS_INSUFFICIENT
+            pdn_reason = "LINKED_EBI_NOT_OBSERVED"
         else:
-            counters["rejected"] += 1
-        relationships.append(relationship)
-    return relationships, counters
+            pdn_status = STATUS_CANDIDATE
+            pdn_reason = "DEFAULT_BEARER_CONTEXT_FOR_LINKED_EBI_NOT_PROVEN"
+        pdn = _relationship(
+            start_index + len(relationships),
+            "PCC_RULE_TO_PDN_CONTEXT",
+            RELATIONSHIP_SCOPE_PDN,
+            target,
+            item_reference,
+            capture_sha256,
+            pdn_status,
+            {
+                "linked_ebi": linked_ebi,
+                "linked_ebi_is_dedicated_bearer_identity": False,
+                "default_bearer_context_proven": False,
+                "ue_pdn_context_proven": False,
+            },
+            proof_requirements=[
+                "PROCEDURE_ITEM_ESTABLISHED",
+                "LINKED_EBI_TO_PROVEN_DEFAULT_BEARER_CONTEXT",
+            ],
+            candidates=candidate_references,
+            source_evidence_references=source_references,
+            target_evidence_references=target_references,
+            source_frames=install_frames,
+            target_frames=[item_frame] if item_frame else [],
+            rejection_reason=pdn_reason,
+            lifecycle_scope="RULE_INSTRUCTION_EPOCH_TO_PDN_CONTEXT",
+            unsupported_conclusions=[
+                "LINKED_EBI_IS_ASSIGNED_DEDICATED_BEARER",
+                "PDN_CONTEXT_OWNERSHIP",
+            ],
+        )
+        relationships.append(pdn)
+        counters["PCC_RULE_TO_PDN_CONTEXT"]["produced"] += 1
+        _count_status(counters["PCC_RULE_TO_PDN_CONTEXT"], pdn["status"])
+
+        # 3. Assigned dedicated bearer identity: only a valid Bearer Context EBI.
+        ebi = _int(item.get("ebi"))
+        ebi_valid = (
+            isinstance(item.get("ebi_valid"), bool)
+            and item.get("ebi_valid") is True
+            and ebi is not None
+            and 1 <= ebi <= 15
+        )
+        if not identity_compatible:
+            identity_status = STATUS_INVALID_SOURCE
+            identity_reason = "CAPTURE_OR_KEY_DOMAIN_INCOMPATIBLE"
+        elif not ebi_valid:
+            identity_status = STATUS_NOT_OBSERVED
+            identity_reason = "BEARER_CONTEXT_EBI_NOT_ASSIGNED"
+        elif procedure["status"] != STATUS_ESTABLISHED:
+            identity_status = STATUS_NOT_OBSERVED
+            identity_reason = "PROCEDURE_ITEM_NOT_ESTABLISHED"
+        elif len(matches) > 1:
+            identity_status = STATUS_AMBIGUOUS
+            identity_reason = "MULTIPLE_RULE_CANDIDATES"
+        else:
+            identity_status = STATUS_ESTABLISHED
+            identity_reason = None
+        bearer_identity = _relationship(
+            start_index + len(relationships),
+            "PCC_RULE_TO_EPS_BEARER_IDENTITY",
+            RELATIONSHIP_SCOPE_IDENTITY,
+            target,
+            item_reference,
+            capture_sha256,
+            identity_status,
+            {
+                "bearer_context_ebi": ebi,
+                "bearer_context_ebi_valid": ebi_valid,
+                "linked_ebi_substituted": False,
+                "identity_scope": "CAPTURE_LOCAL_TRANSACTION_AND_F_TEID",
+            },
+            proof_requirements=[
+                "PROCEDURE_ITEM_ESTABLISHED",
+                "VALID_BEARER_CONTEXT_EBI",
+                "UNIQUE_RULE_OWNERSHIP",
+            ],
+            candidates=candidate_references,
+            source_evidence_references=source_references,
+            target_evidence_references=target_references,
+            source_frames=install_frames,
+            target_frames=[item_frame] if item_frame else [],
+            rejection_reason=identity_reason,
+            lifecycle_scope="RULE_INSTRUCTION_EPOCH_TO_ASSIGNED_BEARER_IDENTITY",
+            unsupported_conclusions=[
+                "BEARER_GENERATION",
+                "BEARER_ACCEPTANCE",
+                "GLOBALLY_UNIQUE_EBI",
+            ],
+        )
+        relationships.append(bearer_identity)
+        counters["PCC_RULE_TO_EPS_BEARER_IDENTITY"]["produced"] += 1
+        _count_status(counters["PCC_RULE_TO_EPS_BEARER_IDENTITY"], bearer_identity["status"])
+
+        # 4. Accepted bearer generation: accepted response + receiving F-TEID + generation.
+        response_frame = _int(_dict(transaction.get("response")).get("frame_number"))
+        response_items = response_items_by_transaction.get(transaction_reference, [])
+        receiving_teids = {
+            _int(teid.get("teid"))
+            for response_item in response_items
+            for teid in _list(response_item.get("f_teids"))
+            if isinstance(teid, dict) and _int(teid.get("interface_type")) == 1
+        }
+        receiving_teids.discard(None)
+        generation_matches = _generation_matches_response(
+            lifecycle, response_frame, receiving_teids
+        )
+        if not identity_compatible:
+            generation_status = STATUS_INVALID_SOURCE
+            generation_reason = "CAPTURE_OR_KEY_DOMAIN_INCOMPATIBLE"
+        elif not _transaction_is_accepted(transaction):
+            generation_status = STATUS_NOT_OBSERVED
+            generation_reason = "BEARER_PROCEDURE_NOT_ACCEPTED"
+        elif bearer_identity["status"] != STATUS_ESTABLISHED:
+            generation_status = STATUS_NOT_OBSERVED
+            generation_reason = "ASSIGNED_BEARER_IDENTITY_NOT_ESTABLISHED"
+        elif not receiving_teids:
+            generation_status = STATUS_NOT_OBSERVED
+            generation_reason = "ACCEPTED_RESPONSE_S1U_F_TEID_NOT_OBSERVED"
+        elif not generation_matches:
+            generation_status = STATUS_NOT_OBSERVED
+            generation_reason = "BEARER_GENERATION_NOT_ESTABLISHED"
+        elif len(generation_matches) > 1:
+            generation_status = STATUS_AMBIGUOUS
+            generation_reason = "MULTIPLE_BEARER_GENERATIONS"
+        else:
+            generation_status = STATUS_ESTABLISHED
+            generation_reason = None
+        generation_references = sorted(
+            {
+                value
+                for value in (
+                    _text(subject.get("generation_reference"))
+                    for subject in generation_matches
+                )
+                if value
+            }
+        )
+        generation = _relationship(
+            start_index + len(relationships),
+            "PCC_RULE_TO_EPS_BEARER_GENERATION",
+            RELATIONSHIP_SCOPE_GENERATION,
+            target,
+            generation_references[0] if generation_references else item_reference,
+            capture_sha256,
+            generation_status,
+            {
+                "procedure_accepted": _transaction_is_accepted(transaction),
+                "assigned_bearer_identity": bearer_identity["status"] == STATUS_ESTABLISHED,
+                "accepted_s1u_teid_observed": bool(receiving_teids),
+                "accepted_generation_observed": bool(generation_matches),
+            },
+            proof_requirements=[
+                "ACCEPTED_BEARER_RESPONSE",
+                "VALID_ASSIGNED_BEARER_IDENTITY",
+                "ACCEPTED_RECEIVING_F_TEID",
+                "AUTHORITATIVE_BEARER_GENERATION",
+            ],
+            candidates=generation_references,
+            source_evidence_references=source_references,
+            target_evidence_references=[
+                value
+                for value in (
+                    _text(transaction.get("transaction_reference")),
+                    *generation_references,
+                )
+                if value
+            ],
+            source_frames=install_frames,
+            target_frames=[
+                frame
+                for frame in (
+                    response_frame,
+                    *[
+                        _int(_dict(reference).get("frame_number"))
+                        for subject in generation_matches
+                        for reference in _list(subject.get("evidence_refs"))
+                    ],
+                )
+                if frame is not None
+            ],
+            rejection_reason=generation_reason,
+            lifecycle_scope="RULE_INSTRUCTION_EPOCH_TO_BEARER_GENERATION",
+            observed_outcome=_text(transaction.get("transaction_outcome")),
+            unsupported_conclusions=[
+                "PCC_RULE_ENFORCEMENT",
+                "USER_PLANE_DELIVERY_PROVEN",
+                "ONE_RULE_REQUIRES_ONE_BEARER",
+            ],
+        )
+        relationships.append(generation)
+        counters["PCC_RULE_TO_EPS_BEARER_GENERATION"]["produced"] += 1
+        _count_status(counters["PCC_RULE_TO_EPS_BEARER_GENERATION"], generation["status"])
+    return relationships, {"_families": counters}
 
 
 def _build_rx_sdp_relationships(
@@ -943,9 +1417,19 @@ def _build_rx_sdp_relationships(
             and _int(item.get("frame_number")) is not None
             and _int(item.get("media_index")) is not None
         ]
+        target_frames = [
+            frame
+            for frame in (
+                _int(item.get("frame_number"))
+                for item in candidates
+                if isinstance(item, dict)
+            )
+            if frame is not None
+        ]
         relationship = _relationship(
             start_index + len(relationships),
             "RX_MEDIA_FLOW_TO_SDP_MEDIA",
+            RELATIONSHIP_SCOPE_MEDIA,
             reference,
             candidate_references[0] if candidate_references else "",
             capture_sha256,
@@ -955,10 +1439,23 @@ def _build_rx_sdp_relationships(
                 "direction_status": _text(flow.get("direction_status")),
                 "media_ownership": "NOT_ESTABLISHED",
             },
+            proof_requirements=[
+                "CAPTURE_SCOPED_ENDPOINT_REFERENCE_MATCH",
+                "COMMON_CAPTURE_IDENTITY",
+            ],
             candidates=candidate_references,
-            supporting_references=[
+            source_evidence_references=[
                 value
                 for value in (_text(flow.get("source_event_reference")),)
+                if value
+            ],
+            target_evidence_references=[
+                value
+                for value in (
+                    _text(item.get("message_reference"))
+                    for item in candidates
+                    if isinstance(item, dict)
+                )
                 if value
             ],
             source_frames=[
@@ -966,6 +1463,7 @@ def _build_rx_sdp_relationships(
                 for frame in (_int(flow.get("source_frame")),)
                 if frame is not None
             ],
+            target_frames=target_frames,
             rejection_reason=_text(flow.get("sdp_reason_code")),
             lifecycle_scope="CAPTURE_OBSERVATION_ONLY",
             unsupported_conclusions=[
@@ -1008,9 +1506,12 @@ def _build_attribution_relationships(
         # One control-session relationship plus the explicit E-RAB and NAS
         # missing-relationship records for this entry.
         counters["produced"] += 3
+        request_frame = _int(entry.get("request_frame"))
+        response_frame = _int(entry.get("response_frame"))
         relationship = _relationship(
             start_index + len(relationships),
             "EPS_BEARER_TO_CONTROL_SESSION_CONTEXT",
+            RELATIONSHIP_SCOPE_ACCESS,
             transaction_reference,
             transaction_reference,
             capture_sha256,
@@ -1020,19 +1521,18 @@ def _build_attribution_relationships(
                 "control_to_session_link": "CONTROL_TO_SESSION" in links,
                 "access_ownership": "NOT_ESTABLISHED",
             },
-            supporting_references=[
+            proof_requirements=[
+                "ACCEPTED_EPC_ATTRIBUTION_LINK",
+                "BILATERAL_CONTROL_PROCEDURE_FRAMES",
+            ],
+            source_evidence_references=[transaction_reference],
+            target_evidence_references=[
                 value
                 for value in (_text(control_session.get("session_context_reference")),)
                 if value
             ],
-            source_frames=[
-                frame
-                for frame in (
-                    _int(entry.get("request_frame")),
-                    _int(entry.get("response_frame")),
-                )
-                if frame is not None
-            ],
+            source_frames=[request_frame] if request_frame else [],
+            target_frames=[response_frame] if response_frame else [],
             rejection_reason=(
                 None
                 if session_status == STATUS_ESTABLISHED
@@ -1066,6 +1566,7 @@ def _build_attribution_relationships(
             _relationship(
                 start_index + len(relationships),
                 "EPS_BEARER_TO_ERAB",
+                RELATIONSHIP_SCOPE_ACCESS,
                 transaction_reference,
                 transaction_reference,
                 capture_sha256,
@@ -1074,8 +1575,14 @@ def _build_attribution_relationships(
                     "control_to_erab_link": "CONTROL_TO_ERAB" in links,
                     "s1ap_access_status": _text(_dict(entry.get("s1ap_access")).get("status")),
                 },
-                supporting_references=[],
-                source_frames=entry_frames,
+                proof_requirements=[
+                    "ACCEPTED_EPC_ATTRIBUTION_LINK",
+                    "BILATERAL_CONTROL_PROCEDURE_FRAMES",
+                ],
+                source_evidence_references=[transaction_reference],
+                target_evidence_references=[transaction_reference],
+                source_frames=[request_frame] if request_frame else [],
+                target_frames=[response_frame] if response_frame else [],
                 rejection_reason=None if erab_status == STATUS_ESTABLISHED else "ERAB_LINK_NOT_ESTABLISHED",
                 lifecycle_scope="CONTROL_PROCEDURE_TO_ACCESS",
                 unsupported_conclusions=["ERAB_ESTABLISHMENT_PROVEN", "NAS_ACTIVATION"],
@@ -1090,6 +1597,7 @@ def _build_attribution_relationships(
             _relationship(
                 start_index + len(relationships),
                 "ERAB_TO_NAS_EPS_BEARER",
+                RELATIONSHIP_SCOPE_ACCESS,
                 transaction_reference,
                 transaction_reference,
                 capture_sha256,
@@ -1098,8 +1606,14 @@ def _build_attribution_relationships(
                     "nas_to_s1ap_link": "NAS_TO_S1AP" in links,
                     "nas_access_status": _text(_dict(entry.get("nas_access")).get("status")),
                 },
-                supporting_references=[],
-                source_frames=entry_frames,
+                proof_requirements=[
+                    "ACCEPTED_EPC_ATTRIBUTION_LINK",
+                    "BILATERAL_CONTROL_PROCEDURE_FRAMES",
+                ],
+                source_evidence_references=[transaction_reference],
+                target_evidence_references=[transaction_reference],
+                source_frames=[request_frame] if request_frame else [],
+                target_frames=[response_frame] if response_frame else [],
                 rejection_reason=None if nas_status == STATUS_ESTABLISHED else "NAS_LINK_NOT_ESTABLISHED",
                 lifecycle_scope="ACCESS_TO_NAS",
                 unsupported_conclusions=["NAS_BEARER_ACTIVATION_PROVEN"],
@@ -1120,18 +1634,22 @@ def _build_bearer_generation_relationships(
     start_index: int,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     relationships: list[dict[str, Any]] = []
-    counters = {"produced": 0, "established": 0, "candidate": 0, "ambiguous": 0, "rejected": 0}
+    counters = _empty_counter()
     if not epc or not lifecycle:
         return relationships, counters
-    subjects = [item for item in _list(lifecycle.get("lifecycle_subjects")) if isinstance(item, dict)]
+    subjects = [
+        item
+        for item in _list(lifecycle.get("lifecycle_subjects"))
+        if isinstance(item, dict)
+    ]
     if not subjects:
         return relationships, counters
-    frame_index: dict[int, list[dict[str, Any]]] = {}
-    for subject in subjects:
-        for reference in _list(subject.get("evidence_refs")):
-            frame = _int(_dict(reference).get("frame_number"))
-            if frame is not None:
-                frame_index.setdefault(frame, []).append(subject)
+    response_items: dict[str, list[dict[str, Any]]] = {}
+    for item in _list(epc.get("bearer_item_observations")):
+        if isinstance(item, dict) and _text(item.get("side")) == "RESPONSE":
+            reference = _text(item.get("transaction_reference"))
+            if reference:
+                response_items.setdefault(reference, []).append(item)
     for transaction in _list(epc.get("control_transactions"))[:MAX_ITEMS]:
         if not isinstance(transaction, dict):
             continue
@@ -1139,53 +1657,88 @@ def _build_bearer_generation_relationships(
         if not reference:
             continue
         counters["produced"] += 1
-        frames = [
-            frame
-            for frame in (
-                _int(_dict(transaction.get("request")).get("frame_number")),
-                _int(_dict(transaction.get("response")).get("frame_number")),
-            )
-            if frame is not None
-        ]
-        candidates: list[dict[str, Any]] = []
-        for frame in frames:
-            candidates.extend(frame_index.get(frame, []))
-        unique = {
-            _text(subject.get("generation_reference")): subject
-            for subject in candidates
-            if _text(subject.get("generation_reference"))
+        request_frame = _int(_dict(transaction.get("request")).get("frame_number"))
+        response_frame = _int(_dict(transaction.get("response")).get("frame_number"))
+        accepted = _transaction_is_accepted(transaction)
+        receiving_teids = {
+            _int(teid.get("teid"))
+            for response_item in response_items.get(reference, [])
+            for teid in _list(response_item.get("f_teids"))
+            if isinstance(teid, dict) and _int(teid.get("interface_type")) == 1
         }
-        candidate_references = sorted(unique)
+        receiving_teids.discard(None)
+        matches = _generation_matches_response(
+            lifecycle, response_frame, receiving_teids
+        )
+        candidate_references = sorted(
+            {
+                value
+                for value in (
+                    _text(subject.get("generation_reference"))
+                    for subject in matches
+                )
+                if value
+            }
+        )
         if not identity_compatible:
             status = STATUS_INVALID_SOURCE
             reason = "CAPTURE_OR_KEY_DOMAIN_INCOMPATIBLE"
+        elif not accepted:
+            status = STATUS_NOT_OBSERVED
+            reason = "BEARER_PROCEDURE_NOT_ACCEPTED"
+        elif not receiving_teids:
+            status = STATUS_NOT_OBSERVED
+            reason = "ACCEPTED_RESPONSE_S1U_F_TEID_NOT_OBSERVED"
         elif len(candidate_references) == 1:
             status = STATUS_ESTABLISHED
             reason = None
         elif len(candidate_references) > 1:
             status = STATUS_AMBIGUOUS
-            reason = "MULTIPLE_GENERATIONS_SHARE_THE_CONTROL_TRANSACTION"
+            reason = "MULTIPLE_GENERATIONS_SHARE_THE_ACCEPTED_RESPONSE"
         else:
             status = STATUS_NOT_OBSERVED
-            reason = "NO_GENERATION_ADVERTISED_BY_THIS_TRANSACTION"
+            reason = "BEARER_GENERATION_NOT_ESTABLISHED"
+        target_frames = [
+            frame
+            for frame in (
+                response_frame,
+                *[
+                    _int(_dict(evidence).get("frame_number"))
+                    for subject in matches
+                    for evidence in _list(subject.get("evidence_refs"))
+                ],
+            )
+            if frame is not None
+        ]
         relationships.append(
             _relationship(
                 start_index + len(relationships),
                 "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION",
+                RELATIONSHIP_SCOPE_TUNNEL,
                 reference,
                 candidate_references[0] if candidate_references else "",
                 capture_sha256,
                 status,
                 {
-                    "shared_control_transaction_frame": bool(candidate_references),
-                    "generation_identity_basis": "CAPTURE_LOCAL_F_TEID_GENERATION",
+                    "procedure_accepted": accepted,
+                    "accepted_s1u_teid_observed": bool(receiving_teids),
+                    "generation_observed": bool(candidate_references),
+                    "generation_identity_basis": "ACCEPTED_RESPONSE_F_TEID_GENERATION",
                     "user_plane_delivery": "NOT_ESTABLISHED",
                 },
+                proof_requirements=[
+                    "ACCEPTED_BEARER_RESPONSE",
+                    "ACCEPTED_S1U_F_TEID",
+                    "AUTHORITATIVE_GENERATION",
+                ],
                 candidates=candidate_references,
-                supporting_references=[reference],
-                source_frames=frames,
+                source_evidence_references=[reference],
+                target_evidence_references=candidate_references,
+                source_frames=[request_frame] if request_frame else [],
+                target_frames=target_frames,
                 rejection_reason=reason,
                 lifecycle_scope="BEARER_PROCEDURE_TO_TUNNEL_GENERATION",
+                observed_outcome=_text(transaction.get("transaction_outcome")),
                 unsupported_conclusions=[
                     "TUNNEL_ESTABLISHED",
                     "TUNNEL_RELEASED",
@@ -1193,75 +1746,186 @@ def _build_bearer_generation_relationships(
                 ],
             )
         )
-        if status == STATUS_ESTABLISHED:
-            counters["established"] += 1
-        elif status == STATUS_AMBIGUOUS:
-            counters["ambiguous"] += 1
-        else:
-            counters["rejected"] += 1
+        _count_status(counters, relationships[-1]["status"])
     return relationships, counters
 
 
 def _build_generation_rtp_relationships(
     lifecycle: dict[str, Any] | None,
+    s1u: dict[str, Any] | None,
+    gtpu_streams: dict[str, Any] | None,
     rtp: dict[str, Any] | None,
     capture_sha256: str,
     identity_compatible: bool,
     start_index: int,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Generation-scoped tunnel to accepted RTP source-stream ownership.
+
+    A positive relationship requires a decoder-proven inner UDP flow and a unique
+    accepted RTP source stream in the same capture/key domain. An S1-U stream
+    name, UDP presence or a shared port alone is never sufficient.
+    """
     relationships: list[dict[str, Any]] = []
-    counters = {"produced": 0, "established": 0, "candidate": 0, "ambiguous": 0, "rejected": 0}
-    if not lifecycle or not rtp:
+    counters = _empty_counter()
+    if not lifecycle:
         return relationships, counters
-    rtp_streams = {
-        _text(stream.get("source_stream_reference")): stream
-        for stream in _list(rtp.get("source_streams"))
-        if isinstance(stream, dict) and _text(stream.get("source_stream_reference"))
+    scoped_observations = [
+        item
+        for item in _list(lifecycle.get("generation_scoped_s1u_observations"))
+        if isinstance(item, dict)
+    ]
+    if not scoped_observations:
+        return relationships, counters
+    s1u_by_reference = {
+        _text(stream.get("stream_reference")): stream
+        for stream in _list(_dict(s1u).get("stream_observations"))
+        if isinstance(stream, dict) and _text(stream.get("stream_reference"))
     }
+    gtpu_by_tuple: dict[tuple[Any, Any, Any], dict[str, Any]] = {}
+    for stream in _list(_dict(gtpu_streams).get("streams")):
+        if not isinstance(stream, dict):
+            continue
+        key = (
+            stream.get("outer_source"),
+            stream.get("outer_destination"),
+            _int(stream.get("teid")),
+        )
+        gtpu_by_tuple[key] = stream
+    rtp_streams = [
+        stream
+        for stream in _list(_dict(rtp).get("source_streams"))
+        if isinstance(stream, dict) and _text(stream.get("source_stream_reference"))
+    ]
     if not rtp_streams:
         return relationships, counters
-    for observation in _list(lifecycle.get("generation_scoped_s1u_observations"))[:MAX_ITEMS]:
-        if not isinstance(observation, dict):
-            continue
+
+    for observation in scoped_observations[:MAX_ITEMS]:
         stream_reference = _text(observation.get("source_stream_reference"))
         generation_reference = _text(observation.get("generation_reference"))
         if not stream_reference or not generation_reference:
             continue
         counters["produced"] += 1
-        # An S1-U stream identifier is not an RTP source-stream identity. Media
-        # ownership requires a decoder-proven inner flow and a matching accepted
-        # RTP stream; neither can be inferred from the outer tunnel stream name.
-        status = STATUS_INSUFFICIENT if identity_compatible else STATUS_INVALID_SOURCE
+        s1u_stream = s1u_by_reference.get(stream_reference)
+        gtpu_stream = None
+        if s1u_stream:
+            gtpu_stream = gtpu_by_tuple.get(
+                (
+                    s1u_stream.get("outer_source"),
+                    s1u_stream.get("outer_destination"),
+                    _int(s1u_stream.get("teid")),
+                )
+            )
+        inner_flows = [
+            flow
+            for flow in _list(_dict(gtpu_stream).get("inner_flow_observations"))
+            if isinstance(flow, dict)
+            and _int(flow.get("protocol")) == 17
+            and _endpoint(flow.get("source_endpoint_reference"))
+            and _endpoint(flow.get("destination_endpoint_reference"))
+        ]
+        candidates: list[dict[str, Any]] = []
+        for flow in inner_flows:
+            flow_pair = frozenset(
+                (
+                    _endpoint(flow.get("source_endpoint_reference")),
+                    _endpoint(flow.get("destination_endpoint_reference")),
+                )
+            )
+            for stream in rtp_streams:
+                stream_endpoints = frozenset(
+                    value
+                    for value in (
+                        *[
+                            _endpoint(item)
+                            for item in _list(stream.get("source_endpoint_references"))
+                        ],
+                        *[
+                            _endpoint(item)
+                            for item in _list(stream.get("destination_endpoint_references"))
+                        ],
+                    )
+                    if value
+                )
+                if len(stream_endpoints) == 2 and stream_endpoints == flow_pair:
+                    candidates.append(stream)
+        unique_candidates = {
+            _text(stream.get("source_stream_reference")): stream
+            for stream in candidates
+            if _text(stream.get("source_stream_reference"))
+        }
+        obs_first = _int(observation.get("first_observed_frame"))
+        obs_last = _int(observation.get("last_observed_frame"))
+        source_frames = [
+            frame for frame in (obs_first, obs_last) if frame is not None
+        ]
+        target_frames: list[int] = []
+        for stream in unique_candidates.values():
+            for key in ("first_frame_number", "last_frame_number"):
+                frame = _int(stream.get(key))
+                if frame is not None:
+                    target_frames.append(frame)
+        for flow in inner_flows:
+            for key in ("first_frame", "last_frame"):
+                frame = _int(flow.get(key))
+                if frame is not None:
+                    target_frames.append(frame)
+        target_frames = sorted(set(target_frames))
+        temporal_compatible = False
+        if obs_first is not None and obs_last is not None and target_frames:
+            rtp_first = min(target_frames)
+            rtp_last = max(target_frames)
+            temporal_compatible = rtp_first <= obs_last and rtp_last >= obs_first
+        if not identity_compatible:
+            status = STATUS_INVALID_SOURCE
+            reason = "CAPTURE_OR_KEY_DOMAIN_INCOMPATIBLE"
+        elif not inner_flows:
+            status = STATUS_NOT_OBSERVED
+            reason = "DECODER_PROVEN_INNER_FLOW_NOT_OBSERVED"
+        elif not unique_candidates:
+            status = STATUS_NOT_OBSERVED
+            reason = "RTP_OUTSIDE_PROVEN_TUNNEL"
+        elif len(unique_candidates) > 1:
+            status = STATUS_AMBIGUOUS
+            reason = "MULTIPLE_ACCEPTED_RTP_STREAMS"
+        elif not temporal_compatible:
+            status = STATUS_CANDIDATE
+            reason = "TUNNEL_AND_RTP_OBSERVATION_WINDOWS_NOT_COMPATIBLE"
+        else:
+            status = STATUS_ESTABLISHED
+            reason = None
+        candidate_references = sorted(unique_candidates)
         relationships.append(
             _relationship(
                 start_index + len(relationships),
                 "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM",
+                RELATIONSHIP_SCOPE_MEDIA,
                 generation_reference,
-                "",
+                candidate_references[0] if candidate_references else "",
                 capture_sha256,
                 status,
                 {
                     "generation_scoped_user_plane_observed": True,
-                    "decoder_proven_inner_flow": False,
-                    "rtp_stream_identity_match": False,
+                    "decoder_proven_inner_flow": bool(inner_flows),
+                    "inner_flow_protocol": 17 if inner_flows else None,
+                    "rtp_stream_identity_match": len(unique_candidates) == 1,
+                    "temporal_compatibility": temporal_compatible,
+                    "tunnel_path_reference": _text(
+                        _dict(gtpu_stream).get("tunnel_path_reference")
+                    ),
                 },
-                candidates=sorted(
-                    value for value in rtp_streams if value and value == stream_reference
-                ),
-                supporting_references=[stream_reference],
-                source_frames=[
-                    frame
-                    for frame in (
-                        _int(observation.get("first_observed_frame")),
-                        _int(observation.get("last_observed_frame")),
-                    )
-                    if frame is not None
+                proof_requirements=[
+                    "CAPTURE_AND_KEY_DOMAIN_COMPATIBILITY",
+                    "GENERATION_SCOPED_S1U_OBSERVATION",
+                    "DECODER_PROVEN_INNER_UDP_FLOW",
+                    "UNIQUE_ACCEPTED_RTP_SOURCE_STREAM",
+                    "COMPATIBLE_OBSERVATION_WINDOW",
                 ],
-                rejection_reason=(
-                    "INNER_RTP_FLOW_AND_STREAM_IDENTITY_NOT_PROVEN"
-                    if identity_compatible
-                    else "CAPTURE_OR_KEY_DOMAIN_INCOMPATIBLE"
-                ),
+                candidates=candidate_references,
+                source_evidence_references=[stream_reference, generation_reference],
+                target_evidence_references=candidate_references,
+                source_frames=source_frames,
+                target_frames=target_frames,
+                rejection_reason=reason,
                 lifecycle_scope="TUNNEL_GENERATION_TO_MEDIA_OBSERVATION",
                 unsupported_conclusions=[
                     "RTP_DELIVERY",
@@ -1271,7 +1935,7 @@ def _build_generation_rtp_relationships(
                 ],
             )
         )
-        counters["rejected"] += 1
+        _count_status(counters, relationships[-1]["status"])
     return relationships, counters
 
 
@@ -1317,10 +1981,22 @@ def _build_call_media_relationships(
                 if established
                 else STATUS_CANDIDATE
             )
+            source_frames = [
+                parsed
+                for parsed in (
+                    _reference_frame(item)
+                    for item in (
+                        _list(call.get("member_ims_attempt_references"))
+                        + _list(call.get("dialog_branch_references"))
+                    )
+                )
+                if parsed is not None
+            ]
             relationships.append(
                 _relationship(
                     start_index + len(relationships),
                     "IMS_LOGICAL_CALL_TO_SDP_MEDIA",
+                    RELATIONSHIP_SCOPE_CALL,
                     call_reference,
                     f"sdp-media:{capture}:{frame}.{media_index}",
                     capture_sha256,
@@ -1330,8 +2006,27 @@ def _build_call_media_relationships(
                         "logical_call_ownership_status": ownership,
                         "dialog_ownership": bool(_list(call.get("dialog_branch_references"))),
                     },
-                    supporting_references=[message_reference],
-                    source_frames=[frame],
+                    proof_requirements=[
+                        "ACCEPTED_LOGICAL_CALL_MEDIA_OWNERSHIP",
+                        "BILATERAL_CALL_AND_SDP_FRAMES",
+                    ],
+                    source_evidence_references=[
+                        value
+                        for value in (
+                            *[
+                                _text(item)
+                                for item in _list(call.get("member_ims_attempt_references"))
+                            ],
+                            *[
+                                _text(item)
+                                for item in _list(call.get("dialog_branch_references"))
+                            ],
+                        )
+                        if value
+                    ],
+                    target_evidence_references=[message_reference],
+                    source_frames=source_frames,
+                    target_frames=[frame],
                     rejection_reason=(
                         None
                         if relationship_status == STATUS_ESTABLISHED
@@ -1361,6 +2056,38 @@ def _build_call_media_relationships(
 # ---------------------------------------------------------------------------
 
 
+def classify_observed_outcome(
+    outcome: str | None, result: dict[str, Any] | None = None
+) -> str:
+    """Classify a producer result without turning absence into a negative outcome."""
+    result = _dict(result)
+    status = _text(result.get("status"))
+    codes = [
+        value
+        for value in (
+            *[ _int(code) for code in _list(result.get("base_result_codes")) ],
+            *[ _int(code) for code in _list(result.get("experimental_result_codes")) ],
+        )
+        if value is not None
+    ]
+    value = outcome or ""
+    if status == "MISSING" or value in (
+        "ABORT_RESULT_NOT_OBSERVED",
+        "REQUEST_WITHOUT_OBSERVED_ANSWER",
+        "ANSWER_NOT_OBSERVED",
+    ):
+        return "MISSING_OBSERVATION"
+    if codes and any(3000 <= code < 6000 for code in codes):
+        return "OBSERVED_NEGATIVE_OUTCOME"
+    if any(token in value for token in ("REJECTED", "ERROR", "FAILURE")):
+        return "OBSERVED_NEGATIVE_OUTCOME"
+    if codes and all(2000 <= code < 3000 for code in codes):
+        return "OBSERVED_SUCCESS"
+    if "SUCCESS" in value:
+        return "OBSERVED_SUCCESS"
+    return "OBSERVED_UNRESOLVED_OUTCOME"
+
+
 def _boundary(
     name: str,
     stage_status: str | None,
@@ -1369,13 +2096,17 @@ def _boundary(
     missing: list[str],
     next_checks: list[str],
     *,
+    unresolved: list[str] | None = None,
     source_frames: list[int] | None = None,
     relationship_references: list[str] | None = None,
     competing: list[str] | None = None,
     unsupported: list[str] | None = None,
 ) -> dict[str, Any]:
+    unresolved = unresolved or []
     if negative:
         classification = "OBSERVED_NEGATIVE_OUTCOME"
+    elif unresolved:
+        classification = "OBSERVED_UNRESOLVED_OUTCOME"
     elif missing:
         classification = "MISSING_OBSERVATION"
     elif observed:
@@ -1388,6 +2119,7 @@ def _boundary(
         "classification": classification,
         "observed_outcome": observed[:MAX_CANDIDATES],
         "negative_evidence": negative[:MAX_CANDIDATES],
+        "unresolved_outcome": unresolved[:MAX_CANDIDATES],
         "missing_proof": missing[:MAX_CANDIDATES],
         "competing_candidates": (competing or [])[:MAX_CANDIDATES],
         "relationship_references": (relationship_references or [])[:MAX_CANDIDATES],
@@ -1421,7 +2153,7 @@ def _build_boundaries(
     established_rx_gx = [
         item
         for item in relationships
-        if item["relationship_type"] == "RX_MEDIA_FLOW_TO_GX_PCC_FLOW"
+        if item["relationship_type"] == "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY"
         and item["status"] == STATUS_ESTABLISHED
     ]
     boundaries.append(
@@ -1450,24 +2182,34 @@ def _build_boundaries(
     )
     observed_rx: list[str] = []
     negative_rx: list[str] = []
+    missing_rx: list[str] = []
+    unresolved_rx: list[str] = []
     if rx:
         for observation in _list(rx.get("observations")):
             if not isinstance(observation, dict):
                 continue
             outcome = _text(observation.get("procedure_outcome"))
-            if outcome:
-                if outcome.endswith("NOT_OBSERVED") or "ERROR" in outcome:
-                    negative_rx.append(outcome)
-                else:
-                    observed_rx.append(outcome)
+            classification = classify_observed_outcome(
+                outcome, _dict(observation.get("result"))
+            )
+            label = outcome or "UNKNOWN_OUTCOME"
+            if classification == "OBSERVED_SUCCESS":
+                observed_rx.append(label)
+            elif classification == "OBSERVED_NEGATIVE_OUTCOME":
+                negative_rx.append(label)
+            elif classification == "MISSING_OBSERVATION":
+                missing_rx.append(label)
+            else:
+                unresolved_rx.append(label)
     boundaries.append(
         _boundary(
             "RX_AUTHORIZATION",
             "COMPLETED" if rx else "NOT_OBSERVED",
             sorted(set(observed_rx)),
             sorted(set(negative_rx)),
-            [] if rx else ["RX_EVIDENCE_NOT_OBSERVED"],
+            sorted(set(missing_rx)) if rx else ["RX_EVIDENCE_NOT_OBSERVED"],
             ["Provide a capture that exposes the Rx AAR/AAA exchange."],
+            unresolved=sorted(set(unresolved_rx)),
             relationship_references=refs_of("RX_MEDIA_FLOW_TO_SDP_MEDIA"),
             unsupported=["BEARER_ESTABLISHMENT", "RTP_DELIVERY", "CALL_SUCCESS"],
         )
@@ -1490,8 +2232,10 @@ def _build_boundaries(
             sorted(set(gx_negative)),
             [] if gx_rules else ["PCC_RULE_INSTRUCTION_NOT_OBSERVED"],
             ["Provide a capture containing the Gx CCR/CCA policy exchange."],
-            relationship_references=refs_of("RX_MEDIA_FLOW_TO_GX_PCC_FLOW")
-            + refs_of("EPS_BEARER_TO_GX_PCC_RULE"),
+            relationship_references=refs_of("RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY")
+            + refs_of("RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT")
+            + refs_of("RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP")
+            + refs_of("PCC_RULE_TO_BEARER_PROCEDURE_ITEM"),
             source_frames=[
                 frame
                 for rule in gx_rules
@@ -1502,14 +2246,26 @@ def _build_boundaries(
         )
     )
     bearer_negative: list[str] = []
+    bearer_unresolved: list[str] = []
     bearer_frames: list[int] = []
     if dedicated:
         for transaction in _list(dedicated.get("control_transactions")):
             if not isinstance(transaction, dict):
                 continue
             outcome = _text(transaction.get("transaction_outcome"))
-            if outcome and outcome != "CONTROL_ACCEPTED_OBSERVED":
-                bearer_negative.append(outcome)
+            cause = _dict(_dict(transaction.get("message_outcome")).get("cause"))
+            label = outcome or "UNKNOWN_OUTCOME"
+            if cause.get("cause_code") is not None:
+                label = (
+                    f"{label}:{cause.get('cause_code')}:"
+                    f"{_text(cause.get('cause_name')) or 'UNNAMED_CAUSE'}"
+                )
+            if outcome == "CONTROL_REJECTED_OBSERVED":
+                bearer_negative.append(label)
+            elif outcome == "CONTROL_OUTCOME_UNRESOLVED":
+                bearer_unresolved.append(label)
+            elif outcome and outcome != "CONTROL_ACCEPTED_OBSERVED":
+                bearer_unresolved.append(label)
             frame = _int(_dict(transaction.get("request")).get("frame_number"))
             if frame is not None:
                 bearer_frames.append(frame)
@@ -1523,7 +2279,11 @@ def _build_boundaries(
             sorted(set(bearer_negative)),
             [] if dedicated else ["GTPV2C_DEDICATED_BEARER_NOT_OBSERVED"],
             ["Provide the GTPv2-C Create/Update Bearer exchange with its final cause."],
-            relationship_references=refs_of("EPS_BEARER_TO_GX_PCC_RULE")
+            unresolved=sorted(set(bearer_unresolved)),
+            relationship_references=refs_of("PCC_RULE_TO_BEARER_PROCEDURE_ITEM")
+            + refs_of("PCC_RULE_TO_PDN_CONTEXT")
+            + refs_of("PCC_RULE_TO_EPS_BEARER_IDENTITY")
+            + refs_of("PCC_RULE_TO_EPS_BEARER_GENERATION")
             + refs_of("EPS_BEARER_TO_CONTROL_SESSION_CONTEXT")
             + refs_of("EPS_BEARER_TO_ERAB"),
             source_frames=sorted(set(bearer_frames)),
@@ -1607,6 +2367,101 @@ def _build_boundaries(
     return boundaries
 
 
+END_TO_END_REQUIRED_FAMILIES = (
+    "IMS_LOGICAL_CALL_TO_SDP_MEDIA",
+    "RX_MEDIA_FLOW_TO_SDP_MEDIA",
+    "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY",
+    "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT",
+    "RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP",
+    "PCC_RULE_TO_BEARER_PROCEDURE_ITEM",
+    "PCC_RULE_TO_PDN_CONTEXT",
+    "PCC_RULE_TO_EPS_BEARER_IDENTITY",
+    "PCC_RULE_TO_EPS_BEARER_GENERATION",
+    "EPS_BEARER_TO_ERAB",
+    "ERAB_TO_NAS_EPS_BEARER",
+    "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION",
+    "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM",
+)
+
+POLICY_CLAIM_FAMILIES = ("PCC_RULE_TO_BEARER_PROCEDURE_ITEM",)
+
+
+def _chain_claim(
+    chain_reference: str,
+    chain_scope: str,
+    claim: str,
+    anchor: str,
+    required_families: tuple[str, ...],
+    relationships: list[dict[str, Any]],
+    entity_references: set[str],
+) -> dict[str, Any]:
+    relevant = [
+        item for item in relationships if item["relationship_type"] in required_families
+    ]
+    if entity_references:
+        relevant = [
+            item
+            for item in relevant
+            if item["source_entity_reference"] in entity_references
+            or item["target_entity_reference"] in entity_references
+        ]
+    proven = [item for item in relevant if item["status"] == STATUS_ESTABLISHED]
+    candidate = [item for item in relevant if item["status"] == STATUS_CANDIDATE]
+    ambiguous = [item for item in relevant if item["status"] == STATUS_AMBIGUOUS]
+    missing = [
+        item
+        for item in relevant
+        if item["status"] in (STATUS_NOT_OBSERVED, STATUS_INSUFFICIENT, STATUS_INVALID_SOURCE)
+    ]
+    contradictions = [item for item in relevant if item["status"] == STATUS_CONTRADICTORY]
+    satisfied = sorted({item["relationship_type"] for item in proven})
+    missing_families = [
+        family for family in required_families if family not in satisfied
+    ]
+    if contradictions:
+        claim_status = "CONTRADICTED"
+    elif not missing_families:
+        claim_status = "PROVEN"
+    elif proven or candidate or ambiguous:
+        claim_status = "PARTIAL"
+    else:
+        claim_status = "INSUFFICIENT"
+    first_missing = (
+        missing[0]["relationship_reference"]
+        if missing
+        else (missing_families[0] if missing_families else None)
+    )
+    return {
+        "chain_reference": chain_reference,
+        "chain_scope": chain_scope,
+        "claim": claim,
+        "anchor_entity_reference": anchor,
+        "required_relationship_families": list(required_families),
+        "satisfied_relationship_families": satisfied,
+        "missing_required_families": missing_families,
+        "claim_status": claim_status,
+        "entities": sorted(entity_references)[:MAX_ENTITIES],
+        "proven_edges": [item["relationship_reference"] for item in proven][:MAX_CANDIDATES],
+        "candidate_edges": [item["relationship_reference"] for item in candidate][:MAX_CANDIDATES],
+        "ambiguous_edges": [item["relationship_reference"] for item in ambiguous][:MAX_CANDIDATES],
+        "missing_relationships": [item["relationship_reference"] for item in missing][:MAX_CANDIDATES],
+        "contradictory_evidence": [item["relationship_reference"] for item in contradictions][:MAX_CANDIDATES],
+        "first_missing_proof_boundary": first_missing,
+        "evidence_completeness": (
+            "COMPLETE_FOR_CLAIM"
+            if claim_status == "PROVEN"
+            else "PARTIAL"
+            if claim_status in ("PARTIAL", "CONTRADICTED")
+            else "INSUFFICIENT"
+        ),
+        "unsupported_conclusions": [
+            "END_TO_END_CALL_SUCCESS",
+            "ROOT_CAUSE",
+            "POLICY_OWNERSHIP_WITHOUT_CONTEXT",
+        ],
+    }
+
+
 def _build_chains(
     entities: list[dict[str, Any]],
     relationships: list[dict[str, Any]],
@@ -1616,57 +2471,41 @@ def _build_chains(
     rule_entities = [entity for entity in entities if entity["entity_type"] == "GX_PCC_RULE"]
     for rule in rule_entities[:MAX_CHAINS]:
         rule_reference = rule["entity_reference"]
-        edges = [
-            item
-            for item in relationships
-            if item["source_entity_reference"] == rule_reference
-            or item["target_entity_reference"] == rule_reference
-        ]
-        if not edges:
-            continue
-        proven = [item for item in edges if item["status"] == STATUS_ESTABLISHED]
-        candidate = [item for item in edges if item["status"] == STATUS_CANDIDATE]
-        ambiguous = [item for item in edges if item["status"] == STATUS_AMBIGUOUS]
-        missing = [
-            item
-            for item in edges
-            if item["status"] in (STATUS_NOT_OBSERVED, STATUS_INSUFFICIENT)
-        ]
-        contradictions = [item for item in edges if item["status"] == STATUS_CONTRADICTORY]
+        entity_references = {
+            rule_reference,
+            *[
+                item["target_entity_reference"]
+                for item in relationships
+                if item["source_entity_reference"] == rule_reference
+            ],
+            *[
+                item["source_entity_reference"]
+                for item in relationships
+                if item["target_entity_reference"] == rule_reference
+            ],
+        } - {""}
         chains.append(
-            {
-                "chain_reference": f"ims-epc-chain:{capture}:rule:{len(chains)}",
-                "chain_scope": "GX_RULE_EPOCH",
-                "anchor_entity_reference": rule_reference,
-                "entities": sorted(
-                    {
-                        rule_reference,
-                        *[item["source_entity_reference"] for item in edges],
-                        *[item["target_entity_reference"] for item in edges],
-                    }
-                    - {""}
-                )[:MAX_ENTITIES],
-                "proven_edges": [item["relationship_reference"] for item in proven][:MAX_CANDIDATES],
-                "candidate_edges": [item["relationship_reference"] for item in candidate][:MAX_CANDIDATES],
-                "ambiguous_edges": [item["relationship_reference"] for item in ambiguous][:MAX_CANDIDATES],
-                "missing_relationships": [item["relationship_reference"] for item in missing][:MAX_CANDIDATES],
-                "contradictory_evidence": [item["relationship_reference"] for item in contradictions][:MAX_CANDIDATES],
-                "first_missing_proof_boundary": (
-                    missing[0]["relationship_reference"] if missing else None
-                ),
-                "evidence_completeness": (
-                    "COMPLETE_FOR_OBSERVED_EDGES"
-                    if proven and not candidate and not ambiguous and not missing
-                    else "PARTIAL"
-                    if proven or candidate or ambiguous
-                    else "INSUFFICIENT"
-                ),
-                "unsupported_conclusions": [
-                    "END_TO_END_CALL_SUCCESS",
-                    "ROOT_CAUSE",
-                ],
-            }
+            _chain_claim(
+                f"ims-epc-chain:{capture}:rule:{len(chains)}",
+                "GX_RULE_EPOCH",
+                "POLICY_TO_BEARER_PROCEDURE_EVIDENCE",
+                rule_reference,
+                POLICY_CLAIM_FAMILIES,
+                relationships,
+                entity_references,
+            )
         )
+    chains.append(
+        _chain_claim(
+            f"ims-epc-chain:{capture}:end-to-end",
+            "CAPTURE_END_TO_END",
+            "IMS_MEDIA_OWNS_ESTABLISHED_DEDICATED_BEARER_AND_RTP",
+            f"capture:{capture}",
+            END_TO_END_REQUIRED_FAMILIES,
+            relationships,
+            set(),
+        )
+    )
     return chains
 
 
@@ -1762,7 +2601,11 @@ def build_analysis(
     def append(result: tuple[list[dict[str, Any]], dict[str, Any]], family: str) -> None:
         rels, counters = result
         relationships.extend(rels)
-        family_counters[family] = counters
+        if isinstance(counters, dict) and "_families" in counters:
+            for name, family_counter in counters["_families"].items():
+                family_counters[name] = family_counter
+        else:
+            family_counters[family] = counters
 
     append(
         _build_call_media_relationships(
@@ -1792,17 +2635,18 @@ def build_analysis(
             identity_compatible,
             len(relationships),
         ),
-        "RX_MEDIA_FLOW_TO_GX_PCC_FLOW",
+        "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY",
     )
     append(
         _build_gx_bearer_relationships(
             documents.get("gx"),
             documents.get("epc_dedicated_bearer"),
+            documents.get("epc_lifecycle"),
             capture_sha256,
             identity_compatible,
             len(relationships),
         ),
-        "EPS_BEARER_TO_GX_PCC_RULE",
+        "PCC_RULE_TO_BEARER_PROCEDURE_ITEM",
     )
     append(
         _build_attribution_relationships(
@@ -1823,6 +2667,8 @@ def build_analysis(
     append(
         _build_generation_rtp_relationships(
             documents.get("epc_lifecycle"),
+            documents.get("epc_s1u"),
+            documents.get("gtpu_streams"),
             documents.get("rtp_stream"),
             capture_sha256,
             identity_compatible,
@@ -1853,6 +2699,23 @@ def build_analysis(
         "analysis_name": ANALYSIS_NAME,
         "analysis_version": ANALYSIS_VERSION,
         "schema_version": SCHEMA_VERSION,
+        "schema_compatibility": {
+            "previous_versions": ["1.0.0"],
+            "migration": {
+                "EPS_BEARER_TO_GX_PCC_RULE": (
+                    "Map to PCC_RULE_TO_BEARER_PROCEDURE_ITEM only. Do not "
+                    "reinterpret a v1 established value as bearer identity or generation."
+                ),
+                "RX_MEDIA_FLOW_TO_GX_PCC_FLOW": (
+                    "Map to RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY only. Do not "
+                    "reinterpret it as shared policy context or policy ownership."
+                ),
+                "source_frames": (
+                    "Split into source_frames and target_frames; supporting_frames "
+                    "is the union. An established relationship must have both sides."
+                ),
+            },
+        },
         "capture": {
             "name": capture,
             "sha256": capture_sha256,
