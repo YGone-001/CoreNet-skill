@@ -584,6 +584,8 @@ class ReviewedValueProjectionTest(unittest.TestCase):
     def test_cli_keyed_projection_is_reproducible(self) -> None:
         key_file = self.base / "endpoint.key"
         key_file.write_bytes(bytes(range(32)))
+        if os.name == "posix":
+            os.chmod(key_file, 0o600)
         first = self.base / "first.jsonl"
         second = self.base / "second.jsonl"
         for output in (first, second):

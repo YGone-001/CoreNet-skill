@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -644,6 +645,8 @@ class GtpuInnerFlowProjectionTests(unittest.TestCase):
                     )
                 )
             key_file.write_bytes(self.KEY)
+            if os.name == "posix":
+                os.chmod(key_file, 0o600)
             projection = SUMMARIZE._load_projection(
                 Namespace(
                     endpoint_key_file=key_file,
