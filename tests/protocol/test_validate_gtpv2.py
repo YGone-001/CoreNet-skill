@@ -131,6 +131,10 @@ class PackageContractTests(unittest.TestCase):
             "pathlib",
             "typing",
             "dataclasses",
+            "hashlib",
+            "hmac",
+            "inspect",
+            "ipaddress",
             "__future__",
             "gtpv2_model",
         }

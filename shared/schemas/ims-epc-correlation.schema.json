@@ -1,0 +1,307 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://core-net-skill.dev/schemas/ims-epc-correlation.schema.json",
+  "title": "IMS-EPC Cross-Layer Policy, Bearer and Media Evidence Correlation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "analysis_name",
+    "analysis_version",
+    "schema_version",
+    "capture",
+    "input_provenance",
+    "identity_domain",
+    "completeness",
+    "entities",
+    "relationships",
+    "chains",
+    "boundaries",
+    "privacy",
+    "limitations",
+    "not_confirmed",
+    "interpretation"
+  ],
+  "properties": {
+    "analysis_name": {"const": "ims-epc-correlation"},
+    "analysis_version": {"const": "1.0.0"},
+    "schema_version": {"const": "1.0.0"},
+    "capture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "sha256"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "input_provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_inventory",
+        "producer_invocations",
+        "rejected_source_kinds",
+        "unavailable_source_kinds"
+      ],
+      "properties": {
+        "source_inventory": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["source_kind", "status"],
+            "properties": {
+              "source_kind": {"type": "string"},
+              "status": {"enum": ["SUPPLIED", "NOT_SUPPLIED"]},
+              "artifact_basename": {"type": ["string", "null"]},
+              "artifact_sha256": {"type": ["string", "null"]},
+              "producer_name": {"type": ["string", "null"]},
+              "producer_version": {"type": ["string", "null"]}
+            }
+          }
+        },
+        "producer_invocations": {"type": "object"},
+        "rejected_source_kinds": {"type": "array", "items": {"type": "string"}},
+        "unavailable_source_kinds": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "identity_domain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "capture_sha256",
+        "capture_name",
+        "key_prefix",
+        "key_domain_observed",
+        "compatible_source_kinds",
+        "incompatible_source_kinds",
+        "cross_capture_linkage",
+        "incompatibility_reasons"
+      ],
+      "properties": {
+        "status": {"type": "string"},
+        "capture_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "capture_name": {"type": "string"},
+        "key_prefix": {"const": "endpoint-hmac-sha256:v1:"},
+        "key_domain_observed": {"type": "boolean"},
+        "compatible_source_kinds": {"type": "array", "items": {"type": "string"}},
+        "incompatible_source_kinds": {"type": "array", "items": {"type": "string"}},
+        "cross_capture_linkage": {"const": "PROHIBITED"},
+        "incompatibility_reasons": {"type": "object"}
+      }
+    },
+    "completeness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "relationship_produced_count",
+        "relationship_published_count",
+        "relationship_omitted_count",
+        "established_relationship_count",
+        "entity_count",
+        "chain_count",
+        "family_counts",
+        "conservation"
+      ],
+      "properties": {
+        "relationship_produced_count": {"type": "integer", "minimum": 0},
+        "relationship_published_count": {"type": "integer", "minimum": 0},
+        "relationship_omitted_count": {"type": "integer", "minimum": 0},
+        "established_relationship_count": {"type": "integer", "minimum": 0},
+        "entity_count": {"type": "integer", "minimum": 0},
+        "chain_count": {"type": "integer", "minimum": 0},
+        "family_counts": {"type": "object"},
+        "conservation": {"type": "boolean"}
+      }
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["entity_reference", "entity_type", "capture_scope"],
+        "properties": {
+          "entity_reference": {"type": "string", "minLength": 1},
+          "entity_type": {
+            "enum": [
+              "IMS_LOGICAL_CALL",
+              "SIP_DIALOG",
+              "SDP_MEDIA_SECTION",
+              "RX_MEDIA_FLOW",
+              "GX_IP_CAN_SESSION",
+              "GX_PCC_RULE",
+              "GX_RULE_FLOW",
+              "EPC_BEARER_PROCEDURE",
+              "EPS_BEARER_ITEM",
+              "GTP_U_TUNNEL_GENERATION",
+              "RTP_SOURCE_STREAM"
+            ]
+          },
+          "capture_scope": {"const": "CAPTURE_LOCAL"}
+        }
+      }
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "relationship_reference",
+          "relationship_type",
+          "source_entity_reference",
+          "target_entity_reference",
+          "capture_sha256",
+          "status",
+          "proof_dimensions",
+          "candidate_references",
+          "supporting_source_references",
+          "source_frames",
+          "rejection_reason",
+          "lifecycle_scope",
+          "observed_outcome",
+          "causal_attribution",
+          "unsupported_conclusions"
+        ],
+        "properties": {
+          "relationship_reference": {"type": "string", "pattern": "^ims-epc-rel:[0-9]{4}$"},
+          "relationship_type": {
+            "enum": [
+              "IMS_LOGICAL_CALL_TO_SDP_MEDIA",
+              "RX_MEDIA_FLOW_TO_SDP_MEDIA",
+              "RX_MEDIA_FLOW_TO_GX_PCC_FLOW",
+              "EPS_BEARER_TO_GX_PCC_RULE",
+              "EPS_BEARER_TO_CONTROL_SESSION_CONTEXT",
+              "EPS_BEARER_TO_ERAB",
+              "ERAB_TO_NAS_EPS_BEARER",
+              "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION",
+              "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM"
+            ]
+          },
+          "source_entity_reference": {"type": "string"},
+          "target_entity_reference": {"type": "string"},
+          "capture_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "status": {
+            "enum": [
+              "ESTABLISHED",
+              "CANDIDATE",
+              "AMBIGUOUS",
+              "INSUFFICIENT_EVIDENCE",
+              "CONTRADICTORY_EVIDENCE",
+              "NOT_OBSERVED",
+              "NOT_APPLICABLE",
+              "UNSUPPORTED",
+              "INVALID_SOURCE"
+            ]
+          },
+          "proof_dimensions": {"type": "object"},
+          "candidate_references": {"type": "array", "items": {"type": "string"}},
+          "supporting_source_references": {"type": "array", "items": {"type": "string"}},
+          "source_frames": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 1}
+          },
+          "rejection_reason": {"type": ["string", "null"]},
+          "lifecycle_scope": {"type": ["string", "null"]},
+          "observed_outcome": {"type": ["string", "null"]},
+          "causal_attribution": {"type": "string"},
+          "unsupported_conclusions": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "chains": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "chain_reference",
+          "chain_scope",
+          "anchor_entity_reference",
+          "entities",
+          "proven_edges",
+          "candidate_edges",
+          "ambiguous_edges",
+          "missing_relationships",
+          "contradictory_evidence",
+          "first_missing_proof_boundary",
+          "evidence_completeness",
+          "unsupported_conclusions"
+        ],
+        "properties": {
+          "chain_reference": {"type": "string"},
+          "chain_scope": {"type": "string"},
+          "anchor_entity_reference": {"type": "string"},
+          "entities": {"type": "array", "items": {"type": "string"}},
+          "proven_edges": {"type": "array", "items": {"type": "string"}},
+          "candidate_edges": {"type": "array", "items": {"type": "string"}},
+          "ambiguous_edges": {"type": "array", "items": {"type": "string"}},
+          "missing_relationships": {"type": "array", "items": {"type": "string"}},
+          "contradictory_evidence": {"type": "array", "items": {"type": "string"}},
+          "first_missing_proof_boundary": {"type": ["string", "null"]},
+          "evidence_completeness": {"enum": ["COMPLETE_FOR_OBSERVED_EDGES", "PARTIAL", "INSUFFICIENT"]},
+          "unsupported_conclusions": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "boundaries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "boundary_name",
+          "stage_status",
+          "classification",
+          "observed_outcome",
+          "negative_evidence",
+          "missing_proof",
+          "competing_candidates",
+          "relationship_references",
+          "source_frames",
+          "unsupported_conclusions",
+          "next_local_checks"
+        ],
+        "properties": {
+          "boundary_name": {"type": "string"},
+          "stage_status": {"type": ["string", "null"]},
+          "classification": {
+            "enum": [
+              "OBSERVED_NEGATIVE_OUTCOME",
+              "MISSING_OBSERVATION",
+              "OBSERVED_SUPPORTED_EVIDENCE",
+              "NOT_OBSERVED"
+            ]
+          },
+          "observed_outcome": {"type": "array", "items": {"type": "string"}},
+          "negative_evidence": {"type": "array", "items": {"type": "string"}},
+          "missing_proof": {"type": "array", "items": {"type": "string"}},
+          "competing_candidates": {"type": "array", "items": {"type": "string"}},
+          "relationship_references": {"type": "array", "items": {"type": "string"}},
+          "source_frames": {"type": "array", "items": {"type": "integer"}},
+          "unsupported_conclusions": {"type": "array", "items": {"type": "string"}},
+          "next_local_checks": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "raw_endpoints_published",
+        "raw_identities_published",
+        "endpoint_reference_only",
+        "key_material_published",
+        "intermediate_artifacts_are_local_only"
+      ],
+      "properties": {
+        "raw_endpoints_published": {"const": false},
+        "raw_identities_published": {"const": false},
+        "endpoint_reference_only": {"const": true},
+        "key_material_published": {"const": false},
+        "intermediate_artifacts_are_local_only": {"const": true}
+      }
+    },
+    "limitations": {"type": "array", "items": {"type": "string"}},
+    "not_confirmed": {"type": "array", "items": {"type": "string"}},
+    "interpretation": {"type": "object"}
+  }
+}

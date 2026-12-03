@@ -87,7 +87,8 @@ optional media stage, an empty SIP or registration inventory, deterministic repl
 report/JSON agreement, privacy of identities and credentials, and atomic output with
 overwrite protection. The validator additionally checks the unified CLI exposes
 `--review-pack`, the nine default pack files are produced including `rx-review.md`, an
-optional tenth `gx-review.md` is added only when accepted Gx evidence exists, and each
+optional `gx-review.md` is added only when accepted Gx evidence exists, an optional
+`ims-epc-correlation-review.md` is added only when the cross-layer graph exists, and each
 collection satisfies `produced = published + omitted`.
 
 The `diameter-ims-rx` Protocol tests cover exact Rx Application-ID 16777236 identity,
@@ -120,6 +121,24 @@ wrong-vendor rejection, QCI/ARP/GBR/MBR evidence, malformed Flow-Description and
 sensitive-value redaction. Result tests cover base success and failure, unknown codes,
 dual results and header E-bit independence. `scripts/validate-diameter-gx.py` checks the
 standalone contract, schema, determinism, privacy and Diameter Core compatibility.
+
+The IMS-EPC cross-layer tests in `tests/test_ims_epc_correlation.py` cover capture and
+key-domain compatibility, cross-capture rejection, missing endpoint references, exact
+direction-compatible Rx-to-Gx flow establishment, direction-not-proven candidates,
+multiple-candidate ambiguity, TFT/QoS/scoped-EBI bearer association, missing bearer
+identity and QoS mismatch candidates, TFT mismatch and unsupported TFT components,
+multiple rule candidates, accepted attribution consumption, shared-transaction-frame
+generation linkage, multiple-generation ambiguity, fail-closed tunnel-to-RTP evidence,
+logical-call media ownership, unsupported transitive call-to-bearer ownership,
+source-frame traceability, produced/published/omitted conservation, deterministic
+replay, privacy of raw endpoints and identities, and a single authoritative Gx
+invocation in the integrated producer. The GTPv2 dedicated-bearer tests additionally
+assert that TFT packet filters are projected without raw addresses, ports or masks and
+that missing key material yields no endpoint reference.
+`scripts/validate-ims-epc-correlation.py` checks the versioned artifact contract, the
+relationship-type schema enum, proof-state behavior, conservation, determinism, privacy,
+cross-capture rejection, absence of unsupported transitive ownership, the review and CLI
+integration markers, and the CI workflow entry.
 
 The Rx-to-SDP/RTP association tests in `tests/test_ims_rx_correlation.py` cover exact
 flow-to-SDP endpoint matching and RTP source-stream association, endpoint mismatch,

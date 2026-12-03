@@ -1,0 +1,413 @@
+#!/usr/bin/env python3
+"""Validate the IMS-EPC cross-layer evidence producer contract."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import py_compile
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+MODULE = SCRIPTS / "ims_epc_correlation.py"
+SCHEMA = ROOT / "shared" / "schemas" / "ims-epc-correlation.schema.json"
+TESTS = ROOT / "tests" / "test_ims_epc_correlation.py"
+ANALYZE = SCRIPTS / "corenet-analyze.py"
+IMS_REVIEW = SCRIPTS / "ims_review.py"
+EPC_REVIEW = SCRIPTS / "epc-evidence-review.py"
+WORKFLOW = ROOT / ".github" / "workflows" / "validate.yml"
+
+REQUIRED_FILES = (
+    MODULE,
+    SCHEMA,
+    TESTS,
+    ROOT / "docs" / "ARCHITECTURE.md",
+    ROOT / "docs" / "ANALYSIS-WORKFLOW.md",
+    WORKFLOW,
+)
+
+REQUIRED_TEST_TOKENS = (
+    "test_compatible_capture_and_key_domain",
+    "test_cross_capture_rx_is_rejected",
+    "test_cross_capture_gx_is_rejected",
+    "test_missing_endpoint_references_are_insufficient",
+    "test_direction_compatible_exact_pair_established",
+    "test_direction_not_proven_stays_candidate",
+    "test_multiple_direction_candidates_are_ambiguous",
+    "test_no_paired_flow_is_not_observed",
+    "test_tft_qos_and_scoped_ebi_establish_association",
+    "test_missing_bearer_identity_stays_candidate",
+    "test_qos_mismatch_stays_candidate",
+    "test_tft_mismatch_is_not_observed",
+    "test_unsupported_tft_filter_never_matches",
+    "test_multiple_rule_candidates_are_ambiguous",
+    "test_attribution_links_are_consumed_not_rebuilt",
+    "test_shared_transaction_frame_links_generation",
+    "test_multiple_generations_are_ambiguous",
+    "test_tunnel_to_rtp_never_infers_delivery",
+    "test_accepted_media_section_is_established",
+    "test_unproven_call_media_ownership_stays_candidate",
+    "test_no_transitive_call_to_bearer_ownership",
+    "test_established_relationships_have_source_frames",
+    "test_conservation_and_determinism",
+    "test_no_raw_endpoint_or_identity_published",
+    "test_single_gx_invocation_and_artifact_publication",
+)
+
+REQUIRED_RELATIONSHIP_TYPES = {
+    "IMS_LOGICAL_CALL_TO_SDP_MEDIA",
+    "RX_MEDIA_FLOW_TO_SDP_MEDIA",
+    "RX_MEDIA_FLOW_TO_GX_PCC_FLOW",
+    "EPS_BEARER_TO_GX_PCC_RULE",
+    "EPS_BEARER_TO_CONTROL_SESSION_CONTEXT",
+    "EPS_BEARER_TO_ERAB",
+    "ERAB_TO_NAS_EPS_BEARER",
+    "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION",
+    "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM",
+}
+
+CAPTURE = "validator.pcap"
+SHA = "c" * 64
+
+
+def endpoint(name: str) -> str:
+    return "endpoint-hmac-sha256:v1:" + hashlib.sha256(name.encode()).hexdigest()
+
+
+def provenance() -> dict:
+    return {"capture_files": [CAPTURE], "capture_sha256": SHA}
+
+
+def scenario() -> dict:
+    remote = endpoint("remote")
+    local = endpoint("local")
+    rule = "rule-hmac-sha256:v1:" + "3" * 64
+    transaction = f"epc-db-tx:{CAPTURE}:gtpv2-create-bearer-110-1-ebi-0-6"
+    item = f"epc-db-item:{transaction}:request:110:0:0"
+    generation = "epc-bearer-generation-validator"
+    packet_filter = {
+        "direction": "DOWNLINK",
+        "direction_code": 1,
+        "protocol": 17,
+        "filter_status": "SUPPORTED",
+        "local_endpoint_reference": local,
+        "remote_endpoint_reference": remote,
+        "endpoint_reference_status": "ESTABLISHED",
+        "raw_values_published": False,
+    }
+    uplink_filter = {**packet_filter, "direction": "UPLINK", "direction_code": 2}
+    return {
+        "rx": {
+            "input_provenance": provenance(),
+            "observations": [{}],
+            "flow_inventory": {
+                "flows": [
+                    {
+                        "flow_reference": f"diameter-rx-flow:{CAPTURE}:90.1:1.1.1",
+                        "direction": "out",
+                        "protocol": 17,
+                        "source_endpoint_reference": remote,
+                        "destination_endpoint_reference": local,
+                        "endpoint_reference_status": "ESTABLISHED",
+                        "source_event_reference": f"diameter-event:{CAPTURE}:90.1",
+                    }
+                ]
+            },
+        },
+        "gx": {
+            "input_provenance": provenance(),
+            "sessions": [],
+            "rule_inventory": {
+                "rules": [
+                    {
+                        "rule_reference": rule,
+                        "install_frames": [100],
+                        "remove_frames": [200],
+                        "session_references": [],
+                    }
+                ]
+            },
+            "flow_inventory": {
+                "flows": [
+                    {
+                        "flow_reference": f"gx-rule-flow:{CAPTURE}:100.1:install.1.1.1",
+                        "direction": "DOWNLINK",
+                        "protocol": 17,
+                        "source_endpoint_reference": remote,
+                        "destination_endpoint_reference": local,
+                        "endpoint_reference_status": "ESTABLISHED",
+                        "source_event_reference": f"diameter-event:{CAPTURE}:100.1",
+                    },
+                    {
+                        "flow_reference": f"gx-rule-flow:{CAPTURE}:100.1:install.1.1.2",
+                        "direction": "UPLINK",
+                        "protocol": 17,
+                        "source_endpoint_reference": remote,
+                        "destination_endpoint_reference": local,
+                        "endpoint_reference_status": "ESTABLISHED",
+                        "source_event_reference": f"diameter-event:{CAPTURE}:100.1",
+                    },
+                ]
+            },
+            "qos_inventory": {
+                "qos_observations": [
+                    {
+                        "rule_reference": rule,
+                        "qos_class_identifier": {"code": 1},
+                        "guaranteed_bitrate_ul": 82000,
+                        "guaranteed_bitrate_dl": 82000,
+                    }
+                ]
+            },
+        },
+        "epc_dedicated_bearer": {
+            "input_provenance": provenance(),
+            "control_transactions": [
+                {
+                    "transaction_reference": transaction,
+                    "procedure_family": "create-bearer",
+                    "request": {"frame_number": 110},
+                    "response": {"frame_number": 120},
+                    "transaction_outcome": "CONTROL_OUTCOME_UNRESOLVED",
+                    "request_top_level_ebi_references": [
+                        f"epc-db-top-ebi:{CAPTURE}:110:6"
+                    ],
+                }
+            ],
+            "bearer_item_observations": [
+                {
+                    "item_reference": item,
+                    "transaction_reference": transaction,
+                    "frame_number": 110,
+                    "qos": {
+                        "qci": 1,
+                        "gbr_uplink_kbps": 82,
+                        "gbr_downlink_kbps": 82,
+                    },
+                    "tft": {"filters": [packet_filter, uplink_filter]},
+                    "item_outcome": "ITEM_REQUEST_EVIDENCE_ONLY",
+                }
+            ],
+        },
+        "epc_attribution": {
+            "input_provenance": provenance(),
+            "attribution_entries": [
+                {
+                    "control_transaction_reference": transaction,
+                    "request_frame": 110,
+                    "response_frame": 120,
+                    "control_session": {
+                        "status": "ESTABLISHED_BY_EVIDENCE",
+                        "session_context_reference": f"epc-session-context:{CAPTURE}:1",
+                    },
+                    "established_links": ["CONTROL_TO_SESSION"],
+                }
+            ],
+        },
+        "epc_lifecycle": {
+            "input_provenance": provenance(),
+            "lifecycle_subjects": [
+                {
+                    "generation_reference": generation,
+                    "evidence_refs": [{"frame_number": 120}],
+                }
+            ],
+        },
+        "sdp": {
+            "input_provenance": provenance(),
+            "messages": [
+                {
+                    "frame_number": 80,
+                    "media_sections": [
+                        {
+                            "index": 0,
+                            "media_type": "audio",
+                            "direction": "sendrecv",
+                            "transport_endpoint": {
+                                "endpoint_reference": local,
+                                "endpoint_status": "ESTABLISHED",
+                            },
+                        }
+                    ],
+                }
+            ],
+        },
+        "ims_call_diagnostics": {
+            "capture": {"name": CAPTURE, "sha256": SHA},
+            "logical_calls": [
+                {
+                    "logical_call_reference": f"logical-call:{CAPTURE}:1",
+                    "ownership_status": "LOGICAL_CALL_MEDIA_OWNERSHIP_ESTABLISHED",
+                    "dialog_branch_references": [f"sip-dialog:{CAPTURE}:80.1"],
+                    "accepted_media_sections": [
+                        {
+                            "message_reference": f"sip-event:{CAPTURE}:80.1",
+                            "media_index": 0,
+                        }
+                    ],
+                }
+            ],
+        },
+    }
+
+
+def main() -> int:
+    errors: list[str] = []
+
+    for path in REQUIRED_FILES:
+        if not path.is_file():
+            errors.append(f"missing required file: {path.relative_to(ROOT)}")
+
+    try:
+        py_compile.compile(str(MODULE), doraise=True)
+    except py_compile.PyCompileError as exc:
+        errors.append(f"cross-layer module does not compile: {exc}")
+
+    try:
+        schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        errors.append(f"schema is unreadable: {exc}")
+        schema = {}
+    required = set(schema.get("required") or [])
+    for key in (
+        "analysis_name",
+        "analysis_version",
+        "schema_version",
+        "capture",
+        "input_provenance",
+        "identity_domain",
+        "completeness",
+        "entities",
+        "relationships",
+        "chains",
+        "boundaries",
+        "privacy",
+        "limitations",
+        "not_confirmed",
+    ):
+        if key not in required:
+            errors.append(f"schema does not require {key}")
+    relationship_schema = (
+        schema.get("properties", {}).get("relationships", {}).get("items", {})
+    )
+    types = set(
+        relationship_schema.get("properties", {})
+        .get("relationship_type", {})
+        .get("enum", [])
+    )
+    for relationship_type in REQUIRED_RELATIONSHIP_TYPES:
+        if relationship_type not in types:
+            errors.append(f"schema lacks relationship type {relationship_type}")
+
+    sys.path.insert(0, str(SCRIPTS))
+    import ims_epc_correlation as correlation  # noqa: PLC0415
+
+    documents = scenario()
+    first = correlation.build_analysis(
+        documents, capture_name=CAPTURE, capture_sha256=SHA
+    )
+    second = correlation.build_analysis(
+        documents, capture_name=CAPTURE, capture_sha256=SHA
+    )
+    if json.dumps(first, sort_keys=True) != json.dumps(second, sort_keys=True):
+        errors.append("analysis replay is not deterministic")
+    if not first["completeness"]["conservation"]:
+        errors.append("relationship conservation does not hold")
+    if first["completeness"]["relationship_produced_count"] != (
+        first["completeness"]["relationship_published_count"]
+        + first["completeness"]["relationship_omitted_count"]
+    ):
+        errors.append("produced != published + omitted")
+    if first["identity_domain"]["status"] != "COMPATIBLE_CAPTURE_SCOPED_HMAC_SHA256_V1":
+        errors.append("compatible identity domain was not established")
+
+    by_type = {
+        item["relationship_type"]: item for item in first["relationships"]
+    }
+    for relationship_type in (
+        "RX_MEDIA_FLOW_TO_GX_PCC_FLOW",
+        "EPS_BEARER_TO_GX_PCC_RULE",
+        "IMS_LOGICAL_CALL_TO_SDP_MEDIA",
+        "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION",
+    ):
+        item = by_type.get(relationship_type)
+        if item is None or item["status"] != "ESTABLISHED":
+            errors.append(f"{relationship_type} was not established for the valid scenario")
+    for item in first["relationships"]:
+        if item["status"] == "ESTABLISHED" and not item["source_frames"]:
+            errors.append(
+                f"established relationship lacks a source frame: {item['relationship_reference']}"
+            )
+    if any(
+        item["relationship_type"].startswith("IMS_LOGICAL_CALL_TO_GX")
+        or item["relationship_type"].startswith("IMS_LOGICAL_CALL_TO_EPS")
+        for item in first["relationships"]
+    ):
+        errors.append("unsupported transitive call-to-bearer ownership was published")
+    if by_type.get("GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM") is not None:
+        errors.append("tunnel-to-RTP ownership was published without inner-flow evidence")
+
+    serialized = json.dumps(first, sort_keys=True)
+    for token in ("10.0.0.1", "172.19.", "local_port", "remote_port", "RAW-SESSION-ID"):
+        if token in serialized:
+            errors.append(f"privacy leak in the analysis artifact: {token}")
+    if first["privacy"]["raw_endpoints_published"] is not False:
+        errors.append("privacy contract reports raw endpoint publication")
+
+    cross_capture = scenario()
+    cross_capture["rx"]["input_provenance"] = {
+        "capture_files": ["other.pcap"],
+        "capture_sha256": "d" * 64,
+    }
+    rejected = correlation.build_analysis(
+        cross_capture, capture_name=CAPTURE, capture_sha256=SHA
+    )
+    if rejected["identity_domain"]["status"] == "COMPATIBLE_CAPTURE_SCOPED_HMAC_SHA256_V1":
+        errors.append("cross-capture artifact was not rejected")
+
+    analyze_text = ANALYZE.read_text(encoding="utf-8")
+    for marker in (
+        "ims_epc_correlation",
+        "_execute_ims_epc_correlation",
+        "ims-epc-correlation-analysis.json",
+        "ims-epc-correlation",
+    ):
+        if marker not in analyze_text:
+            errors.append(f"unified CLI lacks integration marker: {marker}")
+    review_text = IMS_REVIEW.read_text(encoding="utf-8")
+    for marker in ("ims-epc-correlation-review.md", "build_cross_layer_review"):
+        if marker not in review_text:
+            errors.append(f"IMS review lacks cross-layer marker: {marker}")
+    epc_review_text = EPC_REVIEW.read_text(encoding="utf-8")
+    for marker in ("--gx-analysis", "--cross-layer-analysis", "_merge_supplementary"):
+        if marker not in epc_review_text:
+            errors.append(f"EPC review lacks marker: {marker}")
+
+    test_text = TESTS.read_text(encoding="utf-8")
+    for token in REQUIRED_TEST_TOKENS:
+        if token not in test_text:
+            errors.append(f"missing test coverage: {token}")
+
+    workflow_text = WORKFLOW.read_text(encoding="utf-8")
+    if "validate-ims-epc-correlation.py" not in workflow_text:
+        errors.append("CI workflow does not run the cross-layer validator")
+
+    with tempfile.TemporaryDirectory() as directory:
+        artifact = Path(directory) / "artifact.json"
+        artifact.write_text(json.dumps(first, sort_keys=True), encoding="utf-8")
+        if artifact.stat().st_size <= 0:
+            errors.append("analysis artifact could not be written")
+
+    if errors:
+        for error in errors:
+            print(f"FAIL: {error}", file=sys.stderr)
+        return 1
+    print("ims-epc-correlation validation: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

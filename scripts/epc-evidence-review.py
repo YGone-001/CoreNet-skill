@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import epc_evidence_review as review  # noqa: E402
+import ims_review  # noqa: E402
 
 EXIT_OK = 0
 EXIT_DIFFERENT = 1
@@ -43,6 +44,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--work-dir", type=Path, help="optional replay scratch directory")
     parser.add_argument("--gtpv2-events", type=Path, help="optional detailed GTPv2-C JSONL")
     parser.add_argument("--gtpu-events", type=Path, help="optional detailed GTP-U JSONL")
+    parser.add_argument(
+        "--gx-analysis",
+        type=Path,
+        help="optional accepted Diameter Gx analysis artifact to include as a review section",
+    )
+    parser.add_argument(
+        "--cross-layer-analysis",
+        type=Path,
+        help="optional accepted IMS-EPC cross-layer analysis artifact to include as a review section",
+    )
     parser.add_argument("--output-dir", type=Path, required=True, help="Review Pack destination")
     parser.add_argument(
         "--force",
@@ -126,6 +137,58 @@ def _failure_pack(
     }
 
 
+def _load_optional(path: Path | None) -> dict | None:
+    if path is None or not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        return payload if isinstance(payload, dict) else None
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _extra_review_files(args: argparse.Namespace) -> dict[str, str]:
+    """Reuse the shared Gx and cross-layer review producers in the EPC context."""
+    files: dict[str, str] = {}
+    gx_document = _load_optional(args.gx_analysis)
+    if gx_document is not None:
+        gx_review = ims_review.build_gx_review(
+            {
+                "documents": {"gx_analysis": gx_document},
+                "capture_name": "",
+                "capture_sha256": "",
+            },
+            {},
+        )
+        if gx_review.get("status") != "NOT_OBSERVED":
+            files["gx-review.md"] = ims_review.render_gx_markdown(gx_review)
+    cross_document = _load_optional(args.cross_layer_analysis)
+    if cross_document is not None:
+        cross_review = ims_review.build_cross_layer_review(
+            {"documents": {"ims_epc_correlation": cross_document}}
+        )
+        if cross_review.get("status") != "NOT_OBSERVED":
+            files["ims-epc-correlation-review.md"] = ims_review.render_cross_layer_markdown(
+                cross_review
+            )
+    return files
+
+
+def _merge_supplementary(files: dict[str, str], args: argparse.Namespace) -> dict[str, str]:
+    extra = _extra_review_files(args)
+    if extra:
+        base = files.get("evidence-review.md")
+        if isinstance(base, str):
+            sections = "\n\n".join(
+                extra[name]
+                for name in ("gx-review.md", "ims-epc-correlation-review.md")
+                if name in extra
+            )
+            files["evidence-review.md"] = base.rstrip() + "\n\n" + sections
+        files.update(extra)
+    return files
+
+
 def _main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
@@ -154,6 +217,7 @@ def _main(argv: list[str] | None = None) -> int:
         )
         if artifacts is None:
             files = _failure_pack(replay_verification, message="local replay did not produce usable artifacts")
+            _merge_supplementary(files, args)
             try:
                 review.write_pack(args.output_dir, files, force=args.force)
             except (review.ReviewInputError, OSError) as exc:
@@ -169,6 +233,7 @@ def _main(argv: list[str] | None = None) -> int:
             mode="LOCAL_PCAP_REPLAY",
             replay_verification=replay_verification,
         )
+        _merge_supplementary(files, args)
         try:
             review.write_pack(args.output_dir, files, force=args.force)
         except (review.ReviewInputError, OSError) as exc:
@@ -190,6 +255,7 @@ def _main(argv: list[str] | None = None) -> int:
             gtpv2_events=args.gtpv2_events,
             gtpu_events=args.gtpu_events,
         )
+        _merge_supplementary(files, args)
         review.write_pack(
             args.output_dir,
             files,

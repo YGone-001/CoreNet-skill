@@ -471,9 +471,28 @@ class DedicatedBearerTests(unittest.TestCase):
 
     def test_raw_tft_packet_filters_are_not_published(self) -> None:
         tft = self.by_frame[1]["bearer_contexts"][0]["tft"]
-        self.assertEqual(set(tft), {"source_ie", "present", "limitation"})
-        self.assertFalse(any("filter" in key.lower() for key in tft))
-        self.assertNotIn("packet_filter", json.dumps(tft).lower().replace(tft["limitation"].lower(), ""))
+        required = {
+            "source_ie",
+            "present",
+            "operation_code",
+            "declared_packet_filter_count",
+            "filters",
+            "filters_omitted",
+            "limitation",
+        }
+        self.assertTrue(required.issubset(tft))
+        published = json.dumps(tft)
+        # No raw address, mask or port is ever projected. Without an endpoint
+        # key the filter structure is still visible, but references stay absent.
+        for raw in ("172.", "10.45.", "255.255.255.255", "30000", "40006"):
+            self.assertNotIn(raw, published)
+        for packet_filter in tft["filters"]:
+            self.assertFalse(packet_filter["raw_values_published"])
+            self.assertIsNone(packet_filter["local_endpoint_reference"])
+            self.assertIsNone(packet_filter["remote_endpoint_reference"])
+            self.assertEqual(
+                packet_filter["endpoint_reference_status"], "UNAVAILABLE_KEY"
+            )
 
     def test_no_dedicated_bearer_lifecycle_inference(self) -> None:
         payload = json.dumps(self.events + self.transactions["transactions"]).lower()

@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ims_epc_correlation  # noqa: E402
 import ims_media_pipeline  # noqa: E402
 import ims_review  # noqa: E402
 
@@ -1414,10 +1415,12 @@ def build_report(
                 "not implemented. IMS coverage is bounded to SIP extraction, Diameter Cx/Dx "
                 "evidence, Diameter Rx media-authorization evidence, Diameter Gx policy-control and "
                 "PCC Rule evidence, IMS Registration and Session "
-                "evidence, and optional offline SDP/RTP media composition with logical-call "
-                "diagnostics; SIP-to-Diameter subscriber identity bridging, Diameter charging, "
-                "IMS session modification and end-to-end IMS root-cause diagnosis are not "
-                "implemented."
+                "evidence, optional offline SDP/RTP media composition with logical-call "
+                "diagnostics, and a bounded IMS-EPC cross-layer evidence graph over accepted "
+                "SIP/SDP/RTP, Rx, Gx, GTPv2-C, S1AP/NAS-EPS, dedicated-bearer and GTP-U "
+                "artifacts; SIP-to-Diameter subscriber identity bridging, Diameter charging, "
+                "IMS session modification, causal policy attribution and end-to-end IMS "
+                "root-cause diagnosis are not implemented."
             ),
         },
     }
@@ -2658,6 +2661,36 @@ def render_text_report(report: dict[str, Any]) -> str:
             lines.append(f"  Gx error        : {_value(diameter_gx.get('error'))}")
         if diameter_gx.get("reused"):
             lines.append("  Gx artifact     : reused from the accepted Diameter run in this workflow")
+
+    cross_layer = report.get("ims_epc_correlation")
+    if isinstance(cross_layer, dict) and cross_layer.get("analysis_status") != "NOT_APPLICABLE":
+        _section(lines, "IMS-EPC Cross-Layer Evidence Correlation")
+        lines.append(
+            f"  Status          : {_value(cross_layer.get('analysis_status'))}; "
+            f"identity={_value(cross_layer.get('identity_domain_status'))}"
+        )
+        lines.append(
+            f"  Relationships   : published={_value(cross_layer.get('relationship_count'))}, "
+            f"established={_value(cross_layer.get('established_relationship_count'))}, "
+            f"candidate={_value(cross_layer.get('candidate_relationship_count'))}, "
+            f"ambiguous={_value(cross_layer.get('ambiguous_relationship_count'))}"
+        )
+        for family, counters in sorted(
+            _dict(cross_layer.get("family_counts")).items()
+        ):
+            lines.append(
+                f"    {family}: produced={_value(_dict(counters).get('produced'))} "
+                f"established={_value(_dict(counters).get('established'))} "
+                f"candidate={_value(_dict(counters).get('candidate'))} "
+                f"ambiguous={_value(_dict(counters).get('ambiguous'))} "
+                f"rejected={_value(_dict(counters).get('rejected'))}"
+            )
+        lines.append(
+            "  Scope           : flow compatibility is not policy causation; a rule/bearer "
+            "association is not enforcement, bearer acceptance or media delivery"
+        )
+        if cross_layer.get("error"):
+            lines.append(f"  Correlation err : {_value(cross_layer.get('error'))}")
 
     _section(lines, "Execution Failures")
     failure_any = False
@@ -4066,8 +4099,28 @@ def execute_epc_pipeline(
     if not nas_present:
         nas_events.write_text("", encoding="utf-8")
 
+    gtpv2_command = [
+        sys.executable,
+        str(GTPV2_EXTRACT_SCRIPT),
+        str(capture),
+        "--output",
+        str(gtpv2_events),
+        "--force",
+    ]
+    if identity_key_file is not None:
+        # TFT packet filters are projected as capture-scoped keyed endpoint
+        # references so a downstream cross-layer consumer can compare them
+        # without ever publishing a raw address or port.
+        gtpv2_command.extend(
+            [
+                "--endpoint-key-file",
+                str(identity_key_file),
+                "--capture-sha256",
+                capture_digest(capture),
+            ]
+        )
     gtpv2_present = _run_component(
-        [sys.executable, str(GTPV2_EXTRACT_SCRIPT), str(capture), "--output", str(gtpv2_events), "--force"],
+        gtpv2_command,
         "GTPv2-C extraction",
         allow_empty=True,
     )
@@ -4723,6 +4776,7 @@ def execute_epc_pipeline(
             if attach_s6a_manifest_path.is_file()
             else None
         ),
+        "run_dir": str(run_dir),
     }
 
 
@@ -5720,6 +5774,11 @@ def execute_epc_domain(
         "detection": detection,
         "unsupported_reason": None,
         "diameter_gx_evidence": payload.get("diameter_gx_evidence"),
+        "_correlation_sources": {
+            "run_dir": payload.get("run_dir"),
+            "s1ap_event_count": payload.get("s1ap_event_count", 0),
+            "nas_eps_event_count": payload.get("nas_eps_event_count", 0),
+        },
         "protocol_evidence": [
             {
                 "protocol": "S1AP",
@@ -7204,6 +7263,126 @@ def build_domain_adapters(
     }
 
 
+CROSS_LAYER_ARTIFACT_NAME = "ims-epc-correlation-analysis.json"
+CROSS_LAYER_REPORT_NAME = "ims-epc-correlation-report.txt"
+
+
+def _read_optional_artifact(path: Path | None) -> dict[str, Any] | None:
+    if path is None or not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _execute_ims_epc_correlation(
+    capture: Path,
+    digest: str,
+    work_dir: Path,
+    *,
+    epc_sources: dict[str, Any] | None,
+    ims_run_dir: str | None,
+    gx_artifact_path: Path | None,
+    force: bool,
+) -> dict[str, Any]:
+    """Run the IMS-EPC cross-layer producer over accepted artifacts.
+
+    The producer never decodes the capture and never re-runs a protocol
+    component. The authoritative Gx artifact of this invocation is reused,
+    including when EPC and IMS both observed the same capture.
+    """
+    epc_run = Path(epc_sources["run_dir"]) if epc_sources and epc_sources.get("run_dir") else None
+    ims_run = Path(ims_run_dir) if ims_run_dir else None
+    media_run = ims_run / "media" if ims_run else None
+    gx_path = gx_artifact_path
+    if (gx_path is None or not gx_path.is_file()) and epc_run is not None:
+        candidate = epc_run / "diameter-gx-analysis.json"
+        if candidate.is_file():
+            gx_path = candidate
+
+    source_paths: dict[str, Path | None] = {
+        "sip_dialogs": ims_run / "sip-dialogs.json" if ims_run else None,
+        "ims_session": ims_run / "ims-session-analysis.json" if ims_run else None,
+        "rx": ims_run / "diameter-ims-rx-analysis.json" if ims_run else None,
+        "gx": gx_path,
+        "epc_dedicated_bearer": (
+            epc_run / "epc-dedicated-bearer-control-analysis.json" if epc_run else None
+        ),
+        "epc_attribution": (
+            epc_run / "epc-dedicated-bearer-attribution-analysis.json" if epc_run else None
+        ),
+        "epc_lifecycle": epc_run / "epc-bearer-lifecycle-analysis.json" if epc_run else None,
+        "epc_s1u": epc_run / "epc-s1u-observation.json" if epc_run else None,
+        "gtpu_streams": epc_run / "gtpu-streams.json" if epc_run else None,
+        "sdp": media_run / "sdp-analysis.json" if media_run else None,
+        "ims_media_signaling": media_run / "ims-media-signaling.json" if media_run else None,
+        "transport_correlation": media_run / "sdp-rtp-transport.json" if media_run else None,
+        "rtp_stream": media_run / "rtp-stream-analysis.json" if media_run else None,
+        "ims_call_diagnostics": media_run / "ims-call-diagnostics.json" if media_run else None,
+    }
+    documents = {kind: _read_optional_artifact(path) for kind, path in source_paths.items()}
+    relevant = (
+        documents.get("gx"),
+        documents.get("rx"),
+        documents.get("epc_dedicated_bearer"),
+    )
+    if not any(isinstance(document, dict) for document in relevant):
+        return {
+            "analysis_status": "NOT_APPLICABLE",
+            "relationship_count": 0,
+            "established_relationship_count": 0,
+            "artifact_path": None,
+        }
+
+    run_dir = create_run_directory(work_dir, "ims-epc-correlation")
+    artifact_path = run_dir / CROSS_LAYER_ARTIFACT_NAME
+    report_path = run_dir / CROSS_LAYER_REPORT_NAME
+    supplied = {kind: path for kind, path in source_paths.items() if documents.get(kind) is not None}
+    producer_invocations = {kind: 1 for kind in sorted(supplied)}
+    document = ims_epc_correlation.build_analysis(
+        documents,
+        capture_name=capture.name,
+        capture_sha256=digest,
+        artifact_paths=supplied,
+        producer_invocations=producer_invocations,
+    )
+    artifact_path.write_text(
+        json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    report_path.write_text(
+        ims_epc_correlation.render_report(document), encoding="utf-8"
+    )
+    if os.name == "posix":
+        for path in (artifact_path, report_path):
+            os.chmod(path, 0o600)
+    relationships = document.get("relationships") or []
+    status_counts: dict[str, int] = {}
+    for item in relationships:
+        status = item.get("status")
+        status_counts[status] = status_counts.get(status, 0) + 1
+    completeness = document.get("completeness") or {}
+    return {
+        "analysis_status": "COMPLETED",
+        "artifact_path": str(artifact_path),
+        "artifact_reference": artifact_path.name,
+        "report_reference": report_path.name,
+        "relationship_count": completeness.get("relationship_published_count", 0),
+        "established_relationship_count": completeness.get(
+            "established_relationship_count", 0
+        ),
+        "candidate_relationship_count": status_counts.get("CANDIDATE", 0),
+        "ambiguous_relationship_count": status_counts.get("AMBIGUOUS", 0),
+        "rejected_relationship_count": status_counts.get("NOT_OBSERVED", 0)
+        + status_counts.get("INSUFFICIENT_EVIDENCE", 0),
+        "identity_domain_status": (document.get("identity_domain") or {}).get("status"),
+        "conservation": completeness.get("conservation"),
+        "family_counts": completeness.get("family_counts"),
+        "producer_invocations": producer_invocations,
+    }
+
+
 def _build_review_pack(
     capture: Path,
     digest: str,
@@ -7214,6 +7393,7 @@ def _build_review_pack(
     *,
     overall_execution_status: str | None,
     gx_analysis_path: Path | None = None,
+    cross_layer_path: Path | None = None,
 ) -> dict[str, Any]:
     """Build and publish the offline IMS evidence review pack.
 
@@ -7234,15 +7414,16 @@ def _build_review_pack(
             )
             break
     try:
+        extra_artifacts: dict[str, Path] = {}
+        if gx_analysis_path is not None and Path(gx_analysis_path).is_file():
+            extra_artifacts["gx_analysis"] = gx_analysis_path
+        if cross_layer_path is not None and Path(cross_layer_path).is_file():
+            extra_artifacts["ims_epc_correlation"] = cross_layer_path
         sources = ims_review.load_sources(
             Path(review_sources["run_dir"]),
             capture_name=capture.name,
             capture_sha256=digest,
-            extra_artifact_paths=(
-                {"gx_analysis": gx_analysis_path}
-                if gx_analysis_path is not None and Path(gx_analysis_path).is_file()
-                else None
-            ),
+            extra_artifact_paths=extra_artifacts or None,
         )
         files = ims_review.build_review_pack(
             sources,
@@ -7427,6 +7608,16 @@ def analyze(
                 "error": scrub_free_text(error.message),
             }
 
+    epc_sources: dict[str, Any] | None = None
+    review_sources: dict[str, Any] | None = None
+    for result in results:
+        correlation_source = result.pop("_correlation_sources", None)
+        if correlation_source and result.get("domain") == DOMAIN_EPC:
+            epc_sources = correlation_source
+        candidate = result.pop("_review_sources", None)
+        if candidate and result.get("domain") == DOMAIN_IMS:
+            review_sources = candidate
+
     report = build_report(
         capture,
         digest,
@@ -7438,11 +7629,35 @@ def analyze(
         results,
         diameter_gx=diameter_gx,
     )
-    review_sources = None
-    for result in results:
-        candidate = result.pop("_review_sources", None)
-        if candidate and result.get("domain") == DOMAIN_IMS:
-            review_sources = candidate
+    gx_artifact_path = (
+        Path(report["diameter_gx"]["artifact_path"])
+        if isinstance(report.get("diameter_gx"), dict) and report["diameter_gx"].get("artifact_path")
+        else None
+    )
+    try:
+        report["ims_epc_correlation"] = _execute_ims_epc_correlation(
+            capture,
+            digest,
+            work_dir,
+            epc_sources=epc_sources,
+            ims_run_dir=(review_sources or {}).get("run_dir"),
+            gx_artifact_path=gx_artifact_path,
+            force=force,
+        )
+    except (AnalysisError, OSError) as error:
+        # A cross-layer failure never discards an accepted domain result.
+        report["ims_epc_correlation"] = {
+            "analysis_status": "FAILED",
+            "relationship_count": 0,
+            "established_relationship_count": 0,
+            "artifact_path": None,
+            "error": scrub_free_text(getattr(error, "message", None) or str(error)),
+        }
+    cross_layer_path = (
+        Path(report["ims_epc_correlation"]["artifact_path"])
+        if report["ims_epc_correlation"].get("artifact_path")
+        else None
+    )
     if review_pack:
         report["review_pack"] = _build_review_pack(
             capture,
@@ -7452,11 +7667,8 @@ def analyze(
             results,
             force,
             overall_execution_status=report.get("overall_execution_status"),
-            gx_analysis_path=(
-                Path(report["diameter_gx"]["artifact_path"])
-                if isinstance(report.get("diameter_gx"), dict) and report["diameter_gx"].get("artifact_path")
-                else None
-            ),
+            gx_analysis_path=gx_artifact_path,
+            cross_layer_path=cross_layer_path,
         )
     status = report["overall_execution_status"]
     publish_reports(

@@ -325,7 +325,7 @@ def _document_capture(kind: str, document: dict[str, Any]) -> str | None:
         if len(names) > 1:
             return "__MIXED__"
         return None
-    if kind == "call_diagnostics":
+    if kind in ("call_diagnostics", "ims_epc_correlation"):
         capture = _dict(document.get("capture"))
         name = capture.get("name") or capture.get("file")
         return name if isinstance(name, str) else None
@@ -2329,9 +2329,11 @@ def build_manifest(
     media_status: str | None,
     rx_review: dict[str, Any] | None = None,
     gx_review: dict[str, Any] | None = None,
+    cross_layer_review: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     rx_review = rx_review or {}
     gx_review = gx_review or {}
+    cross_layer_review = cross_layer_review or {}
     diagnostics = _dict(sources["documents"].get("call_diagnostics"))
     transactions = _dict(sources["documents"].get("sip_transactions"))
     dialogs = _dict(sources["documents"].get("sip_dialogs"))
@@ -2399,6 +2401,11 @@ def build_manifest(
             gx_review.get("published_observation_count", 0),
             gx_review.get("omitted_observation_count", 0),
         ),
+        "cross_layer_relationships": _collection_conservation(
+            cross_layer_review.get("relationship_count", 0),
+            cross_layer_review.get("relationship_count", 0),
+            0,
+        ),
     }
     rejected_artifacts = [
         entry
@@ -2436,6 +2443,21 @@ def build_manifest(
             "rule_count": gx_review.get("rule_count", 0),
             "rule_identity_status": gx_review.get("rule_identity_status"),
             "flow_count": gx_review.get("flow_count", 0),
+        },
+        "cross_layer_evidence": {
+            "status": cross_layer_review.get("status"),
+            "identity_domain_status": cross_layer_review.get("identity_domain_status"),
+            "relationship_count": cross_layer_review.get("relationship_count", 0),
+            "established_relationship_count": cross_layer_review.get(
+                "established_relationship_count", 0
+            ),
+            "candidate_relationship_count": cross_layer_review.get(
+                "candidate_relationship_count", 0
+            ),
+            "ambiguous_relationship_count": cross_layer_review.get(
+                "ambiguous_relationship_count", 0
+            ),
+            "conservation": cross_layer_review.get("conservation"),
         },
         "review_complete": complete,
         "coverage": {
@@ -2477,6 +2499,7 @@ def render_index_markdown(
     unresolved_review: dict[str, Any],
     rx_review: dict[str, Any] | None = None,
     gx_review: dict[str, Any] | None = None,
+    cross_layer_review: dict[str, Any] | None = None,
 ) -> str:
     lines = [
         f"# IMS Evidence Review — {_md_escape(manifest['capture']['name'])}",
@@ -2507,6 +2530,11 @@ def render_index_markdown(
                 if (gx_review or {}).get("status") not in (None, "NOT_OBSERVED")
                 else []
             ),
+            *(
+                ["| `ims-epc-correlation-review.md` | IMS-EPC policy, bearer and media evidence graph |"]
+                if (cross_layer_review or {}).get("status") not in (None, "NOT_OBSERVED")
+                else []
+            ),
             "| `unresolved-evidence.md` | Unbound, ambiguous and missing evidence with next checks |",
             "| `evidence-index.json` | Every accepted reference and its navigation status |",
             "| `manifest.json` | Machine-readable provenance and conservation counts |",
@@ -2535,6 +2563,9 @@ def render_index_markdown(
             f"- Rx: {(rx_review or {}).get('status')} with {(rx_review or {}).get('observation_count', 0)} observation(s), "
             f"Rx-to-SDP {(((rx_review or {}).get('association') or {}).get('rx_to_sdp_association'))}, "
             f"Rx-to-RTP {(((rx_review or {}).get('association') or {}).get('rx_to_rtp_association'))}.",
+            f"- Cross-layer: {(cross_layer_review or {}).get('status')} with "
+            f"{(cross_layer_review or {}).get('established_relationship_count', 0)} established "
+            f"and {(cross_layer_review or {}).get('rejected_relationship_count', 0)} unresolved relationship(s).",
             f"- Unresolved evidence items: {unresolved_review.get('published_unresolved_count', 0)} published.",
         ]
     )
@@ -2886,6 +2917,146 @@ def render_unresolved_markdown(review: dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------------------
+# IMS-EPC cross-layer evidence review
+# ---------------------------------------------------------------------------
+
+
+def _project_relationship(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "relationship_reference": _text(item.get("relationship_reference")),
+        "relationship_type": _text(item.get("relationship_type")),
+        "source_entity_reference": _text(item.get("source_entity_reference")),
+        "target_entity_reference": _text(item.get("target_entity_reference")),
+        "status": _text(item.get("status")),
+        "source_frames": [
+            frame
+            for frame in (_int(value) for value in _list(item.get("source_frames")))
+            if frame is not None
+        ],
+        "proof_dimensions": _dict(item.get("proof_dimensions")),
+        "lifecycle_scope": _text(item.get("lifecycle_scope")),
+        "rejection_reason": _text(item.get("rejection_reason")),
+        "unsupported_conclusions": _list(item.get("unsupported_conclusions")),
+    }
+
+
+def build_cross_layer_review(sources: dict[str, Any]) -> dict[str, Any]:
+    """Summarize the accepted cross-layer artifact without re-deriving evidence."""
+    document = _dict(_dict(sources.get("documents")).get("ims_epc_correlation"))
+    if not document:
+        return {"status": "NOT_OBSERVED", "published_relationship_count": 0}
+    relationships = [
+        item for item in _list(document.get("relationships")) if isinstance(item, dict)
+    ]
+    established = [item for item in relationships if item.get("status") == "ESTABLISHED"]
+    candidates = [item for item in relationships if item.get("status") == "CANDIDATE"]
+    ambiguous = [item for item in relationships if item.get("status") == "AMBIGUOUS"]
+    rejected = [
+        item
+        for item in relationships
+        if item.get("status") in ("NOT_OBSERVED", "INSUFFICIENT_EVIDENCE", "INVALID_SOURCE")
+    ]
+    completeness = _dict(document.get("completeness"))
+    return {
+        "status": "COMPLETED",
+        "capture_sha256": _dict(document.get("capture")).get("sha256"),
+        "identity_domain_status": _dict(document.get("identity_domain")).get("status"),
+        "relationship_count": completeness.get("relationship_published_count", len(relationships)),
+        "established_relationship_count": len(established),
+        "candidate_relationship_count": len(candidates),
+        "ambiguous_relationship_count": len(ambiguous),
+        "rejected_relationship_count": len(rejected),
+        "conservation": completeness.get("conservation"),
+        "family_counts": _dict(completeness.get("family_counts")),
+        "established": [_project_relationship(item) for item in established[:MAX_EVIDENCE_ENTRIES]],
+        "candidates": [
+            _project_relationship(item)
+            for item in (candidates + ambiguous)[:MAX_EVIDENCE_ENTRIES]
+        ],
+        "rejected": [_project_relationship(item) for item in rejected[:MAX_EVIDENCE_ENTRIES]],
+        "boundaries": [
+            item for item in _list(document.get("boundaries")) if isinstance(item, dict)
+        ][:MAX_SUBJECTS],
+        "not_confirmed": _list(document.get("not_confirmed")),
+        "limitations": _list(document.get("limitations")),
+    }
+
+
+def render_cross_layer_markdown(review: dict[str, Any]) -> str:
+    lines = ["# IMS-EPC Cross-Layer Evidence", ""]
+    lines.append(
+        f"Identity domain: {_md_escape(review.get('identity_domain_status'))} | "
+        f"Relationships: {review.get('relationship_count')} | "
+        f"Established: {review.get('established_relationship_count')} | "
+        f"Candidate/ambiguous: {(review.get('candidate_relationship_count') or 0) + (review.get('ambiguous_relationship_count') or 0)} | "
+        f"Unresolved: {review.get('rejected_relationship_count')}"
+    )
+    lines.append("")
+    lines.append("## Coverage by relationship family")
+    lines.append("")
+    lines.append("| Family | Produced | Established | Candidate | Ambiguous | Rejected |")
+    lines.append("| --- | --- | --- | --- | --- | --- |")
+    for family, counters in sorted(_dict(review.get("family_counts")).items()):
+        counters = _dict(counters)
+        lines.append(
+            f"| {_md_escape(family)} | {_md_escape(counters.get('produced'))} | "
+            f"{_md_escape(counters.get('established'))} | {_md_escape(counters.get('candidate'))} | "
+            f"{_md_escape(counters.get('ambiguous'))} | {_md_escape(counters.get('rejected'))} |"
+        )
+    lines.append("")
+    lines.append("## Established relationships")
+    lines.append("")
+    if not review.get("established"):
+        lines.append("No cross-layer relationship was established within the analyzed scope.")
+    else:
+        lines.append("| Reference | Type | Source | Target | Frames | Lifecycle |")
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+        for item in review.get("established", []):
+            frames = ", ".join(str(frame) for frame in item.get("source_frames") or [])
+            lines.append(
+                f"| {_md_escape(item.get('relationship_reference'))} | "
+                f"{_md_escape(item.get('relationship_type'))} | "
+                f"{_md_escape(item.get('source_entity_reference'))} | "
+                f"{_md_escape(item.get('target_entity_reference'))} | "
+                f"{_md_escape(frames)} | {_md_escape(item.get('lifecycle_scope'))} |"
+            )
+    lines.append("")
+    lines.append("## Unresolved and candidate relationships")
+    lines.append("")
+    unresolved = list(review.get("candidates") or []) + list(review.get("rejected") or [])
+    if not unresolved:
+        lines.append("No candidate or unresolved cross-layer relationship was published.")
+    else:
+        lines.append("| Reference | Type | Status | Reason |")
+        lines.append("| --- | --- | --- | --- |")
+        for item in unresolved[:MAX_EVIDENCE_ENTRIES]:
+            lines.append(
+                f"| {_md_escape(item.get('relationship_reference'))} | "
+                f"{_md_escape(item.get('relationship_type'))} | "
+                f"{_md_escape(item.get('status'))} | "
+                f"{_md_escape(item.get('rejection_reason'))} |"
+            )
+    lines.append("")
+    lines.append("## Failure and missing-evidence boundaries")
+    lines.append("")
+    for boundary in review.get("boundaries", []):
+        lines.append(
+            f"- **{_md_escape(boundary.get('boundary_name'))}**: "
+            f"{_md_escape(boundary.get('classification'))}"
+        )
+        for missing in _list(boundary.get("missing_proof")):
+            lines.append(f"  - missing: {_md_escape(missing)}")
+        for negative in _list(boundary.get("negative_evidence")):
+            lines.append(f"  - negative: {_md_escape(negative)}")
+    lines.append("")
+    lines.append("## Unsupported conclusions")
+    lines.append("")
+    for item in review.get("not_confirmed", []):
+        lines.append(f"- {_md_escape(item)}")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+# ---------------------------------------------------------------------------
 # Pack assembly and atomic publication
 # ---------------------------------------------------------------------------
 
@@ -2904,6 +3075,7 @@ def build_review_pack(
     media_review = build_media_review(sources, navigation)
     rx_review = build_rx_review(sources, navigation)
     gx_review = build_gx_review(sources, navigation)
+    cross_layer_review = build_cross_layer_review(sources)
     unresolved_review = build_unresolved_review(
         sources, navigation, registration_review, call_review, media_review, rx_review
     )
@@ -2918,10 +3090,18 @@ def build_review_pack(
         media_status=media_status,
         rx_review=rx_review,
         gx_review=gx_review,
+        cross_layer_review=cross_layer_review,
     )
     files = {
         "index.md": render_index_markdown(
-            manifest, registration_review, call_review, media_review, unresolved_review, rx_review, gx_review
+            manifest,
+            registration_review,
+            call_review,
+            media_review,
+            unresolved_review,
+            rx_review,
+            gx_review,
+            cross_layer_review,
         ),
         "manifest.json": json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         "evidence-index.json": json.dumps(evidence_index, indent=2, sort_keys=True) + "\n",
@@ -2934,6 +3114,10 @@ def build_review_pack(
     }
     if gx_review.get("status") != "NOT_OBSERVED":
         files["gx-review.md"] = render_gx_markdown(gx_review)
+    if cross_layer_review.get("status") != "NOT_OBSERVED":
+        files["ims-epc-correlation-review.md"] = render_cross_layer_markdown(
+            cross_layer_review
+        )
     return files
 
 
@@ -2957,6 +3141,7 @@ def review_pack_summary(files: dict[str, str]) -> dict[str, Any]:
         "artifact_hashes": manifest["artifact_hashes"],
         "rx_evidence": manifest.get("rx_evidence"),
         "gx_evidence": manifest.get("gx_evidence"),
+        "cross_layer_evidence": manifest.get("cross_layer_evidence"),
     }
 
 

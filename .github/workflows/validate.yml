@@ -63,6 +63,8 @@ jobs:
         run: python scripts/validate-ims-media-session.py
       - name: Validate ims-review
         run: python scripts/validate-ims-review.py
+      - name: Validate ims-epc-correlation
+        run: python scripts/validate-ims-epc-correlation.py
       - name: Validate epc-procedures
         run: python scripts/validate-epc-procedures.py
       - name: Validate epc-attach-s6a

@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -42,8 +43,42 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--output", type=Path, help="detailed GTPv2-C event JSONL destination")
     parser.add_argument("--trace-output", type=Path, help="shared trace-event JSONL projection destination")
+    parser.add_argument(
+        "--endpoint-key-file",
+        type=Path,
+        help="owner-only 32-byte local key for capture-scoped TFT endpoint references",
+    )
+    parser.add_argument(
+        "--capture-sha256",
+        help="capture SHA-256 bound into TFT endpoint references",
+    )
     parser.add_argument("--force", action="store_true", help="explicitly replace existing output files")
     return parser
+
+
+def _tft_context(args: argparse.Namespace) -> dict | None:
+    """Build the optional TFT endpoint projection context without exposing keys."""
+    if args.endpoint_key_file is None and args.capture_sha256 is None:
+        return None
+    if args.endpoint_key_file is None or args.capture_sha256 is None:
+        raise InputError(
+            "TFT endpoint references require both --endpoint-key-file and --capture-sha256"
+        )
+    if not re.fullmatch(r"[0-9a-f]{64}", args.capture_sha256):
+        raise InputError("--capture-sha256 must be 64 lowercase hexadecimal characters")
+    path = args.endpoint_key_file
+    try:
+        file_stat = path.stat()
+        key = path.read_bytes()
+    except OSError:
+        raise InputError("endpoint key file is missing or unreadable") from None
+    if not path.is_file():
+        raise InputError("endpoint key path is not a regular file")
+    if os.name == "posix" and file_stat.st_mode & 0o077:
+        raise InputError("endpoint key file must be owner-only (0600)")
+    if len(key) != 32:
+        raise InputError("endpoint key file must contain exactly 32 bytes")
+    return {"key": key, "capture_sha256": args.capture_sha256}
 
 
 def check_destination(source: Path, destination: Path, force: bool) -> None:
@@ -84,7 +119,10 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_OUTPUT_FAILURE
 
     try:
-        events, decoder = events_for_input(args.input, args.input_format)
+        tft_context = _tft_context(args)
+        events, decoder = events_for_input(
+            args.input, args.input_format, tft_context=tft_context
+        )
         collected = list(events)
         if not collected:
             raise InputError("input contains no GTPv2-C records")

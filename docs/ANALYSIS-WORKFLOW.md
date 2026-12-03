@@ -363,8 +363,48 @@ reduced to capture-scoped HMAC references; Session-Id, Subscription-Id and rule-
 values are never published. A rule instruction is not rule enforcement, a 2xxx response
 is not dedicated-bearer or user-plane success, and every observation publishes
 `RULE_ENFORCEMENT_NOT_PROVEN`, `BEARER_ESTABLISHMENT_NOT_PROVEN` and
-`MEDIA_DELIVERY_NOT_PROVEN`. Rx-to-Gx, Gx-to-GTPv2-C and Gx-to-RTP ownership correlation
-is not implemented.
+`MEDIA_DELIVERY_NOT_PROVEN`. Rx-to-Gx, Gx-to-GTPv2-C and Gx-to-RTP relationships are
+produced only by the bounded cross-layer producer described below; the Gx Skill itself
+publishes no ownership conclusion.
+
+### IMS-EPC cross-layer evidence graph
+
+`scripts/ims_epc_correlation.py` runs once after the requested EPC and IMS domains have
+completed. It consumes the accepted artifacts of this invocation only, including the one
+authoritative `diameter-gx-analysis.json` from the shared Gx cache, and writes
+`<work-dir>/ims-epc-correlation/runs/<run>/ims-epc-correlation-analysis.json` plus a
+text report. The artifact is published in `analysis.json` as `ims_epc_correlation` with
+its path, relationship counts and per-family status counts. It never decodes a packet,
+re-runs a protocol component or rewrites an upstream conclusion.
+
+Supported relationship families:
+
+| Family | Established when | Never implies |
+| --- | --- | --- |
+| `IMS_LOGICAL_CALL_TO_SDP_MEDIA` | The accepted logical-call context owns an accepted SDP media section. | RTP delivery, call success. |
+| `RX_MEDIA_FLOW_TO_SDP_MEDIA` | The accepted Rx association matches exactly one SDP media candidate. | SDP ownership, IMS identity, delivery. |
+| `RX_MEDIA_FLOW_TO_GX_PCC_FLOW` | Same capture/key domain, exact endpoint-reference pair, equal protocol and direction-compatible (`in`->UPLINK, `out`->DOWNLINK per TS 29.214 clause 5.3.8) unique Gx flow. | PCRF causation, rule enforcement. |
+| `EPS_BEARER_TO_GX_PCC_RULE` | Direction-compatible TFT packet-filter to Gx-flow correspondence, compatible QoS, and a scoped bearer identity from the top-level EBI plus transaction and F-TEID context. | Rule enforcement, bearer acceptance, delivery, one-rule-one-bearer. |
+| `EPS_BEARER_TO_CONTROL_SESSION_CONTEXT`, `EPS_BEARER_TO_ERAB`, `ERAB_TO_NAS_EPS_BEARER` | Re-published from the accepted EPC attribution artifact only. | ERAB establishment, NAS activation. |
+| `EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION` | An accepted generation subject is advertised by the same capture-local control transaction frame. | Tunnel establishment/release, delivery. |
+| `GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM` | Requires decoder-proven inner-flow evidence and a matching accepted RTP source stream. | RTP delivery, two-way audio, call success. |
+
+Every relationship publishes `ESTABLISHED`, `CANDIDATE`, `AMBIGUOUS`,
+`INSUFFICIENT_EVIDENCE`, `CONTRADICTORY_EVIDENCE`, `NOT_OBSERVED`, `NOT_APPLICABLE`,
+`UNSUPPORTED` or `INVALID_SOURCE`, with proof dimensions, candidate references, source
+frames, lifecycle scope, observed outcome, causal attribution and unsupported
+conclusions. An established edge followed by a candidate edge remains a partially
+established chain; no weaker edge is promoted through transitive inference. Missing
+evidence is never reported as network failure, and produced/published/omitted counts are
+conserved.
+
+GTPv2-C TFT packet filters are decoded by the `gtpv2` Protocol Skill only when an
+owner-only endpoint key and the capture SHA-256 are supplied; filters are projected as
+capture-scoped keyed endpoint references. Unsupported component types, non-full masks,
+port ranges, unsupported protocols and missing key material fail closed, and raw
+addresses, ports and filters are never published. The EPC review CLI accepts the same
+accepted Gx and cross-layer artifacts via `--gx-analysis` and `--cross-layer-analysis`,
+and the IMS review pack publishes `ims-epc-correlation-review.md` when the graph exists.
 
 An Rx application with no reviewed observations publishes `NO_RX_OBSERVATIONS`; it is
 not a failed IMS analysis. An Rx extraction or application failure is reported in its
@@ -581,6 +621,7 @@ SDP, RTP or Diameter. It never changes a producer outcome.
     ├── media-review.md
     ├── rx-review.md
     ├── gx-review.md        only when accepted Gx evidence exists
+    ├── ims-epc-correlation-review.md   only when the cross-layer graph exists
     └── unresolved-evidence.md
 ```
 

@@ -19,7 +19,12 @@ Two extraction inputs are supported:
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import inspect
+import ipaddress
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -312,6 +317,38 @@ HIERARCHY_FLAT = "flat_fields"
 MAX_IE_SUMMARY = 40
 MAX_LIST_ITEMS = 16
 MAX_EVIDENCE_REFERENCES = 10
+MAX_TFT_FILTERS = 16
+
+# TS 24.008 TFT operation codes and packet-filter directions, cross-checked
+# against the TShark 4.x gsm_a.gm.sm.tft field values. An unlisted code keeps its
+# numeric value and no invented name.
+TFT_OPERATION_CODES = {
+    1: "CREATE_NEW_TFT",
+    2: "DELETE_EXISTING_TFT",
+    3: "ADD_PACKET_FILTERS",
+    4: "REPLACE_PACKET_FILTERS",
+    5: "DELETE_EXISTING_PACKET_FILTERS",
+    6: "NO_TFT_OPERATION",
+}
+TFT_DIRECTION_CODES = {1: "DOWNLINK", 2: "UPLINK", 3: "BIDIRECTIONAL"}
+
+# TFT packet-filter component types that can be normalized without guessing.
+TFT_PROTOCOL_COMPONENT = 48
+TFT_IPV4_REMOTE_ADDRESS = 16
+TFT_IPV4_LOCAL_ADDRESS = 17
+TFT_IPV6_REMOTE_ADDRESS = 32
+TFT_IPV6_LOCAL_ADDRESS = 33
+TFT_SINGLE_LOCAL_PORT = 64
+TFT_SINGLE_REMOTE_PORT = 80
+TFT_SUPPORTED_COMPONENTS = frozenset(
+    {
+        TFT_PROTOCOL_COMPONENT,
+        TFT_IPV4_REMOTE_ADDRESS,
+        TFT_IPV4_LOCAL_ADDRESS,
+        TFT_SINGLE_LOCAL_PORT,
+        TFT_SINGLE_REMOTE_PORT,
+    }
+)
 
 
 class InputError(ValueError):
@@ -467,7 +504,9 @@ def _ie_fields(node: ElementTree.Element, names: tuple[str, ...]) -> dict[str, s
 # ---------------------------------------------------------------------------
 
 
-def _parse_ie(node: ElementTree.Element) -> dict[str, Any]:
+def _parse_ie(
+    node: ElementTree.Element, tft_context: dict[str, Any] | None = None
+) -> dict[str, Any]:
     ie_type = to_int(_show(node, "gtpv2.ie_type"))
     ie: dict[str, Any] = {
         "ie_type": ie_type,
@@ -531,7 +570,10 @@ def _parse_ie(node: ElementTree.Element) -> dict[str, Any]:
         ie["fields"] = _ie_fields(node, ("gtpv2.arp_pci", "gtpv2.arp_pl", "gtpv2.arp_pvi"))
     elif ie_type == BEARER_TFT_IE:
         ie["fields"] = {"present": "True"}
-    ie["children"] = [_parse_ie(child) for child in _ie_containers(node)]
+        ie["tft"] = _tft_from_ie(node, tft_context)
+    ie["children"] = [
+        _parse_ie(child, tft_context) for child in _ie_containers(node)
+    ]
     return ie
 
 
@@ -615,12 +657,215 @@ def _arp_values(ie: dict[str, Any]) -> dict[str, Any]:
     return values
 
 
-def _tft_from_ie(ie: dict[str, Any]) -> dict[str, Any]:
+# The capture-scoped endpoint projection is a versioned identity contract shared
+# with the sdp-rtp Skill. It is reproduced here so this Protocol Skill keeps its
+# standard-library-only standalone contract; the cross-layer validator checks
+# both implementations produce identical references.
+ENDPOINT_DOMAIN = b"corenet-sdp-rtp-endpoint:v1"
+ENDPOINT_PREFIX = "endpoint-hmac-sha256:v1:"
+ENDPOINT_KEY_SIZE = 32
+ENDPOINT_TRANSPORT_CODE = 1
+CAPTURE_SHA_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+
+
+def endpoint_reference(
+    key: bytes,
+    capture_sha256: str,
+    address: str,
+    port: int,
+) -> str:
+    """Return the shared capture-scoped UDP endpoint reference."""
+    if not isinstance(key, bytes) or len(key) != ENDPOINT_KEY_SIZE:
+        raise ValueError("endpoint key must be exactly 32 bytes")
+    if not isinstance(capture_sha256, str) or not CAPTURE_SHA_PATTERN.fullmatch(
+        capture_sha256
+    ):
+        raise ValueError("capture SHA-256 must be lowercase hexadecimal")
+    parsed = ipaddress.ip_address(address)
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ValueError("endpoint port must be within 1..65535")
+    payload = (
+        bytes([ENDPOINT_TRANSPORT_CODE])
+        + bytes([parsed.version])
+        + bytes.fromhex(capture_sha256)
+        + parsed.packed
+        + port.to_bytes(2, "big")
+    )
+    digest = hmac.new(
+        key, ENDPOINT_DOMAIN + b"\x00" + payload, hashlib.sha256
+    ).hexdigest()
+    return ENDPOINT_PREFIX + digest
+
+
+def _tft_endpoint_reference(
+    address: str | None,
+    port: int | None,
+    tft_context: dict[str, Any] | None,
+) -> tuple[str | None, str]:
+    """Return a keyed endpoint reference and its status, never a raw endpoint."""
+    if address is None or port is None:
+        return None, "ENDPOINT_NOT_COMPLETE"
+    if tft_context is None or tft_context.get("key") is None:
+        return None, "UNAVAILABLE_KEY"
+    capture_sha256 = tft_context.get("capture_sha256")
+    try:
+        reference = endpoint_reference(
+            tft_context["key"], capture_sha256, address, port
+        )
+    except (TypeError, ValueError):
+        return None, "UNAVAILABLE_KEY"
+    return reference, "ESTABLISHED"
+
+
+def _tft_filter(
+    node: ElementTree.Element,
+    index: int,
+    tft_context: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Project one packet filter without publishing any raw endpoint value."""
+    direction_code = to_int(_show(node, "gsm_a.gm.sm.tft.pkt_flt_dir"))
+    identifier = to_int(_show(node, "gsm_a.gm.sm.tft.pkt_flt_id"))
+    precedence = to_int(_show(node, "gsm_a.gm.sm.tft.packet_evaluation_precedence"))
+    protocol: int | None = None
+    local_address: str | None = None
+    remote_address: str | None = None
+    local_mask: str | None = None
+    remote_mask: str | None = None
+    local_port: int | None = None
+    remote_port: int | None = None
+    component_types: list[int] = []
+    unsupported_components: list[int] = []
+    ipv6_components: list[int] = []
+    malformed_address = False
+    for component in node.findall("field"):
+        if component.get("name") != "gsm_a.gm.sm.tft.packet_filter_component_type_id":
+            continue
+        component_type = to_int(component.get("show"))
+        if component_type is None:
+            malformed_address = True
+            continue
+        component_types.append(component_type)
+        if component_type == TFT_PROTOCOL_COMPONENT:
+            protocol = to_int(_show(component, "gsm_a.gm.sm.tft.protocol_header"))
+        elif component_type in (TFT_IPV4_REMOTE_ADDRESS, TFT_IPV4_LOCAL_ADDRESS):
+            address = _show(component, "gsm_a.gm.sm.ip4_address")
+            mask = _show(component, "gsm_a.gm.sm.ip4_mask")
+            if component_type == TFT_IPV4_REMOTE_ADDRESS:
+                remote_address, remote_mask = address, mask
+            else:
+                local_address, local_mask = address, mask
+        elif component_type in (TFT_IPV6_REMOTE_ADDRESS, TFT_IPV6_LOCAL_ADDRESS):
+            ipv6_components.append(component_type)
+            unsupported_components.append(component_type)
+        elif component_type in (TFT_SINGLE_LOCAL_PORT, TFT_SINGLE_REMOTE_PORT):
+            port = to_int(_show(component, "gsm_a.gm.sm.tft.port"))
+            if component_type == TFT_SINGLE_REMOTE_PORT:
+                remote_port = port
+            else:
+                local_port = port
+        else:
+            unsupported_components.append(component_type)
+
+    full_mask = "255.255.255.255"
+    local_mask_full = local_address is not None and local_mask == full_mask
+    remote_mask_full = remote_address is not None and remote_mask == full_mask
+    if local_address is not None and local_mask is not None and not local_mask_full:
+        unsupported_components.append(TFT_IPV4_LOCAL_ADDRESS)
+    if remote_address is not None and remote_mask is not None and not remote_mask_full:
+        unsupported_components.append(TFT_IPV4_REMOTE_ADDRESS)
+
+    if unsupported_components:
+        filter_status = "UNSUPPORTED_COMPONENT"
+    elif malformed_address or protocol is None:
+        filter_status = "INCOMPLETE"
+    elif not (local_mask_full and remote_mask_full and local_port and remote_port):
+        filter_status = "INCOMPLETE"
+    elif protocol != 17:
+        filter_status = "ENDPOINT_PROTOCOL_UNSUPPORTED"
+    else:
+        filter_status = "SUPPORTED"
+
+    local_reference: str | None = None
+    remote_reference: str | None = None
+    reference_status = "UNSUPPORTED_FILTER"
+    if filter_status == "SUPPORTED":
+        local_reference, local_reference_status = _tft_endpoint_reference(
+            local_address, local_port, tft_context
+        )
+        remote_reference, remote_reference_status = _tft_endpoint_reference(
+            remote_address, remote_port, tft_context
+        )
+        reference_status = (
+            "ESTABLISHED"
+            if local_reference_status == remote_reference_status == "ESTABLISHED"
+            else "UNAVAILABLE_KEY"
+        )
+
     return {
+        "packet_filter_index": index,
+        "identifier": identifier,
+        "precedence": precedence,
+        "direction_code": direction_code,
+        "direction": TFT_DIRECTION_CODES.get(direction_code)
+        if direction_code is not None
+        else None,
+        "component_type_codes": component_types,
+        "protocol": protocol,
+        "address_family": "IPv4" if (local_address or remote_address) else None,
+        "local_address_status": (
+            "PRESENT" if local_mask_full else ("UNSUPPORTED_PREFIX" if local_address else "ABSENT")
+        ),
+        "remote_address_status": (
+            "PRESENT" if remote_mask_full else ("UNSUPPORTED_PREFIX" if remote_address else "ABSENT")
+        ),
+        "local_port_status": "PRESENT" if local_port is not None else "ABSENT",
+        "remote_port_status": "PRESENT" if remote_port is not None else "ABSENT",
+        "filter_status": filter_status,
+        "local_endpoint_reference": local_reference,
+        "remote_endpoint_reference": remote_reference,
+        "endpoint_reference_status": reference_status,
+        "raw_values_published": False,
+    }
+
+
+def _tft_from_ie(
+    node: ElementTree.Element,
+    tft_context: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Project the TFT IE with bounded, privacy-safe packet filters."""
+    operation_code = to_int(_show(node, "gsm_a.gm.sm.tft.op_code"))
+    declared = to_int(_show(node, "gsm_a.gm.sm.tft.pkt_flt"))
+    filter_nodes = [
+        child
+        for child in node.findall("field")
+        if child.get("name") == "gsm_a.gm.sm.tft.packet_filter"
+    ]
+    filters = [
+        _tft_filter(filter_node, index, tft_context)
+        for index, filter_node in enumerate(filter_nodes[:MAX_TFT_FILTERS])
+    ]
+    counts: dict[str, int] = {}
+    for item in filters:
+        status = item["filter_status"]
+        counts[status] = counts.get(status, 0) + 1
+    result: dict[str, Any] = {
         "source_ie": "Bearer TFT",
         "present": True,
-        "limitation": "the installed decoder exposes TFT IE presence only; packet filters are not published",
+        "operation_code": operation_code,
+        "operation_name": TFT_OPERATION_CODES.get(operation_code)
+        if operation_code is not None
+        else None,
+        "declared_packet_filter_count": declared,
+        "packet_filter_count": len(filters),
+        "filters_omitted": max(0, len(filter_nodes) - MAX_TFT_FILTERS),
+        "filter_status_counts": dict(sorted(counts.items())),
+        "filters": filters,
+        "limitation": (
+            "packet filters are projected without raw addresses, ports or masks; "
+            "only capture-scoped keyed endpoint references are comparable"
+        ),
     }
+    return result
 
 
 def _bearer_context(ie: dict[str, Any], index: int) -> dict[str, Any]:
@@ -649,7 +894,7 @@ def _bearer_context(ie: dict[str, Any], index: int) -> dict[str, Any]:
         elif child_type == ARP_IE:
             arp = _arp_values(child)
         elif child_type == BEARER_TFT_IE:
-            tft = _tft_from_ie(child)
+            tft = child.get("tft")
         else:
             name = child["ie_name"]
             if name is not None and name not in other_ies:
@@ -777,6 +1022,8 @@ def layer_event(
     frame: dict[str, Any],
     capture_file: str,
     occurrence: int,
+    *,
+    tft_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     message_code = to_int(_show(layer, "gtpv2.message_type"))
     if message_code is None:
@@ -786,7 +1033,9 @@ def layer_event(
 
     name, support_status, procedure, family = resolve_message(message_code)
     header = _header_from_layer(layer)
-    top_level = [_parse_ie(child) for child in _ie_containers(layer)]
+    top_level = [
+        _parse_ie(child, tft_context) for child in _ie_containers(layer)
+    ]
 
     message_cause = None
     message_teids: list[dict[str, Any]] = []
@@ -937,7 +1186,17 @@ def _frame_metadata(packet: ElementTree.Element) -> dict[str, Any]:
     }
 
 
-def pdml_events(stream, capture_file: str) -> Iterator[dict[str, Any]]:
+def _accepts_tft_context(function: Any) -> bool:
+    """Keep third-party wrappers of ``layer_event`` source compatible."""
+    try:
+        return "tft_context" in inspect.signature(function).parameters
+    except (TypeError, ValueError):  # pragma: no cover - defensive
+        return True
+
+
+def pdml_events(
+    stream, capture_file: str, *, tft_context: dict[str, Any] | None = None
+) -> Iterator[dict[str, Any]]:
     """Yield events from a PDML document, one per GTPv2-C message.
 
     A single frame may carry more than one GTPv2-C message (piggybacking); each
@@ -950,8 +1209,14 @@ def pdml_events(stream, capture_file: str) -> Iterator[dict[str, Any]]:
                 continue
             frame = _frame_metadata(element)
             occurrence = 0
+            accepts_context = _accepts_tft_context(layer_event)
             for proto in element.findall("proto[@name='gtpv2']"):
-                yield layer_event(proto, frame, capture_file, occurrence)
+                if accepts_context:
+                    yield layer_event(
+                        proto, frame, capture_file, occurrence, tft_context=tft_context
+                    )
+                else:  # pragma: no cover - compatibility with a wrapped layer_event
+                    yield layer_event(proto, frame, capture_file, occurrence)
                 occurrence += 1
             element.clear()
     except ElementTree.ParseError as exc:
@@ -1289,11 +1554,16 @@ def input_kind(path: Path, requested: str) -> str:
     raise InputError("cannot infer input format; use --input-format capture, pdml or fields-jsonl")
 
 
-def events_from_capture(capture: Path, capture_file: str) -> Iterator[dict[str, Any]]:
+def events_from_capture(
+    capture: Path,
+    capture_file: str,
+    *,
+    tft_context: dict[str, Any] | None = None,
+) -> Iterator[dict[str, Any]]:
     process = tshark_pdml_stream(capture)
     try:
         assert process.stdout is not None
-        yield from pdml_events(process.stdout, capture_file)
+        yield from pdml_events(process.stdout, capture_file, tft_context=tft_context)
     finally:
         stderr = b""
         if process.stderr is not None:
@@ -1304,7 +1574,12 @@ def events_from_capture(capture: Path, capture_file: str) -> Iterator[dict[str, 
             raise TsharkError(f"tshark capture dissection failed: {detail}")
 
 
-def events_for_input(path: Path, requested: str) -> tuple[Iterator[dict[str, Any]], str | None]:
+def events_for_input(
+    path: Path,
+    requested: str,
+    *,
+    tft_context: dict[str, Any] | None = None,
+) -> tuple[Iterator[dict[str, Any]], str | None]:
     if not path.is_file():
         raise InputError(f"input file does not exist: {path}")
     kind = input_kind(path, requested)
@@ -1322,9 +1597,12 @@ def events_for_input(path: Path, requested: str) -> tuple[Iterator[dict[str, Any
     if kind == "pdml":
         def from_document() -> Iterator[dict[str, Any]]:
             with path.open("rb") as handle:
-                yield from pdml_events(handle, capture_file)
+                yield from pdml_events(handle, capture_file, tft_context=tft_context)
 
         return from_document(), None
     if kind == "capture":
-        return events_from_capture(path, capture_file), tshark_version()
+        return (
+            events_from_capture(path, capture_file, tft_context=tft_context),
+            tshark_version(),
+        )
     raise InputError(f"unsupported input format: {kind}")
