@@ -144,7 +144,7 @@
     "event_count": 18,
     "events_sha256": "85b17edc6eeee8ed12ee02e2b3ffcc0f12181aab1fe9363fc8cea926fe345095",
     "transaction_count": 10,
-    "transactions_sha256": "5a9779d92e62298074b2d7ca66dbab18122c8b629cafa152e8340924896390c1"
+    "transactions_sha256": "0103ec05650b259d44c151110dd82d9526ea28ad970f5bb0ba03c392f7b0ef2b"
   },
   "limitations": [
     "the Gx Application-ID does not prove a specific PCRF, PCEF or P-GW implementation",
