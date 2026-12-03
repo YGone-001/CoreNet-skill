@@ -214,6 +214,7 @@ def load_sources(
     capture_name: str,
     capture_sha256: str,
     expected_artifact_hashes: dict[str, str] | None = None,
+    extra_artifact_paths: dict[str, Path] | None = None,
 ) -> dict[str, Any]:
     """Load accepted run-dir artifacts and validate capture identity.
 
@@ -230,11 +231,14 @@ def load_sources(
     run_dir = Path(run_dir)
     artifacts: list[dict[str, Any]] = []
     documents: dict[str, Any] = {}
-    for kind, relative in ARTIFACT_SPECS:
-        path = run_dir / relative
+    specs: list[tuple[str, str | Path]] = list(ARTIFACT_SPECS)
+    for kind, extra_path in (extra_artifact_paths or {}).items():
+        specs.append((kind, Path(extra_path)))
+    for kind, relative in specs:
+        path = run_dir / relative if isinstance(relative, str) else relative
         entry = {
             "artifact_type": kind,
-            "basename": safe_basename(path.name) or relative,
+            "basename": safe_basename(path.name) or path.name,
             "present": False,
             "sha256": None,
             "analysis_version": None,
@@ -405,6 +409,46 @@ def build_navigation(sources: dict[str, Any]) -> dict[str, Any]:
         for item in _list(_dict(_dict(documents.get("rx_analysis")).get("flow_inventory")).get("flows"))
         if isinstance(item.get("flow_reference"), str)
     }
+    gx = _dict(documents.get("gx_analysis"))
+    gx_frames: dict[str, dict[str, Any]] = {}
+    for observation in _list(gx.get("observations")):
+        if not isinstance(observation, dict) or not isinstance(observation.get("observation_reference"), str):
+            continue
+        frame = _int(observation.get("request_frame")) or _int(observation.get("answer_frame"))
+        gx_frames[observation["observation_reference"]] = {
+            "frame_number": frame,
+            "message_type": observation.get("request_message_name"),
+        }
+        for instruction in _list(observation.get("rule_instructions")):
+            if isinstance(instruction, dict) and isinstance(instruction.get("instruction_reference"), str):
+                gx_frames[instruction["instruction_reference"]] = {
+                    "frame_number": _int(instruction.get("source_frame")),
+                    "message_type": "GX_RULE_INSTRUCTION",
+                }
+        for report in _list(observation.get("rule_reports")):
+            if isinstance(report, dict) and isinstance(report.get("report_reference"), str):
+                gx_frames[report["report_reference"]] = {
+                    "frame_number": _int(report.get("source_frame")),
+                    "message_type": "GX_RULE_REPORT",
+                }
+        for qos in _list(observation.get("qos_observations")):
+            if isinstance(qos, dict) and isinstance(qos.get("qos_reference"), str):
+                gx_frames[qos["qos_reference"]] = {
+                    "frame_number": _reference_frame(qos.get("source_event_reference")),
+                    "message_type": "GX_QOS",
+                }
+    for flow in _list(_dict(gx.get("flow_inventory")).get("flows")):
+        if isinstance(flow, dict) and isinstance(flow.get("flow_reference"), str):
+            gx_frames[flow["flow_reference"]] = {
+                "frame_number": _reference_frame(flow.get("source_event_reference")),
+                "message_type": "GX_RULE_FLOW",
+            }
+    for session in _list(gx.get("sessions")):
+        if isinstance(session, dict) and isinstance(session.get("session_reference"), str):
+            gx_frames[session["session_reference"]] = {
+                "frame_number": _int(session.get("first_frame")),
+                "message_type": "GX_SESSION",
+            }
     return {
         "capture": capture,
         "events": events,
@@ -417,6 +461,8 @@ def build_navigation(sources: dict[str, Any]) -> dict[str, Any]:
         "streams": streams,
         "rx_observations": rx_observations,
         "rx_flows": rx_flows,
+        "gx_frames": gx_frames,
+        "gx_analysis": gx,
         "raw_event_count": len(raw_events),
         "duplicate_event_references": duplicate_event_references,
     }
@@ -481,6 +527,17 @@ def resolve_reference(navigation: dict[str, Any], reference: Any) -> dict[str, A
             "frame_number": _int(observation.get("request_frame")) or _int(observation.get("answer_frame")),
             "protocol": "Diameter",
             "message_type": observation.get("request_message_name"),
+        }
+    if reference.startswith(("diameter-gx:", "gx-session", "gx-rule-instruction:", "gx-rule-report:", "gx-qos:", "gx-rule-flow:")):
+        target = navigation["gx_frames"].get(reference)
+        if target is None:
+            return {"status": "UNRESOLVED", "reference": reference, "frame_number": None}
+        return {
+            "status": "RESOLVED",
+            "reference": reference,
+            "frame_number": _int(target.get("frame_number")),
+            "protocol": "Diameter",
+            "message_type": target.get("message_type"),
         }
     event = navigation["events"].get(reference)
     if event is not None:
@@ -1957,6 +2014,295 @@ def render_rx_markdown(review: dict[str, Any]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def build_gx_review(sources: dict[str, Any], navigation: dict[str, Any]) -> dict[str, Any]:
+    gx = _dict(sources["documents"].get("gx_analysis"))
+    if not gx:
+        return {
+            "status": "NOT_OBSERVED",
+            "note": "No accepted Diameter Gx artifact was produced for this capture.",
+        }
+    completeness = _dict(gx.get("completeness"))
+    observations = _list(gx.get("observations"))
+    published: list[dict[str, Any]] = []
+    for observation in observations[:MAX_SUBJECTS]:
+        cc = _dict(observation.get("cc_request"))
+        result = _dict(observation.get("result"))
+        instructions = []
+        for instruction in _list(observation.get("rule_instructions"))[:MAX_REFS_PER_SUBJECT]:
+            definition = _dict(instruction.get("definition"))
+            instructions.append(
+                {
+                    "instruction_reference": _text(instruction.get("instruction_reference")),
+                    "instruction_kind": _text(instruction.get("instruction_kind")),
+                    "action": _text(instruction.get("action")),
+                    "rule_reference": _text(instruction.get("rule_reference")),
+                    "rule_reference_status": _text(instruction.get("rule_reference_status")),
+                    "source_frame": _int(instruction.get("source_frame")),
+                    "precedence": _int(definition.get("precedence")),
+                    "flow_count": len(_list(definition.get("flows"))),
+                    "qos": _dict(definition.get("qos")).get("qos_class_identifier"),
+                }
+            )
+        reports = []
+        for report in _list(observation.get("rule_reports"))[:MAX_REFS_PER_SUBJECT]:
+            reports.append(
+                {
+                    "report_reference": _text(report.get("report_reference")),
+                    "rule_reference": _text(report.get("rule_reference")),
+                    "rule_reference_status": _text(report.get("rule_reference_status")),
+                    "rule_ownership_status": _text(report.get("rule_ownership_status")),
+                    "source_frame": _int(report.get("source_frame")),
+                    "pcc_rule_status": _dict(report.get("pcc_rule_status")),
+                    "failure_code": _dict(report.get("failure_code")),
+                }
+            )
+        published.append(
+            {
+                "observation_reference": _text(observation.get("observation_reference")),
+                "command_name": _text(observation.get("command_name")),
+                "request_message_name": _text(observation.get("request_message_name")),
+                "answer_message_name": _text(observation.get("answer_message_name")),
+                "correlation_status": _text(observation.get("correlation_status")),
+                "request_frame": _int(observation.get("request_frame")),
+                "answer_frame": _int(observation.get("answer_frame")),
+                "session_reference": _text(observation.get("session_reference")),
+                "cc_request_type_name": _text(cc.get("cc_request_type_name")),
+                "cc_request_number": _int(cc.get("cc_request_number")),
+                "procedure_outcome": _text(observation.get("procedure_outcome")),
+                "finding": _text(observation.get("finding")),
+                "result_status": _text(result.get("status")),
+                "base_result_codes": _list(result.get("base_result_codes"))[:MAX_REFS_PER_SUBJECT],
+                "experimental_result_codes": _list(result.get("experimental_result_codes"))[:MAX_REFS_PER_SUBJECT],
+                "missing_evidence": _list(observation.get("missing_evidence"))[:MAX_REFS_PER_SUBJECT],
+                "instructions": instructions,
+                "reports": reports,
+                "wireshark_filter": _wireshark_filter(
+                    [
+                        frame
+                        for frame in (
+                            _int(observation.get("request_frame")),
+                            _int(observation.get("answer_frame")),
+                        )
+                        if isinstance(frame, int)
+                    ]
+                ),
+            }
+        )
+    sessions = []
+    for session in _list(gx.get("sessions"))[:MAX_SUBJECTS]:
+        sessions.append(
+            {
+                "session_reference": _text(session.get("session_reference")),
+                "identity_status": _text(session.get("identity_status")),
+                "lifecycle_status": _text(session.get("lifecycle_status")),
+                "first_frame": _int(session.get("first_frame")),
+                "last_frame": _int(session.get("last_frame")),
+                "initial_request_observed": bool(session.get("initial_request_observed")),
+                "update_request_observed": bool(session.get("update_request_observed")),
+                "termination_request_observed": bool(session.get("termination_request_observed")),
+                "re_auth_request_observed": bool(session.get("re_auth_request_observed")),
+                "duplicate_request_number_count": _int(session.get("duplicate_request_number_count")) or 0,
+                "conflicting_request_numbers": _list(session.get("conflicting_request_numbers")),
+                "termination_answer_observed": bool(session.get("termination_answer_observed")),
+            }
+        )
+    rules = _dict(gx.get("rule_inventory"))
+    rule_summary = _dict(rules.get("summary"))
+    qos_inventory = _dict(gx.get("qos_inventory"))
+    flow_inventory = _dict(gx.get("flow_inventory"))
+    return {
+        "status": "COMPLETED" if observations else "NO_GX_OBSERVATIONS",
+        "observation_count": _int(completeness.get("observation_count")) or len(observations),
+        "published_observation_count": len(published),
+        "omitted_observation_count": max(0, len(observations) - len(published)),
+        "session_count": _int(completeness.get("session_count")) or len(_list(gx.get("sessions"))),
+        "published_session_count": len(sessions),
+        "rule_count": _int(completeness.get("rule_count")) or _int(rules.get("rule_count")) or 0,
+        "rule_identity_status": _text(rules.get("rule_identity_status")),
+        "rule_summary": rule_summary,
+        "qos_observation_count": _int(completeness.get("qos_observation_count")) or 0,
+        "flow_count": _int(completeness.get("flow_count")) or 0,
+        "observations": published,
+        "sessions": sessions,
+        "rules": [
+            {
+                "rule_reference": _text(rule.get("rule_reference")),
+                "rule_origin": _text(rule.get("rule_origin")),
+                "install_instruction_count": _int(rule.get("install_instruction_count")) or 0,
+                "remove_instruction_count": _int(rule.get("remove_instruction_count")) or 0,
+                "definition_count": _int(rule.get("definition_count")) or 0,
+                "report_count": _int(rule.get("report_count")) or 0,
+                "definition_conflict": bool(rule.get("definition_conflict")),
+                "report_without_observed_instruction": bool(rule.get("report_without_observed_instruction")),
+                "removal_without_observed_instruction": bool(rule.get("removal_without_observed_instruction")),
+                "predefined_definition_not_observed": bool(rule.get("predefined_definition_not_observed")),
+                "failure_codes": _list(rule.get("failure_codes")),
+            }
+            for rule in _list(rules.get("rules"))[:MAX_SUBJECTS]
+        ],
+        "qos_count": _int(qos_inventory.get("qos_observation_count")) or 0,
+        "flow_count_total": _int(flow_inventory.get("flow_count")) or 0,
+        "interpretation": [
+            "A Gx rule instruction is an observed policy instruction, not proof of PCC rule enforcement.",
+            "A 2xxx transaction response is not proof of dedicated-bearer establishment, user-plane delivery or call success.",
+            "A rule-specific failure report is preserved even when the transaction result is successful.",
+            "Rule identities are capture-scoped HMAC references; no raw rule name is published.",
+        ],
+    }
+
+
+def render_gx_markdown(review: dict[str, Any]) -> str:
+    lines = ["# Diameter Gx Policy-Control Review", ""]
+    if review.get("status") == "NOT_OBSERVED":
+        lines.append(f"Gx review is not observed: {_md_escape(review.get('note'))}")
+        return "\n".join(lines).rstrip() + "\n"
+    summary = review.get("rule_summary") or {}
+    lines.append(
+        f"Gx observations: {review.get('observation_count')} | sessions: {review.get('session_count')} | "
+        f"rule identities: {review.get('rule_count')} | QoS: {review.get('qos_observation_count')} | "
+        f"flows: {review.get('flow_count')}"
+    )
+    lines.append(
+        "A Gx rule instruction or 2xxx result is not proof of rule enforcement, dedicated-bearer "
+        "establishment, user-plane delivery, two-way audio or call success."
+    )
+    lines.extend(
+        [
+            "",
+            "## A. Application and transaction inventory",
+            "",
+            "| Observation | Command | CC request | Status | Request frame | Answer frame | Result | Finding |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+    )
+    for observation in review.get("observations", []):
+        lines.append(
+            f"| {_md_escape(observation.get('observation_reference'))} | "
+            f"{_md_escape(observation.get('request_message_name'))}/{_md_escape(observation.get('answer_message_name'))} | "
+            f"{_md_escape(observation.get('cc_request_type_name'))} #{_md_escape(observation.get('cc_request_number'))} | "
+            f"{_md_escape(observation.get('correlation_status'))} | {_md_escape(observation.get('request_frame'))} | "
+            f"{_md_escape(observation.get('answer_frame'))} | "
+            f"{_md_escape(observation.get('base_result_codes') or observation.get('experimental_result_codes'))} | "
+            f"{_md_escape(observation.get('finding'))} |"
+        )
+    lines.extend(["", "## B. Session evidence", ""])
+    lines.extend(
+        [
+            "| Session | Identity | Lifecycle | First frame | Last frame | Initial | Update | Termination | Re-auth | Duplicate numbers | Conflicts |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+    )
+    for session in review.get("sessions", []):
+        lines.append(
+            f"| {_md_escape(session.get('session_reference'))} | {_md_escape(session.get('identity_status'))} | "
+            f"{_md_escape(session.get('lifecycle_status'))} | {_md_escape(session.get('first_frame'))} | "
+            f"{_md_escape(session.get('last_frame'))} | {session.get('initial_request_observed')} | "
+            f"{session.get('update_request_observed')} | {session.get('termination_request_observed')} | "
+            f"{session.get('re_auth_request_observed')} | {_md_escape(session.get('duplicate_request_number_count'))} | "
+            f"{_md_escape(session.get('conflicting_request_numbers'))} |"
+        )
+    if not review.get("sessions"):
+        lines.append("No Gx session observation was published.")
+    lines.extend(["", "## C. PCC Rule inventory", ""])
+    lines.append(
+        f"Install instructions: {_md_escape(summary.get('install_instruction_count'))} | "
+        f"Remove instructions: {_md_escape(summary.get('remove_instruction_count'))} | "
+        f"Dynamic definitions: {_md_escape(summary.get('dynamic_definition_count'))} | "
+        f"Rule reports: {_md_escape(summary.get('report_count'))} | "
+        f"Failure reports: {_md_escape(summary.get('failure_report_count'))} | "
+        f"Definition conflicts: {_md_escape(summary.get('conflicting_definition_count'))}"
+    )
+    lines.append(
+        "Rule identity status: "
+        f"{_md_escape(review.get('rule_identity_status'))}; "
+        "raw rule names are never published."
+    )
+    lines.extend(
+        [
+            "",
+            "| Rule identity | Origin | Installs | Removes | Definitions | Reports | Conflict | Report without install | Remove without install |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+    )
+    for rule in review.get("rules", []):
+        lines.append(
+            f"| {_md_escape(rule.get('rule_reference'))} | {_md_escape(rule.get('rule_origin'))} | "
+            f"{rule.get('install_instruction_count')} | {rule.get('remove_instruction_count')} | "
+            f"{rule.get('definition_count')} | {rule.get('report_count')} | "
+            f"{rule.get('definition_conflict')} | {rule.get('report_without_observed_instruction')} | "
+            f"{rule.get('removal_without_observed_instruction')} |"
+        )
+    if not review.get("rules"):
+        lines.append("| none established | - | - | - | - | - | - | - | - |")
+    lines.extend(["", "### Observation-level rule evidence", ""])
+    lines.extend(
+        [
+            "| Observation | Action | Kind | Rule identity | Precedence | Flows | Report status | Failure code |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+    )
+    for observation in review.get("observations", []):
+        for instruction in observation.get("instructions", []):
+            lines.append(
+                f"| {_md_escape(observation.get('observation_reference'))} | "
+                f"{_md_escape(instruction.get('action'))} | {_md_escape(instruction.get('instruction_kind'))} | "
+                f"{_md_escape(instruction.get('rule_reference'))} | {_md_escape(instruction.get('precedence'))} | "
+                f"{_md_escape(instruction.get('flow_count'))} | - | - |"
+            )
+        for report in observation.get("reports", []):
+            lines.append(
+                f"| {_md_escape(observation.get('observation_reference'))} | REPORT | - | "
+                f"{_md_escape(report.get('rule_reference'))} | - | - | "
+                f"{_md_escape(_dict(report.get('pcc_rule_status')).get('name'))} | "
+                f"{_md_escape(_dict(report.get('failure_code')).get('name'))} |"
+            )
+    lines.extend(["", "## D. Flow and QoS inventory", ""])
+    lines.append(
+        f"QoS observations: {review.get('qos_observation_count')} | "
+        f"Flow observations: {review.get('flow_count')}. "
+        "A Gx bandwidth value is not measured throughput and a flow definition is not RTP ownership."
+    )
+    lines.extend(["", "## E. Operator interpretation", ""])
+    lines.append(f"- Observed evidence: {review.get('observation_count')} Gx observation(s).")
+    lines.append(
+        f"- Established relationships: {review.get('session_count')} capture-local session(s); "
+        f"{review.get('rule_count')} capture-scoped rule identit(ies)."
+    )
+    missing = sorted(
+        {
+            code
+            for observation in review.get("observations", [])
+            for code in observation.get("missing_evidence") or []
+        }
+    )
+    lines.append(
+        "- First missing evidence: " + (", ".join(missing) if missing else "none recorded")
+    )
+    frames = sorted(
+        {
+            frame
+            for observation in review.get("observations", [])
+            for frame in (observation.get("request_frame"), observation.get("answer_frame"))
+            if isinstance(frame, int)
+        }
+    )
+    helper = _wireshark_filter(frames)
+    if helper["filter"]:
+        lines.extend(["- Exact source frames:", "", "```text", helper["filter"], "```"])
+    lines.append(
+        "- Unsupported conclusions: rule enforcement, dedicated-bearer establishment, E-RAB/NAS "
+        "activation, user-plane delivery, two-way audio and call success."
+    )
+    lines.append(
+        "- Next local checks: review corresponding Charging-Rule-Report evidence and available "
+        "GTPv2-C / S1AP / NAS bearer evidence in the same capture."
+    )
+    lines.append(
+        "- Interpretation boundary: " + " ".join(review.get("interpretation") or [])
+    )
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def _collection_conservation(
     produced: Any, published: Any, omitted: Any
 ) -> dict[str, Any]:
@@ -1982,8 +2328,10 @@ def build_manifest(
     overall_execution_status: str | None,
     media_status: str | None,
     rx_review: dict[str, Any] | None = None,
+    gx_review: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     rx_review = rx_review or {}
+    gx_review = gx_review or {}
     diagnostics = _dict(sources["documents"].get("call_diagnostics"))
     transactions = _dict(sources["documents"].get("sip_transactions"))
     dialogs = _dict(sources["documents"].get("sip_dialogs"))
@@ -2046,6 +2394,11 @@ def build_manifest(
             rx_review.get("published_observation_count", 0),
             rx_review.get("omitted_observation_count", 0),
         ),
+        "gx_observations": _collection_conservation(
+            gx_review.get("observation_count", 0),
+            gx_review.get("published_observation_count", 0),
+            gx_review.get("omitted_observation_count", 0),
+        ),
     }
     rejected_artifacts = [
         entry
@@ -2075,6 +2428,14 @@ def build_manifest(
             "flow_count": rx_review.get("flow_count", 0),
             "endpoint_key_status": rx_review.get("endpoint_key_status"),
             "association": rx_review.get("association") or {},
+        },
+        "gx_evidence": {
+            "status": gx_review.get("status"),
+            "observation_count": gx_review.get("observation_count", 0),
+            "session_count": gx_review.get("session_count", 0),
+            "rule_count": gx_review.get("rule_count", 0),
+            "rule_identity_status": gx_review.get("rule_identity_status"),
+            "flow_count": gx_review.get("flow_count", 0),
         },
         "review_complete": complete,
         "coverage": {
@@ -2115,6 +2476,7 @@ def render_index_markdown(
     media_review: dict[str, Any],
     unresolved_review: dict[str, Any],
     rx_review: dict[str, Any] | None = None,
+    gx_review: dict[str, Any] | None = None,
 ) -> str:
     lines = [
         f"# IMS Evidence Review — {_md_escape(manifest['capture']['name'])}",
@@ -2140,6 +2502,11 @@ def render_index_markdown(
             "| `call-review.md` | Logical calls, transactions, branches and outcomes |",
             "| `media-review.md` | Offer/Answer, transport, RTP and RTCP evidence |",
             "| `rx-review.md` | Diameter Rx authorization and media-flow evidence |",
+            *(
+                ["| `gx-review.md` | Diameter Gx policy-control, PCC rule and QoS/flow evidence |"]
+                if (gx_review or {}).get("status") not in (None, "NOT_OBSERVED")
+                else []
+            ),
             "| `unresolved-evidence.md` | Unbound, ambiguous and missing evidence with next checks |",
             "| `evidence-index.json` | Every accepted reference and its navigation status |",
             "| `manifest.json` | Machine-readable provenance and conservation counts |",
@@ -2536,6 +2903,7 @@ def build_review_pack(
     call_review = build_call_review(sources, navigation)
     media_review = build_media_review(sources, navigation)
     rx_review = build_rx_review(sources, navigation)
+    gx_review = build_gx_review(sources, navigation)
     unresolved_review = build_unresolved_review(
         sources, navigation, registration_review, call_review, media_review, rx_review
     )
@@ -2549,10 +2917,11 @@ def build_review_pack(
         overall_execution_status=overall_execution_status,
         media_status=media_status,
         rx_review=rx_review,
+        gx_review=gx_review,
     )
-    return {
+    files = {
         "index.md": render_index_markdown(
-            manifest, registration_review, call_review, media_review, unresolved_review, rx_review
+            manifest, registration_review, call_review, media_review, unresolved_review, rx_review, gx_review
         ),
         "manifest.json": json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         "evidence-index.json": json.dumps(evidence_index, indent=2, sort_keys=True) + "\n",
@@ -2563,6 +2932,9 @@ def build_review_pack(
         "rx-review.md": render_rx_markdown(rx_review),
         "unresolved-evidence.md": render_unresolved_markdown(unresolved_review),
     }
+    if gx_review.get("status") != "NOT_OBSERVED":
+        files["gx-review.md"] = render_gx_markdown(gx_review)
+    return files
 
 
 def review_pack_summary(files: dict[str, str]) -> dict[str, Any]:
@@ -2584,6 +2956,7 @@ def review_pack_summary(files: dict[str, str]) -> dict[str, Any]:
         "cross_capture_entry_count": evidence_index["cross_capture_entry_count"],
         "artifact_hashes": manifest["artifact_hashes"],
         "rx_evidence": manifest.get("rx_evidence"),
+        "gx_evidence": manifest.get("gx_evidence"),
     }
 
 

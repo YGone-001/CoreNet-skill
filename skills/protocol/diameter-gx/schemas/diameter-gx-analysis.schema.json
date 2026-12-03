@@ -1,0 +1,773 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://core-net-skill.dev/schemas/diameter-gx-analysis.schema.json",
+  "title": "Bounded Diameter Gx Policy-Control and PCC Rule Evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "analysis_name",
+    "analysis_version",
+    "domain",
+    "capability",
+    "input_provenance",
+    "command_inventory",
+    "unsupported_command_inventory",
+    "sessions",
+    "sessions_omitted",
+    "observations",
+    "rule_inventory",
+    "qos_inventory",
+    "flow_inventory",
+    "completeness",
+    "not_confirmed",
+    "limitations"
+  ],
+  "properties": {
+    "analysis_name": {"const": "diameter-gx"},
+    "analysis_version": {"const": "1.0.0"},
+    "domain": {"const": "protocol"},
+    "capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "application_id",
+        "application_name",
+        "supported_commands",
+        "supported_command_codes",
+        "cc_request_types",
+        "unknown_command_policy",
+        "non_gx_application_policy",
+        "vendor_namespace_policy",
+        "result_dimensions"
+      ],
+      "properties": {
+        "application_id": {"const": 16777238},
+        "application_name": {"const": "Gx"},
+        "supported_commands": {"type": "array", "minItems": 2, "items": {"type": "string"}},
+        "supported_command_codes": {"type": "array", "minItems": 2, "items": {"type": "integer"}},
+        "cc_request_types": {
+          "type": "array",
+          "minItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "name", "applicable_to_gx_lifecycle"],
+            "properties": {
+              "code": {"type": "integer"},
+              "name": {"type": "string"},
+              "applicable_to_gx_lifecycle": {"type": "boolean"}
+            }
+          }
+        },
+        "unknown_command_policy": {"const": "PRESERVED_WITHOUT_GX_SEMANTICS"},
+        "non_gx_application_policy": {"const": "IGNORED_NOT_GX"},
+        "vendor_namespace_policy": {"const": "CODE_VENDOR_AND_VENDOR_SPECIFIC_FLAG"},
+        "result_dimensions": {"type": "array", "minItems": 5, "items": {"type": "string"}}
+      }
+    },
+    "input_provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capture_files", "event_count", "transaction_count", "events_sha256", "transactions_sha256"],
+      "properties": {
+        "capture_files": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"type": "string"}},
+        "event_count": {"type": "integer", "minimum": 1},
+        "transaction_count": {"type": "integer", "minimum": 0},
+        "events_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "transactions_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "command_inventory": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command_code", "command_name", "request_name", "answer_name", "observation_count"],
+        "properties": {
+          "command_code": {"type": "integer"},
+          "command_name": {"type": "string"},
+          "request_name": {"type": "string"},
+          "answer_name": {"type": "string"},
+          "observation_count": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "unsupported_command_inventory": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command_code", "transaction_count"],
+        "properties": {
+          "command_code": {"type": "integer"},
+          "transaction_count": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    "sessions": {"type": "array", "items": {"$ref": "#/$defs/session"}},
+    "sessions_omitted": {"type": "integer", "minimum": 0},
+    "observations": {"type": "array", "items": {"$ref": "#/$defs/observation"}},
+    "rule_inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule_count", "rules_omitted", "rule_identity_status", "summary", "rules"],
+      "properties": {
+        "rule_count": {"type": "integer", "minimum": 0},
+        "rules_omitted": {"type": "integer", "minimum": 0},
+        "rule_identity_status": {"enum": ["PROVIDED", "ABSENT"]},
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "install_instruction_count",
+            "remove_instruction_count",
+            "dynamic_definition_count",
+            "rule_name_reference_count",
+            "rule_base_name_reference_count",
+            "report_count",
+            "failure_report_count",
+            "conflicting_definition_count",
+            "report_without_observed_instruction_count",
+            "removal_without_observed_instruction_count",
+            "predefined_definition_not_observed_count"
+          ],
+          "properties": {
+            "install_instruction_count": {"type": "integer", "minimum": 0},
+            "remove_instruction_count": {"type": "integer", "minimum": 0},
+            "dynamic_definition_count": {"type": "integer", "minimum": 0},
+            "rule_name_reference_count": {"type": "integer", "minimum": 0},
+            "rule_base_name_reference_count": {"type": "integer", "minimum": 0},
+            "report_count": {"type": "integer", "minimum": 0},
+            "failure_report_count": {"type": "integer", "minimum": 0},
+            "conflicting_definition_count": {"type": "integer", "minimum": 0},
+            "report_without_observed_instruction_count": {"type": "integer", "minimum": 0},
+            "removal_without_observed_instruction_count": {"type": "integer", "minimum": 0},
+            "predefined_definition_not_observed_count": {"type": "integer", "minimum": 0}
+          }
+        },
+        "rules": {"type": "array", "items": {"$ref": "#/$defs/rule_history"}}
+      }
+    },
+    "qos_inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["qos_observation_count", "qos_observations_omitted", "qos_observations"],
+      "properties": {
+        "qos_observation_count": {"type": "integer", "minimum": 0},
+        "qos_observations_omitted": {"type": "integer", "minimum": 0},
+        "qos_observations": {"type": "array", "items": {"$ref": "#/$defs/qos"}}
+      }
+    },
+    "flow_inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["flow_count", "flows_omitted", "flows"],
+      "properties": {
+        "flow_count": {"type": "integer", "minimum": 0},
+        "flows_omitted": {"type": "integer", "minimum": 0},
+        "flows": {"type": "array", "items": {"$ref": "#/$defs/flow"}}
+      }
+    },
+    "completeness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "observation_count",
+        "observations_omitted",
+        "gx_transaction_count",
+        "session_count",
+        "sessions_omitted",
+        "rule_count",
+        "rules_omitted",
+        "qos_observation_count",
+        "flow_count",
+        "fully_supported_observation_count"
+      ],
+      "properties": {
+        "observation_count": {"type": "integer", "minimum": 0},
+        "observations_omitted": {"type": "integer", "minimum": 0},
+        "gx_transaction_count": {"type": "integer", "minimum": 0},
+        "session_count": {"type": "integer", "minimum": 0},
+        "sessions_omitted": {"type": "integer", "minimum": 0},
+        "rule_count": {"type": "integer", "minimum": 0},
+        "rules_omitted": {"type": "integer", "minimum": 0},
+        "qos_observation_count": {"type": "integer", "minimum": 0},
+        "flow_count": {"type": "integer", "minimum": 0},
+        "fully_supported_observation_count": {"type": "integer", "minimum": 0}
+      }
+    },
+    "not_confirmed": {"type": "array", "items": {"type": "string"}},
+    "limitations": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_reference",
+        "identity_status",
+        "session_scope",
+        "transaction_references",
+        "transaction_references_omitted",
+        "observation_references",
+        "observation_references_omitted",
+        "first_frame",
+        "last_frame",
+        "initial_request_observed",
+        "update_request_observed",
+        "termination_request_observed",
+        "event_request_observed",
+        "ccr_request_observed",
+        "re_auth_request_observed",
+        "request_numbers",
+        "request_numbers_omitted",
+        "number_sequence_status",
+        "duplicate_request_number_count",
+        "conflicting_request_numbers",
+        "lifecycle_status",
+        "capture_starts_mid_session",
+        "termination_observed",
+        "termination_answer_observed",
+        "result_history",
+        "enforcement_status",
+        "service_success_status"
+      ],
+      "properties": {
+        "session_reference": {"type": "string", "pattern": "^gx-session(-unresolved)?:.+:[0-9]+$"},
+        "identity_status": {"enum": ["ESTABLISHED", "UNRESOLVED"]},
+        "session_scope": {"const": "CAPTURE_LOCAL"},
+        "transaction_references": {"type": "array", "items": {"type": "string"}},
+        "transaction_references_omitted": {"type": "integer", "minimum": 0},
+        "observation_references": {"type": "array", "items": {"type": "string"}},
+        "observation_references_omitted": {"type": "integer", "minimum": 0},
+        "first_frame": {"type": "integer", "minimum": 1},
+        "last_frame": {"type": "integer", "minimum": 1},
+        "initial_request_observed": {"type": "boolean"},
+        "update_request_observed": {"type": "boolean"},
+        "termination_request_observed": {"type": "boolean"},
+        "event_request_observed": {"type": "boolean"},
+        "ccr_request_observed": {"type": "boolean"},
+        "re_auth_request_observed": {"type": "boolean"},
+        "request_numbers": {"type": "array", "items": {"type": "integer"}},
+        "request_numbers_omitted": {"type": "integer", "minimum": 0},
+        "number_sequence_status": {
+          "enum": ["OBSERVED_NON_DECREASING", "OBSERVED_NON_MONOTONIC", "INSUFFICIENT_EVIDENCE", "NOT_OBSERVED"]
+        },
+        "duplicate_request_number_count": {"type": "integer", "minimum": 0},
+        "conflicting_request_numbers": {"type": "array", "items": {"type": "integer"}},
+        "lifecycle_status": {
+          "enum": [
+            "INITIAL_AND_TERMINATION_OBSERVED",
+            "INITIAL_WITHOUT_TERMINATION",
+            "CAPTURE_BEGINS_MID_SESSION",
+            "CCR_REQUEST_WITHOUT_LIFECYCLE_TYPE",
+            "RE_AUTH_ONLY_OBSERVED",
+            "RESPONSE_ONLY_OBSERVED",
+            "SESSION_IDENTITY_UNRESOLVED"
+          ]
+        },
+        "capture_starts_mid_session": {"type": "boolean"},
+        "termination_observed": {"type": "boolean"},
+        "termination_answer_observed": {"type": "boolean"},
+        "result_history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["frame", "observation_reference", "base_result_codes", "experimental_result_codes"],
+            "properties": {
+              "frame": {"type": "integer", "minimum": 1},
+              "observation_reference": {"type": "string"},
+              "base_result_codes": {"type": "array", "items": {"type": "integer"}},
+              "experimental_result_codes": {"type": "array", "items": {"type": ["integer", "null"]}}
+            }
+          }
+        },
+        "enforcement_status": {"const": "RULE_ENFORCEMENT_NOT_PROVEN"},
+        "service_success_status": {"const": "IP_CAN_SERVICE_SUCCESS_NOT_PROVEN"}
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "observation_reference",
+        "command_code",
+        "command_name",
+        "request_message_name",
+        "answer_message_name",
+        "application_id",
+        "transaction_reference",
+        "correlation_status",
+        "correlation_strength",
+        "request_event_reference",
+        "answer_event_reference",
+        "request_frame",
+        "answer_frame",
+        "session_reference",
+        "session_identity_status",
+        "cc_request",
+        "result",
+        "procedure_outcome",
+        "finding",
+        "rule_instructions",
+        "rule_instructions_omitted",
+        "rule_reports",
+        "rule_reports_omitted",
+        "qos_observations",
+        "qos_observations_omitted",
+        "avp_evidence",
+        "unreviewed_avps",
+        "missing_evidence",
+        "omitted_avp_count",
+        "rule_enforcement_status",
+        "bearer_status",
+        "media_status",
+        "evidence_class"
+      ],
+      "properties": {
+        "observation_reference": {"type": "string", "pattern": "^diameter-gx:.+:[0-9]+\\.[0-9]+$"},
+        "command_code": {"enum": [258, 272]},
+        "command_name": {"type": "string"},
+        "request_message_name": {"type": "string"},
+        "answer_message_name": {"type": "string"},
+        "application_id": {"const": 16777238},
+        "transaction_reference": {"type": "string", "pattern": "^diameter-tx:.+:[0-9]+:[0-9]+\\.[0-9]+$"},
+        "correlation_status": {"enum": ["MATCHED", "OPEN_REQUEST", "RESPONSE_ONLY", "AMBIGUOUS"]},
+        "correlation_strength": {"type": ["string", "null"]},
+        "request_event_reference": {"type": ["string", "null"]},
+        "answer_event_reference": {"type": ["string", "null"]},
+        "request_frame": {"type": ["integer", "null"], "minimum": 1},
+        "answer_frame": {"type": ["integer", "null"], "minimum": 1},
+        "session_reference": {"type": ["string", "null"]},
+        "session_identity_status": {"enum": ["ESTABLISHED", "UNRESOLVED"]},
+        "cc_request": {"$ref": "#/$defs/cc_request"},
+        "result": {"$ref": "#/$defs/result"},
+        "procedure_outcome": {"type": "string"},
+        "finding": {"type": "string"},
+        "rule_instructions": {"type": "array", "items": {"$ref": "#/$defs/instruction"}},
+        "rule_instructions_omitted": {"type": "integer", "minimum": 0},
+        "rule_reports": {"type": "array", "items": {"$ref": "#/$defs/report"}},
+        "rule_reports_omitted": {"type": "integer", "minimum": 0},
+        "qos_observations": {"type": "array", "items": {"$ref": "#/$defs/qos"}},
+        "qos_observations_omitted": {"type": "integer", "minimum": 0},
+        "avp_evidence": {"type": "array", "items": {"$ref": "#/$defs/avp_presence"}},
+        "unreviewed_avps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "namespace", "vendor_id", "occurrence_count"],
+            "properties": {
+              "code": {"type": "integer"},
+              "namespace": {"type": "string"},
+              "vendor_id": {"type": ["integer", "null"]},
+              "occurrence_count": {"type": "integer", "minimum": 1}
+            }
+          }
+        },
+        "missing_evidence": {"type": "array", "items": {"type": "string"}},
+        "omitted_avp_count": {"type": "integer", "minimum": 0},
+        "rule_enforcement_status": {"const": "RULE_ENFORCEMENT_NOT_PROVEN"},
+        "bearer_status": {"const": "BEARER_ESTABLISHMENT_NOT_PROVEN"},
+        "media_status": {"const": "MEDIA_DELIVERY_NOT_PROVEN"},
+        "evidence_class": {"const": "DERIVED"}
+      }
+    },
+    "cc_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cc_request_type",
+        "cc_request_type_name",
+        "applicable_to_gx_lifecycle",
+        "cc_request_number",
+        "cc_request_number_status"
+      ],
+      "properties": {
+        "cc_request_type": {"type": ["integer", "null"]},
+        "cc_request_type_name": {"type": ["string", "null"]},
+        "applicable_to_gx_lifecycle": {"type": ["boolean", "null"]},
+        "cc_request_number": {"type": ["integer", "null"]},
+        "cc_request_number_status": {"enum": ["OBSERVED", "NOT_OBSERVED"]}
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "header_error_flag",
+        "base_results",
+        "experimental_results",
+        "base_result_codes",
+        "experimental_result_codes",
+        "duplicate_evidence"
+      ],
+      "properties": {
+        "status": {"enum": ["MISSING", "SINGLE_BASE", "SINGLE_EXPERIMENTAL", "DUAL_BASE_AND_EXPERIMENTAL", "DUPLICATE"]},
+        "header_error_flag": {"type": ["boolean", "null"]},
+        "base_results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["namespace", "vendor_id", "code", "name", "reviewed", "classification"],
+            "properties": {
+              "namespace": {"const": "BASE"},
+              "vendor_id": {"type": "null"},
+              "code": {"type": "integer"},
+              "name": {"type": ["string", "null"]},
+              "reviewed": {"type": "boolean"},
+              "classification": {"enum": ["SUCCESS", "PROTOCOL_ERROR", "TRANSIENT_FAILURE", "PERMANENT_FAILURE", "UNKNOWN"]}
+            }
+          }
+        },
+        "experimental_results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["namespace", "vendor_id", "code", "name", "reviewed", "classification"],
+            "properties": {
+              "namespace": {"type": "string"},
+              "vendor_id": {"type": ["integer", "null"]},
+              "code": {"type": ["integer", "null"]},
+              "name": {"type": ["string", "null"]},
+              "reviewed": {"type": "boolean"},
+              "classification": {"enum": ["SUCCESS", "PERMANENT_FAILURE", "UNKNOWN"]}
+            }
+          }
+        },
+        "base_result_codes": {"type": "array", "items": {"type": "integer"}},
+        "experimental_result_codes": {"type": "array", "items": {"type": ["integer", "null"]}},
+        "duplicate_evidence": {"type": "boolean"}
+      }
+    },
+    "instruction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instruction_reference",
+        "instruction_kind",
+        "action",
+        "rule_reference",
+        "rule_reference_status",
+        "rule_identity_kind",
+        "rule_origin",
+        "session_reference",
+        "observation_reference",
+        "source_frame",
+        "source_event_reference",
+        "avp_reference",
+        "structure_proven",
+        "bearer_identifier_present",
+        "definition",
+        "predefined_reference"
+      ],
+      "properties": {
+        "instruction_reference": {"type": "string", "pattern": "^gx-rule-instruction:.+"},
+        "instruction_kind": {
+          "enum": ["DYNAMIC_DEFINITION", "RULE_NAME_REFERENCE", "RULE_BASE_NAME_REFERENCE", "UNPROVEN_STRUCTURE"]
+        },
+        "action": {"enum": ["INSTALL", "REMOVE"]},
+        "rule_reference": {"type": ["string", "null"], "pattern": "^rule-hmac-sha256:v1:[0-9a-f]{64}$"},
+        "rule_reference_status": {"enum": ["ESTABLISHED", "UNAVAILABLE"]},
+        "rule_identity_kind": {"type": ["string", "null"], "enum": ["RULE_NAME", "RULE_BASE_NAME", null]},
+        "rule_origin": {"type": ["string", "null"]},
+        "session_reference": {"type": ["string", "null"]},
+        "observation_reference": {"type": "string"},
+        "source_frame": {"type": "integer", "minimum": 1},
+        "source_event_reference": {"type": "string"},
+        "avp_reference": {"type": ["string", "null"]},
+        "structure_proven": {"type": "boolean"},
+        "bearer_identifier_present": {"type": "boolean"},
+        "definition": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/definition"}]},
+        "predefined_reference": {
+          "anyOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "rule_origin_status"],
+              "properties": {
+                "kind": {"const": "RULE_BASE_NAME"},
+                "rule_origin_status": {"const": "PREDEFINED_DEFINITION_NOT_OBSERVED"}
+              }
+            }
+          ]
+        }
+      }
+    },
+    "definition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["precedence", "service_identifier", "rating_group", "flow_status", "qos", "flows"],
+      "properties": {
+        "precedence": {"type": ["integer", "null"]},
+        "service_identifier": {"type": ["integer", "null"]},
+        "rating_group": {"type": ["integer", "null"]},
+        "flow_status": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "name"],
+          "properties": {
+            "code": {"type": ["integer", "null"]},
+            "name": {"type": ["string", "null"]}
+          }
+        },
+        "qos": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/qos"}]},
+        "flows": {"type": "array", "items": {"$ref": "#/$defs/flow"}}
+      }
+    },
+    "qos": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "qos_reference",
+        "scope",
+        "rule_reference",
+        "structure_proven",
+        "qos_class_identifier",
+        "allocation_retention_priority",
+        "guaranteed_bitrate_ul",
+        "guaranteed_bitrate_dl",
+        "max_requested_bandwidth_ul",
+        "max_requested_bandwidth_dl",
+        "apn_aggregate_max_bitrate_ul",
+        "apn_aggregate_max_bitrate_dl",
+        "bandwidth_unit",
+        "missing_evidence",
+        "source_event_reference"
+      ],
+      "properties": {
+        "qos_reference": {"type": "string", "pattern": "^gx-qos:.+"},
+        "scope": {"enum": ["MESSAGE", "RULE_DEFINITION"]},
+        "rule_reference": {"type": ["string", "null"], "pattern": "^rule-hmac-sha256:v1:[0-9a-f]{64}$"},
+        "structure_proven": {"type": "boolean"},
+        "qos_class_identifier": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "name"],
+          "properties": {
+            "code": {"type": ["integer", "null"]},
+            "name": {"type": ["string", "null"]}
+          }
+        },
+        "allocation_retention_priority": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["structure_proven", "priority_level", "pre_emption_capability", "pre_emption_vulnerability"],
+          "properties": {
+            "structure_proven": {"type": "boolean"},
+            "priority_level": {"type": ["integer", "null"]},
+            "pre_emption_capability": {"$ref": "#/$defs/enum_value"},
+            "pre_emption_vulnerability": {"$ref": "#/$defs/enum_value"}
+          }
+        },
+        "guaranteed_bitrate_ul": {"type": ["integer", "null"]},
+        "guaranteed_bitrate_dl": {"type": ["integer", "null"]},
+        "max_requested_bandwidth_ul": {"type": ["integer", "null"]},
+        "max_requested_bandwidth_dl": {"type": ["integer", "null"]},
+        "apn_aggregate_max_bitrate_ul": {"type": ["integer", "null"]},
+        "apn_aggregate_max_bitrate_dl": {"type": ["integer", "null"]},
+        "bandwidth_unit": {"const": "bits_per_second"},
+        "missing_evidence": {"type": "array", "items": {"type": "string"}},
+        "source_event_reference": {"type": "string"}
+      }
+    },
+    "enum_value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "name"],
+      "properties": {
+        "code": {"type": ["integer", "null"]},
+        "name": {"type": ["string", "null"]}
+      }
+    },
+    "flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "flow_reference",
+        "direction",
+        "direction_code",
+        "flow_description_direction",
+        "action",
+        "protocol",
+        "flow_description_status",
+        "source_endpoint_reference",
+        "destination_endpoint_reference",
+        "endpoint_reference_status",
+        "structure_proven",
+        "source_event_reference"
+      ],
+      "properties": {
+        "flow_reference": {"type": "string", "pattern": "^gx-rule-flow:.+"},
+        "direction": {"type": ["string", "null"], "enum": ["UNSPECIFIED", "DOWNLINK", "UPLINK", "BIDIRECTIONAL", null]},
+        "direction_code": {"type": ["integer", "null"]},
+        "flow_description_direction": {"type": ["string", "null"], "enum": ["in", "out", null]},
+        "action": {"type": ["string", "null"], "enum": ["permit", "deny", null]},
+        "protocol": {"type": ["integer", "null"]},
+        "flow_description_status": {"enum": ["DECODED", "UNDECODED", "MALFORMED"]},
+        "source_endpoint_reference": {"type": ["string", "null"], "pattern": "^endpoint-hmac-sha256:v1:[0-9a-f]{64}$"},
+        "destination_endpoint_reference": {"type": ["string", "null"], "pattern": "^endpoint-hmac-sha256:v1:[0-9a-f]{64}$"},
+        "endpoint_reference_status": {"enum": ["ESTABLISHED", "UNAVAILABLE"]},
+        "structure_proven": {"type": "boolean"},
+        "source_event_reference": {"type": "string"}
+      }
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "report_reference",
+        "rule_reference",
+        "rule_reference_status",
+        "rule_identity_kind",
+        "reference_kind",
+        "session_reference",
+        "observation_reference",
+        "source_frame",
+        "source_event_reference",
+        "avp_reference",
+        "structure_proven",
+        "bearer_identifier_present",
+        "pcc_rule_status",
+        "failure_code",
+        "rule_ownership_status"
+      ],
+      "properties": {
+        "report_reference": {"type": "string", "pattern": "^gx-rule-report:.+"},
+        "rule_reference": {"type": ["string", "null"], "pattern": "^rule-hmac-sha256:v1:[0-9a-f]{64}$"},
+        "rule_reference_status": {"enum": ["ESTABLISHED", "UNAVAILABLE"]},
+        "rule_identity_kind": {"enum": ["RULE_NAME", "RULE_BASE_NAME", "UNRESOLVED"]},
+        "reference_kind": {"enum": ["RULE_NAME", "RULE_BASE_NAME", "UNRESOLVED"]},
+        "session_reference": {"type": ["string", "null"]},
+        "observation_reference": {"type": "string"},
+        "source_frame": {"type": "integer", "minimum": 1},
+        "source_event_reference": {"type": "string"},
+        "avp_reference": {"type": ["string", "null"]},
+        "structure_proven": {"type": "boolean"},
+        "bearer_identifier_present": {"type": "boolean"},
+        "pcc_rule_status": {"$ref": "#/$defs/enum_value"},
+        "failure_code": {"$ref": "#/$defs/enum_value"},
+        "rule_ownership_status": {"enum": ["RESOLVED", "UNRESOLVED"]}
+      }
+    },
+    "rule_history": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_reference",
+        "rule_identity_kind",
+        "rule_origin",
+        "session_references",
+        "session_references_omitted",
+        "install_instruction_count",
+        "remove_instruction_count",
+        "definition_count",
+        "report_count",
+        "install_frames",
+        "remove_frames",
+        "definition_frames",
+        "report_frames",
+        "definition_conflict",
+        "report_without_observed_instruction",
+        "removal_without_observed_instruction",
+        "predefined_definition_not_observed",
+        "status_history",
+        "failure_codes",
+        "enforcement_status",
+        "resource_release_status"
+      ],
+      "properties": {
+        "rule_reference": {"type": "string", "pattern": "^rule-hmac-sha256:v1:[0-9a-f]{64}$"},
+        "rule_identity_kind": {"enum": ["RULE_NAME", "RULE_BASE_NAME"]},
+        "rule_origin": {"enum": ["DYNAMIC", "PREDEFINED_OR_UNKNOWN"]},
+        "session_references": {"type": "array", "items": {"type": "string"}},
+        "session_references_omitted": {"type": "integer", "minimum": 0},
+        "install_instruction_count": {"type": "integer", "minimum": 0},
+        "remove_instruction_count": {"type": "integer", "minimum": 0},
+        "definition_count": {"type": "integer", "minimum": 0},
+        "report_count": {"type": "integer", "minimum": 0},
+        "install_frames": {"type": "array", "items": {"type": "integer"}},
+        "remove_frames": {"type": "array", "items": {"type": "integer"}},
+        "definition_frames": {"type": "array", "items": {"type": "integer"}},
+        "report_frames": {"type": "array", "items": {"type": "integer"}},
+        "definition_conflict": {"type": "boolean"},
+        "report_without_observed_instruction": {"type": "boolean"},
+        "removal_without_observed_instruction": {"type": "boolean"},
+        "predefined_definition_not_observed": {"type": "boolean"},
+        "status_history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["frame", "pcc_rule_status", "failure_code"],
+            "properties": {
+              "frame": {"type": "integer"},
+              "pcc_rule_status": {"$ref": "#/$defs/enum_value"},
+              "failure_code": {"$ref": "#/$defs/enum_value"}
+            }
+          }
+        },
+        "failure_codes": {"type": "array", "items": {"type": "integer"}},
+        "enforcement_status": {"const": "RULE_ENFORCEMENT_NOT_PROVEN"},
+        "resource_release_status": {"const": "RESOURCE_RELEASE_NOT_PROVEN"}
+      }
+    },
+    "avp_presence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "name",
+        "vendor_id",
+        "data_type",
+        "occurrence_count",
+        "status",
+        "sensitive",
+        "grouped",
+        "grouping_status",
+        "structure_proven",
+        "reviewed_values",
+        "value_published",
+        "children",
+        "children_omitted"
+      ],
+      "properties": {
+        "code": {"type": "integer"},
+        "name": {"type": "string"},
+        "vendor_id": {"type": ["integer", "null"]},
+        "data_type": {"type": "string"},
+        "occurrence_count": {"type": "integer", "minimum": 0},
+        "status": {"enum": ["PRESENT", "PRESENT_REDACTED", "PRESENT_STRUCTURE_ONLY", "NOT_OBSERVED", "NOT_OBSERVED_IN_PUBLISHED_SUBSET"]},
+        "sensitive": {"type": "boolean"},
+        "grouped": {"type": "boolean"},
+        "grouping_status": {"type": ["string", "null"]},
+        "structure_proven": {"type": "boolean"},
+        "reviewed_values": {"type": "array", "items": {"type": "string"}},
+        "value_published": {"type": "boolean"},
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "name", "vendor_id", "occurrence_count", "sensitive", "reviewed_values", "value_published"],
+            "properties": {
+              "code": {"type": "integer"},
+              "name": {"type": ["string", "null"]},
+              "vendor_id": {"type": ["integer", "null"]},
+              "occurrence_count": {"type": "integer", "minimum": 0},
+              "sensitive": {"type": "boolean"},
+              "reviewed_values": {"type": "array", "items": {"type": "string"}},
+              "value_published": {"type": "boolean"}
+            }
+          }
+        },
+        "children_omitted": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

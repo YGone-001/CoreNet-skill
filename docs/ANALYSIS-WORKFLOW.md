@@ -9,7 +9,7 @@ The workflow is an application-level execution entry point. It is not a Skill la
 it owns no telecom protocol or procedure semantics, and it does not score the Golden
 Capture benchmark. It executes real 5GC analysis, bounded EPC EPS Attach procedure
 evidence analysis, and bounded IMS analysis through the accepted SIP, Diameter IMS Cx/Dx,
-Diameter IMS Rx, IMS Registration and IMS Session components. It also provides an opt-in offline IMS
+Diameter IMS Rx, Diameter Gx, IMS Registration and IMS Session components. It also provides an opt-in offline IMS
 media mode that composes accepted SDP, RTP/RTCP, RTP source-stream, SDP/RTP
 transport-correlation and IMS media-session Skills. IMS technology attribution remains
 `SUSPECTED` when only SIP is observed; automatic selection executes the bounded IMS
@@ -182,7 +182,10 @@ domain-scoped run directories. The IMS run directory contains the SIP event,
 transaction, dialog and trace artifacts, optional Diameter Core, Cx/Dx and Rx artifacts,
 and the IMS Registration and IMS Session analysis and report artifacts. The Rx analyzer
 writes `diameter-ims-rx-analysis.json` and `diameter-ims-rx-timeline.txt`; the two
-Diameter IMS application analyses are independent and neither rewrites the other. With
+Diameter IMS application analyses are independent and neither rewrites the other. When
+Diameter Core evidence is available, the Gx analyzer additionally writes
+`diameter-gx-analysis.json` and `diameter-gx-timeline.txt`; the Gx producer runs once
+per analysis run even when both EPC and IMS observe the same Diameter traffic. With
 `--with-media`, a `media/` subdirectory additionally contains the SDP Analysis,
 IMS Media Signaling, RTP/RTCP Analysis, RTP source-stream Analysis, SDP/RTP
 transport-correlation, IMS media-session and per-call diagnostic artifacts. No raw
@@ -342,6 +345,26 @@ references. The report distinguishes `RX_AUTHORIZATION_REPORTED`, `RTP_FLOW_OBSE
 `MEDIA_FLOW_ASSOCIATION_ESTABLISHED`; a successful Rx answer never proves dedicated
 bearer establishment, and `BEARER_ESTABLISHMENT_NOT_PROVEN` is published unless an
 independent accepted artifact establishes it.
+
+### Diameter Gx policy control and PCC rules
+
+The same accepted Diameter Core events and transactions feed
+`skills/protocol/diameter-gx` independently of Rx and Cx/Dx. Gx requires Application-ID
+16777238 and publishes only the reviewed CCR/CCA (272) and RAR/RAA (258) command
+families. Command-Code 272 under Gy or another application is ignored, and an unknown
+Gx command remains visible without lifecycle semantics.
+
+The Gx analysis publishes capture-local IP-CAN session observations, CC-Request-Type and
+CC-Request-Number evidence, Charging-Rule-Install/Remove instructions, dynamic
+Charging-Rule-Definition and predefined rule-name/base-name references,
+Charging-Rule-Report status and failure evidence, capture-local rule history, and
+reviewed QoS/Flow-Information projection. Rule names and Flow-Description values are
+reduced to capture-scoped HMAC references; Session-Id, Subscription-Id and rule-name
+values are never published. A rule instruction is not rule enforcement, a 2xxx response
+is not dedicated-bearer or user-plane success, and every observation publishes
+`RULE_ENFORCEMENT_NOT_PROVEN`, `BEARER_ESTABLISHMENT_NOT_PROVEN` and
+`MEDIA_DELIVERY_NOT_PROVEN`. Rx-to-Gx, Gx-to-GTPv2-C and Gx-to-RTP ownership correlation
+is not implemented.
 
 An Rx application with no reviewed observations publishes `NO_RX_OBSERVATIONS`; it is
 not a failed IMS analysis. An Rx extraction or application failure is reported in its
@@ -557,6 +580,7 @@ SDP, RTP or Diameter. It never changes a producer outcome.
     ├── call-review.md
     ├── media-review.md
     ├── rx-review.md
+    ├── gx-review.md        only when accepted Gx evidence exists
     └── unresolved-evidence.md
 ```
 
@@ -936,8 +960,10 @@ SIP registration, Diameter Cx/Dx and SIP session inventories remain independent;
 subscriber identity bridge is introduced and cross-protocol association remains
 `NOT_ESTABLISHED`.
 
-Diameter Rx media-authorization evidence is implemented through `diameter-ims-rx` and
-remains separate from bearer establishment and media delivery. Diameter charging, IMS
+Diameter Rx media-authorization evidence is implemented through `diameter-ims-rx`, and
+Diameter Gx policy-control and PCC Rule evidence is implemented through `diameter-gx`;
+both remain separate from bearer establishment, rule enforcement and media delivery.
+Diameter charging, IMS
 session modification, IMS subscriber-identity bridging and end-to-end IMS root-cause
 fault isolation remain planned and are not advertised as implemented. SDP/RTP media composition and per-call logical diagnostics
 are implemented only in the offline `--with-media` path. EPC remains the

@@ -43,6 +43,10 @@ jobs:
         run: python scripts/validate-diameter-epc.py
       - name: Validate diameter-ims
         run: python scripts/validate-diameter-ims.py
+      - name: Validate diameter-ims-rx
+        run: python scripts/validate-diameter-ims-rx.py
+      - name: Validate diameter-gx
+        run: python scripts/validate-diameter-gx.py
       - name: Validate sip
         run: python scripts/validate-sip.py
       - name: Validate sdp-rtp
@@ -107,6 +111,10 @@ jobs:
         run: python -m unittest discover -s skills/protocol/diameter-epc/tests -p 'test_*.py' -v
       - name: Run diameter-ims unit tests
         run: python -m unittest discover -s skills/protocol/diameter-ims/tests -p 'test_*.py' -v
+      - name: Run diameter-ims-rx unit tests
+        run: python -m unittest discover -s skills/protocol/diameter-ims-rx/tests -p 'test_*.py' -v
+      - name: Run diameter-gx unit tests
+        run: python -m unittest discover -s skills/protocol/diameter-gx/tests -p 'test_*.py' -v
       - name: Run sip unit tests
         run: python -m unittest discover -s skills/protocol/sip/tests -p 'test_*.py' -v
       - name: Run sdp-rtp unit tests
@@ -138,6 +146,6 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s tests -p 'test_*.py' -v
       - name: Compile validation scripts
-        run: python -m compileall scripts benchmarks/golden-captures/scripts skills/protocol/core-network-pcap/scripts skills/protocol/s1ap/scripts skills/protocol/nas-eps/scripts skills/protocol/gtpv2/scripts skills/protocol/diameter-core/scripts skills/protocol/diameter-epc/scripts skills/protocol/diameter-ims/scripts skills/protocol/sip/scripts skills/domain/epc-procedures/scripts skills/protocol/ngap/scripts skills/protocol/nas-5gs/scripts skills/protocol/pfcp/scripts skills/protocol/gtpu/scripts skills/protocol/sbi-http2/scripts skills/correlation/cross-protocol-evidence/scripts skills/correlation/sdp-rtp-transport/scripts skills/domain/procedure-evidence/scripts skills/domain/5gc-registration-mobility/scripts skills/domain/5gc-pdu-session/scripts skills/domain/5gc-handover-mobility/scripts skills/orchestration/5gc-failure-boundary/scripts skills/orchestration/epc-failure-boundary/scripts skills/domain/ims-registration/scripts skills/domain/ims-media-session/scripts skills/protocol/rtp-stream/scripts
+        run: python -m compileall scripts benchmarks/golden-captures/scripts skills/protocol/core-network-pcap/scripts skills/protocol/s1ap/scripts skills/protocol/nas-eps/scripts skills/protocol/gtpv2/scripts skills/protocol/diameter-core/scripts skills/protocol/diameter-epc/scripts skills/protocol/diameter-ims/scripts skills/protocol/diameter-ims-rx/scripts skills/protocol/diameter-gx/scripts skills/protocol/sip/scripts skills/domain/epc-procedures/scripts skills/protocol/ngap/scripts skills/protocol/nas-5gs/scripts skills/protocol/pfcp/scripts skills/protocol/gtpu/scripts skills/protocol/sbi-http2/scripts skills/correlation/cross-protocol-evidence/scripts skills/correlation/sdp-rtp-transport/scripts skills/domain/procedure-evidence/scripts skills/domain/5gc-registration-mobility/scripts skills/domain/5gc-pdu-session/scripts skills/domain/5gc-handover-mobility/scripts skills/orchestration/5gc-failure-boundary/scripts skills/orchestration/epc-failure-boundary/scripts skills/domain/ims-registration/scripts skills/domain/ims-media-session/scripts skills/protocol/rtp-stream/scripts
       - name: Check committed whitespace
         run: git diff --check HEAD^ HEAD

@@ -1,0 +1,71 @@
+name: "diameter-gx"
+version: "0.1.0"
+category: protocol
+description: "Bounded Diameter Gx (TS 29.212) policy-control and PCC Rule evidence over accepted diameter-core events and transactions: Application-ID 16777238 CCR/CCA and RAR/RAA identity, capture-local IP-CAN session lifecycle observations, Charging-Rule-Install/Remove instructions, dynamic and predefined rule references, Charging-Rule-Report status and failure evidence, reviewed QoS and Flow-Information projection with capture-scoped HMAC rule and endpoint references, independent base and 3GPP Experimental-Result dimensions, and explicit non-assertion of rule enforcement, bearer establishment and media delivery."
+scope:
+  includes:
+    - "Gx Application-ID 16777238 command identity for Credit-Control (272) and Re-Auth (258)"
+    - "CC-Request-Type and CC-Request-Number evidence with bounded lifecycle interpretation"
+    - "capture-local IP-CAN session boundaries and completeness observations"
+    - "Charging-Rule-Install, Charging-Rule-Remove, dynamic Charging-Rule-Definition and predefined rule references"
+    - "Charging-Rule-Report, PCC-Rule-Status and Rule-Failure-Code evidence"
+    - "capture-local rule history with conflict, removal-without-install and report-without-install visibility"
+    - "QoS-Information, QoS-Class-Identifier, Allocation-Retention-Priority, GBR/MBR and APN-AMBR evidence"
+    - "Flow-Information direction and bounded Flow-Description parsing with capture-scoped HMAC endpoint references"
+    - "independent header-error, base Result-Code, 3GPP Experimental-Result, application-result, transaction-status and per-rule-report dimensions"
+    - "exact Diameter Core frame, occurrence and transaction provenance"
+  excludes:
+    - "Diameter base-header, AVP structure, transport association and Request/Answer correlation parsing"
+    - "Rx, Cx/Dx, Sh, Gy, Ro or other Diameter application semantics"
+    - "rule enforcement, dedicated bearer, E-RAB, NAS, RTP delivery, QoS measurement, audio or call-success verdicts"
+    - "Rx-to-Gx, Gx-to-GTPv2-C, Gx-to-S1AP/NAS or Gx-to-RTP ownership correlation"
+    - "Session-Id to SIP Call-ID joins, subscriber identity bridging or cross-capture session continuity"
+    - "publication of raw Session-Id, Subscription-Id, identity, rule name or Flow-Description values"
+dependencies:
+  required:
+    - "diameter-core >=0.1.0"
+  optional:
+    - "sdp-rtp endpoint HMAC helper (capture-scoped flow endpoint references)"
+inputs:
+  - "diameter-core event JSONL"
+  - "diameter-core transaction JSON"
+  - "optional owner-only 32-byte HMAC key and capture SHA-256"
+outputs:
+  - "Diameter Gx analysis JSON (schemas/diameter-gx-analysis.schema.json)"
+  - "Gx policy-control timeline text"
+protocols:
+  - "Diameter"
+interfaces:
+  - "Gx"
+network_functions:
+  - "PCRF"
+  - "PCEF"
+evidence_levels:
+  - "OBSERVED"
+  - "DERIVED"
+  - "INFERRED"
+  - "HYPOTHESIS"
+  - "CONFIRMED"
+upstream:
+  repository: null
+  path: null
+  commit: null
+  license: null
+  local_modifications: "Original CoreNet Protocol-layer package; no upstream material imported."
+testing:
+  fixtures:
+    - "examples/core/events.jsonl"
+    - "examples/core/transactions.json"
+  expected_results:
+    - "examples/expected/analysis.json"
+    - "examples/expected/timeline.txt"
+references:
+  - "references/standards.md"
+  - "references/commands.md"
+  - "references/avp-reference.md"
+  - "references/ip-can-session-evidence.md"
+  - "references/pcc-rule-evidence.md"
+  - "references/qos-flow-evidence.md"
+  - "references/evidence-model.md"
+  - "references/privacy.md"
+  - "references/failure-cases.md"

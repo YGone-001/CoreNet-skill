@@ -86,7 +86,8 @@ independent calls, conflicting identity, full-versus-truncated conservation, an 
 optional media stage, an empty SIP or registration inventory, deterministic replay,
 report/JSON agreement, privacy of identities and credentials, and atomic output with
 overwrite protection. The validator additionally checks the unified CLI exposes
-`--review-pack`, the nine pack files are produced including `rx-review.md`, and each
+`--review-pack`, the nine default pack files are produced including `rx-review.md`, an
+optional tenth `gx-review.md` is added only when accepted Gx evidence exists, and each
 collection satisfies `produced = published + omitted`.
 
 The `diameter-ims-rx` Protocol tests cover exact Rx Application-ID 16777236 identity,
@@ -104,6 +105,21 @@ and missing result evidence, and header E-bit independence. Flow tests cover abs
 endpoint keys, keyed capture-scoped endpoint references, and malformed Flow-Description
 without publishing raw endpoints. `scripts/validate-diameter-ims-rx.py` checks the
 standalone contract, schema, determinism and Core privacy compatibility.
+
+The `diameter-gx` Protocol tests cover exact Gx Application-ID 16777238 identity, the same
+command code under Gy, unknown Gx commands preserved without semantics, matched, open,
+response-only and ambiguous transactions, retransmissions, Command-Code and
+cross-capture rejection, and uncovered Gx events. Session tests cover initial/update/
+termination lifecycle, update without initial, termination without an answer,
+conflicting request numbers, multiple sessions and EVENT_REQUEST non-lifecycle
+handling. PCC Rule tests cover dynamic definitions, predefined rule-name and base-name
+references, removal instructions, status and failure reports, transaction success with
+a rule-specific failure, reports without an observed installation, definition conflicts
+and ambiguous ownership. AVP and QoS tests cover grouped and undecoded structure,
+wrong-vendor rejection, QCI/ARP/GBR/MBR evidence, malformed Flow-Description and
+sensitive-value redaction. Result tests cover base success and failure, unknown codes,
+dual results and header E-bit independence. `scripts/validate-diameter-gx.py` checks the
+standalone contract, schema, determinism, privacy and Diameter Core compatibility.
 
 The Rx-to-SDP/RTP association tests in `tests/test_ims_rx_correlation.py` cover exact
 flow-to-SDP endpoint matching and RTP source-stream association, endpoint mismatch,

@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import inspect
 import json
 import os
 import re
@@ -80,6 +81,7 @@ DIAMETER_EPC_ANALYZE_SCRIPT = ROOT / "skills" / "protocol" / "diameter-epc" / "s
 SIP_EXTRACT_SCRIPT = ROOT / "skills" / "protocol" / "sip" / "scripts" / "extract-sip.py"
 DIAMETER_IMS_ANALYZE_SCRIPT = ROOT / "skills" / "protocol" / "diameter-ims" / "scripts" / "analyze-diameter-ims.py"
 DIAMETER_IMS_RX_ANALYZE_SCRIPT = ROOT / "skills" / "protocol" / "diameter-ims-rx" / "scripts" / "analyze-diameter-ims-rx.py"
+DIAMETER_GX_ANALYZE_SCRIPT = ROOT / "skills" / "protocol" / "diameter-gx" / "scripts" / "analyze-diameter-gx.py"
 IMS_REGISTRATION_ANALYZE_SCRIPT = ROOT / "skills" / "domain" / "ims-registration" / "scripts" / "analyze-ims-registration.py"
 IMS_SESSION_ANALYZE_SCRIPT = ROOT / "skills" / "domain" / "ims-session" / "scripts" / "analyze-ims-session.py"
 IMS_STAGE_FAILURE_PREFIX = "IMS_"
@@ -255,6 +257,7 @@ DOMAIN_CAPABILITIES: dict[str, dict[str, Any]] = {
             "gtpv2-session-control-transaction-evidence",
             "item-scoped-bearer-context-evidence",
             "bounded-session-control-subject-analysis",
+            "diameter-gx-policy-control-and-pcc-rule-evidence",
         ],
         "entry_point": "skills/domain/epc-procedures/scripts/analyze_epc_attach.py",
         "session_entry_point": "skills/domain/epc-procedures/scripts/analyze_epc_session.py",
@@ -282,6 +285,7 @@ DOMAIN_CAPABILITIES: dict[str, dict[str, Any]] = {
             "ims-session-establishment-and-release-evidence",
             "diameter-ims-cx-dx-evidence",
             "diameter-ims-rx-evidence",
+            "diameter-gx-policy-control-and-pcc-rule-evidence",
         ],
         "entry_point": "scripts/corenet-analyze.py",
         "entry_point_available": True,
@@ -1330,6 +1334,8 @@ def build_report(
     selection_mode: str,
     selected: list[str],
     results: list[dict[str, Any]],
+    *,
+    diameter_gx: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Assemble the domain-neutral report envelope."""
     status = overall_status(results, selection_mode, selected)
@@ -1381,6 +1387,7 @@ def build_report(
             for capability in (DOMAIN_CAPABILITIES[domain] for domain in DOMAIN_ORDER)
         ],
         "domain_results": results,
+        "diameter_gx": diameter_gx,
         "overall_execution_status": status,
         "limitations": collect_limitations(results, detection, selection_mode, selected),
         "interpretation": {
@@ -1405,7 +1412,8 @@ def build_report(
                 "transaction evidence; EPC bearer lifecycle, complete ESM semantics, "
                 "cross-interface session association and global EPC boundary selection are "
                 "not implemented. IMS coverage is bounded to SIP extraction, Diameter Cx/Dx "
-                "evidence, Diameter Rx media-authorization evidence, IMS Registration and Session "
+                "evidence, Diameter Rx media-authorization evidence, Diameter Gx policy-control and "
+                "PCC Rule evidence, IMS Registration and Session "
                 "evidence, and optional offline SDP/RTP media composition with logical-call "
                 "diagnostics; SIP-to-Diameter subscriber identity bridging, Diameter charging, "
                 "IMS session modification and end-to-end IMS root-cause diagnosis are not "
@@ -1862,6 +1870,12 @@ def render_text_report(report: dict[str, Any]) -> str:
             f"  Rx              : {_value(rx.get('analysis_status'))}, "
             f"{_value(rx.get('observation_count'))} observation(s), "
             f"{_value(rx.get('flow_count'))} flow(s); an Rx success is not bearer, RTP or audio success"
+        )
+        gx = evidence.get("diameter_gx") or {}
+        lines.append(
+            f"  Gx              : {_value(gx.get('analysis_status'))}, "
+            f"{_value(gx.get('observation_count'))} observation(s), "
+            f"{_value(gx.get('rule_count'))} rule identit(ies); a Gx instruction is not rule enforcement"
         )
         lines.append(
             f"  Registration    : {_value(registration.get('analysis_status'))}, "
@@ -2619,6 +2633,31 @@ def render_text_report(report: dict[str, Any]) -> str:
             lines.append(f"    - {item}")
     if not additional_any:
         _empty(lines, "the accepted components requested no additional evidence")
+
+    diameter_gx = report.get("diameter_gx")
+    if isinstance(diameter_gx, dict):
+        _section(lines, "Diameter Gx Policy-Control Evidence")
+        lines.append(
+            f"  Gx analysis     : {_value(diameter_gx.get('analysis_status'))}, "
+            f"{_value(diameter_gx.get('observation_count'))} observation(s), "
+            f"{_value(diameter_gx.get('session_count'))} session(s), "
+            f"{_value(diameter_gx.get('rule_count'))} rule identit(ies), "
+            f"{_value(diameter_gx.get('flow_count'))} flow(s)"
+        )
+        lines.append(
+            f"  PCC instructions: install={_value(diameter_gx.get('install_instruction_count'))}, "
+            f"remove={_value(diameter_gx.get('remove_instruction_count'))}, "
+            f"failure-reports={_value(diameter_gx.get('failure_report_count'))}"
+        )
+        lines.append(
+            f"  Rule identity   : {_value(diameter_gx.get('rule_identity_status'))}; "
+            "a Gx rule instruction or 2xxx result is not rule enforcement, "
+            "dedicated-bearer establishment, user-plane delivery or call success"
+        )
+        if diameter_gx.get("error"):
+            lines.append(f"  Gx error        : {_value(diameter_gx.get('error'))}")
+        if diameter_gx.get("reused"):
+            lines.append("  Gx artifact     : reused from the accepted Diameter run in this workflow")
 
     _section(lines, "Execution Failures")
     failure_any = False
@@ -3991,7 +4030,14 @@ def _transaction_count(path: Path) -> int:
     return len(transactions) if isinstance(transactions, list) else 0
 
 
-def execute_epc_pipeline(capture: Path, work_dir: Path, case_id: str) -> dict[str, Any]:
+def execute_epc_pipeline(
+    capture: Path,
+    work_dir: Path,
+    case_id: str,
+    *,
+    gx_cache: dict[str, Any] | None = None,
+    identity_key_file: Path | None = None,
+) -> dict[str, Any]:
     """Execute the EPC chain: S1AP, NAS-EPS, GTPv2-C, Attach and session control.
 
     A protocol that is genuinely absent from the capture is not a failure. An
@@ -4231,6 +4277,32 @@ def execute_epc_pipeline(capture: Path, work_dir: Path, case_id: str) -> dict[st
             "message": scrub_free_text(exc.message),
         }
         attach_s6a_error = diameter_epc_error
+
+    diameter_gx_evidence: dict[str, Any] = {
+        "analysis_status": "NOT_RUN",
+        "observation_count": 0,
+        "session_count": 0,
+        "rule_count": 0,
+        "flow_count": 0,
+    }
+    if gx_cache is not None:
+        if diameter_event_count and diameter_events.is_file() and diameter_transactions.is_file():
+            diameter_gx_evidence = _execute_diameter_gx_stage(
+                run_dir,
+                capture,
+                diameter_events,
+                diameter_transactions,
+                identity_key_file,
+                gx_cache,
+            )
+        else:
+            diameter_gx_evidence = {
+                "analysis_status": "UNAVAILABLE_DIAMETER",
+                "observation_count": 0,
+                "session_count": 0,
+                "rule_count": 0,
+                "flow_count": 0,
+            }
 
     session_analysis: dict[str, Any] | None = None
     if gtpv2_event_count:
@@ -4642,6 +4714,7 @@ def execute_epc_pipeline(capture: Path, work_dir: Path, case_id: str) -> dict[st
         "diameter_observation_count": diameter_observation_count,
         "diameter_epc_analysis": diameter_epc_analysis,
         "diameter_epc_error": diameter_epc_error,
+        "diameter_gx_evidence": diameter_gx_evidence,
         "attach_s6a_analysis": attach_s6a_analysis,
         "attach_s6a_error": attach_s6a_error,
         "attach_s6a_report_path": str(attach_s6a_report_path) if attach_s6a_path.is_file() else None,
@@ -5466,9 +5539,21 @@ def execute_epc_domain(
     case_id: str,
     detection: dict[str, Any],
     pipeline: Callable[[Path, Path, str], dict[str, Any]],
+    *,
+    gx_cache: dict[str, Any] | None = None,
+    identity_key_file: Path | None = None,
 ) -> dict[str, Any]:
     """Run the bounded EPC Attach and session-control analyses and normalize them."""
-    payload = pipeline(capture, work_dir, case_id)
+    if gx_cache is not None:
+        payload = pipeline(
+            capture,
+            work_dir,
+            case_id,
+            gx_cache=gx_cache,
+            identity_key_file=identity_key_file,
+        )
+    else:
+        payload = pipeline(capture, work_dir, case_id)
     analysis = payload.get("analysis") or {}
     attach_s6a = payload.get("attach_s6a_analysis")
     attach_s6a_error = payload.get("attach_s6a_error")
@@ -5634,6 +5719,7 @@ def execute_epc_domain(
         "execution_status": status,
         "detection": detection,
         "unsupported_reason": None,
+        "diameter_gx_evidence": payload.get("diameter_gx_evidence"),
         "protocol_evidence": [
             {
                 "protocol": "S1AP",
@@ -5663,6 +5749,13 @@ def execute_epc_domain(
             },
         ],
         "procedure_summaries": [
+            {
+                "procedure_domain": "diameter-gx",
+                "procedure": "pcc-rule-evidence",
+                "execution_status": (payload.get("diameter_gx_evidence") or {}).get("analysis_status", "NOT_RUN"),
+                "instance_count": (payload.get("diameter_gx_evidence") or {}).get("observation_count", 0),
+                "rule_count": (payload.get("diameter_gx_evidence") or {}).get("rule_count", 0),
+            },
             {
                 "procedure_domain": "epc-procedures",
                 "procedure": "eps-attach",
@@ -6309,6 +6402,86 @@ def _ims_session_evidence(document: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
+def _execute_diameter_gx_stage(
+    run_dir: Path,
+    capture: Path,
+    events_path: Path,
+    transactions_path: Path,
+    identity_key_file: Path | None,
+    gx_cache: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Run the accepted Gx producer once per analysis run.
+
+    A shared cache prevents a second producer execution when both the EPC and
+    IMS pipelines observed the same capture. The cached evidence keeps the
+    authoritative artifact path.
+    """
+    if gx_cache is not None and gx_cache.get("executed"):
+        evidence = dict(gx_cache.get("evidence") or {})
+        evidence["reused"] = True
+        return evidence
+    output = run_dir / "diameter-gx-analysis.json"
+    timeline = run_dir / "diameter-gx-timeline.txt"
+    command = [
+        sys.executable,
+        str(DIAMETER_GX_ANALYZE_SCRIPT),
+        "--events",
+        str(events_path),
+        "--transactions",
+        str(transactions_path),
+        "--output",
+        str(output),
+        "--timeline-output",
+        str(timeline),
+        "--force",
+        "--capture-sha256",
+        capture_digest(capture),
+    ]
+    if identity_key_file is not None:
+        command.extend(["--endpoint-key-file", str(identity_key_file)])
+    code, detail = _ims_stage(command, "Diameter Gx analyzer")
+    evidence: dict[str, Any] = {
+        "analysis_status": "FAILED",
+        "observation_count": 0,
+        "session_count": 0,
+        "rule_count": 0,
+        "flow_count": 0,
+    }
+    if code == 0 and output.is_file():
+        document, error = _load_ims_json(output, "Diameter Gx analysis")
+        if error or document is None:
+            evidence["error"] = error or "Gx analysis produced no object"
+        else:
+            completeness = document.get("completeness") or {}
+            rules = document.get("rule_inventory") or {}
+            summary = rules.get("summary") or {}
+            count = int(completeness.get("observation_count") or len(document.get("observations") or []))
+            evidence = {
+                "analysis_status": "COMPLETED" if count else "NO_GX_OBSERVATIONS",
+                "observation_count": count,
+                "session_count": int(completeness.get("session_count") or 0),
+                "rule_count": int(completeness.get("rule_count") or 0),
+                "rule_identity_status": rules.get("rule_identity_status"),
+                "install_instruction_count": int(summary.get("install_instruction_count") or 0),
+                "remove_instruction_count": int(summary.get("remove_instruction_count") or 0),
+                "failure_report_count": int(summary.get("failure_report_count") or 0),
+                "qos_observation_count": int(completeness.get("qos_observation_count") or 0),
+                "flow_count": int(completeness.get("flow_count") or 0),
+                "analysis_reference": output.name,
+                "timeline_reference": timeline.name,
+                "artifact_path": str(output),
+            }
+    elif code == 3:
+        evidence["analysis_status"] = "NO_GX_OBSERVATIONS"
+        evidence["analysis_reference"] = output.name
+    else:
+        evidence["error"] = detail or f"Gx analyzer exited with {code}"
+    if gx_cache is not None and evidence["analysis_status"] in ("COMPLETED", "NO_GX_OBSERVATIONS"):
+        gx_cache["executed"] = True
+        gx_cache["evidence"] = dict(evidence)
+    return evidence
+
+
 def execute_ims_pipeline(
     capture: Path,
     work_dir: Path,
@@ -6318,6 +6491,7 @@ def execute_ims_pipeline(
     with_media: bool = False,
     offline: bool = False,
     endpoint_key_file: Path | None = None,
+    gx_cache: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute the accepted SIP, Diameter and IMS Domain components.
 
@@ -6592,6 +6766,41 @@ def execute_ims_pipeline(
             "Rx analysis was not run because accepted Diameter Core events were unavailable."
         )
 
+    diameter_gx_evidence: dict[str, Any] = {
+        "analysis_status": "NOT_RUN",
+        "observation_count": 0,
+        "session_count": 0,
+        "rule_count": 0,
+        "flow_count": 0,
+    }
+    if gx_cache is None:
+        limitations.append("Gx analysis was not requested by this execution context.")
+    elif diameter_status == "SUCCESS" and diameter_events.is_file() and diameter_transactions.is_file():
+        diameter_gx_evidence = _execute_diameter_gx_stage(
+            run_dir,
+            capture,
+            diameter_events,
+            diameter_transactions,
+            identity_key_file,
+            gx_cache,
+        )
+        if diameter_gx_evidence.get("analysis_status") == "FAILED":
+            degradation.append(
+                "Diameter Gx evidence unavailable: "
+                f"{diameter_gx_evidence.get('error') or 'Gx analyzer failed'}"
+            )
+    else:
+        diameter_gx_evidence = {
+            "analysis_status": "UNAVAILABLE_DIAMETER",
+            "observation_count": 0,
+            "session_count": 0,
+            "rule_count": 0,
+            "flow_count": 0,
+        }
+        limitations.append(
+            "Gx analysis was not run because accepted Diameter Core events were unavailable."
+        )
+
     if diameter_ims_supplied:
         registration_command.extend(["--diameter-ims", str(diameter_ims)])
 
@@ -6722,6 +6931,7 @@ endpoint_key_file=identity_key_file,
             ("Diameter extraction", diameter_status),
             ("Diameter IMS analysis", diameter_ims_evidence.get("analysis_status")),
             ("Diameter IMS Rx analysis", diameter_ims_rx_evidence.get("analysis_status")),
+            ("Diameter Gx analysis", diameter_gx_evidence.get("analysis_status")),
             ("IMS Registration", registration_status),
             ("IMS Session", session_status),
         )
@@ -6770,6 +6980,12 @@ endpoint_key_file=identity_key_file,
             "procedure_domain": "diameter-ims-rx",
             "execution_status": diameter_ims_rx_evidence.get("analysis_status", "NOT_RUN"),
             "instance_count": diameter_ims_rx_evidence.get("observation_count", 0),
+        },
+        {
+            "procedure_domain": "diameter-gx",
+            "execution_status": diameter_gx_evidence.get("analysis_status", "NOT_RUN"),
+            "instance_count": diameter_gx_evidence.get("observation_count", 0),
+            "rule_count": diameter_gx_evidence.get("rule_count", 0),
         },
         {
             "procedure_domain": "ims-registration",
@@ -6835,6 +7051,7 @@ endpoint_key_file=identity_key_file,
         "session": session_evidence,
         "diameter_ims": diameter_ims_evidence,
         "diameter_ims_rx": diameter_ims_rx_evidence,
+        "diameter_gx": diameter_gx_evidence,
         "media": media_evidence,
         "cross_protocol_association": "NOT_ESTABLISHED",
         "sip_only_observation": bool(
@@ -6879,10 +7096,22 @@ def execute_ims_domain(
     with_media: bool = False,
     offline: bool = False,
     endpoint_key_file: Path | None = None,
+    gx_cache: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute IMS and attach its evidence to the domain-neutral envelope."""
     runner = pipeline or execute_ims_pipeline
-    if with_media:
+    if gx_cache is not None:
+        payload = runner(
+            capture,
+            work_dir,
+            case_id,
+            observed,
+            with_media=with_media,
+            offline=offline,
+            endpoint_key_file=endpoint_key_file,
+            gx_cache=gx_cache,
+        )
+    elif with_media:
         payload = runner(
             capture,
             work_dir,
@@ -6938,6 +7167,9 @@ def build_domain_adapters(
     epc_pipeline: Callable[[Path, Path, str], dict[str, Any]],
     ims_pipeline: Callable[[Path, Path, str, set[str]], dict[str, Any]] | None = None,
     ims_media: dict[str, Any] | None = None,
+    *,
+    gx_cache: dict[str, Any] | None = None,
+    identity_key_file: Path | None = None,
 ) -> dict[str, DomainAdapter]:
     """Execution adapters, one per implemented domain.
 
@@ -6949,7 +7181,13 @@ def build_domain_adapters(
             capture, work_dir, case_id, detection, observed, pipeline
         ),
         DOMAIN_EPC: lambda capture, work_dir, case_id, detection, observed: execute_epc_domain(
-            capture, work_dir, case_id, detection, epc_pipeline
+            capture,
+            work_dir,
+            case_id,
+            detection,
+            epc_pipeline,
+            gx_cache=gx_cache,
+            identity_key_file=identity_key_file,
         ),
         DOMAIN_IMS: lambda capture, work_dir, case_id, detection, observed: execute_ims_domain(
             capture,
@@ -6961,6 +7199,7 @@ def build_domain_adapters(
             with_media=bool((ims_media or {}).get("enabled")),
             offline=bool((ims_media or {}).get("offline")),
             endpoint_key_file=(ims_media or {}).get("endpoint_key_file"),
+            gx_cache=gx_cache,
         ),
     }
 
@@ -6974,6 +7213,7 @@ def _build_review_pack(
     force: bool,
     *,
     overall_execution_status: str | None,
+    gx_analysis_path: Path | None = None,
 ) -> dict[str, Any]:
     """Build and publish the offline IMS evidence review pack.
 
@@ -6998,6 +7238,11 @@ def _build_review_pack(
             Path(review_sources["run_dir"]),
             capture_name=capture.name,
             capture_sha256=digest,
+            extra_artifact_paths=(
+                {"gx_analysis": gx_analysis_path}
+                if gx_analysis_path is not None and Path(gx_analysis_path).is_file()
+                else None
+            ),
         )
         files = ims_review.build_review_pack(
             sources,
@@ -7059,6 +7304,30 @@ def analyze(
     detection = detect_domains(observed)
     selection_mode, selected = resolve_selection(domains, detection)
 
+    # Gx is discovered independently of Rx and Cx/Dx. The shared cache keeps one
+    # authoritative producer execution when EPC and IMS both see Diameter. A
+    # substituted pipeline that does not accept the Gx contract keeps its legacy
+    # call shape.
+    def _accepts_gx_cache(function: Any) -> bool:
+        try:
+            return "gx_cache" in inspect.signature(function).parameters
+        except (TypeError, ValueError):
+            return False
+
+    gx_cache: dict[str, Any] | None = {} if (
+        pipeline is None
+        and epc_pipeline is None
+        and ims_pipeline is None
+        and _accepts_gx_cache(epc_pipeline_fn)
+        and _accepts_gx_cache(ims_pipeline_fn)
+    ) else None
+    gx_identity_key_file = endpoint_key_file
+    if gx_cache is not None and gx_identity_key_file is None:
+        try:
+            gx_identity_key_file = _ims_identity_key_file(work_dir, capture)
+        except OSError:
+            gx_identity_key_file = None
+
     adapters = build_domain_adapters(
         pipeline_fn,
         epc_pipeline_fn,
@@ -7068,6 +7337,8 @@ def analyze(
             "offline": bool(offline),
             "endpoint_key_file": endpoint_key_file,
         },
+        gx_cache=gx_cache,
+        identity_key_file=gx_identity_key_file,
     )
     case_id = f"capture-{digest[:12]}"
     observed_set = set(observed["protocols"])
@@ -7094,8 +7365,78 @@ def analyze(
         except AnalysisError as error:
             results.append(failed_domain_result(domain, detection[domain], error))
 
+    diameter_gx: dict[str, Any] | None = None
+    for result in results:
+        if result.get("domain") == DOMAIN_IMS:
+            candidate = (result.get("ims_evidence") or {}).get("diameter_gx")
+        elif result.get("domain") == DOMAIN_EPC:
+            candidate = result.get("diameter_gx_evidence")
+        else:
+            candidate = None
+        if isinstance(candidate, dict) and candidate.get("analysis_status") not in (None, "NOT_RUN"):
+            diameter_gx = candidate
+            break
+    if gx_cache is not None and diameter_gx is None and "Diameter" in observed_set:
+        # A Gx-bearing capture without an executed EPC or IMS pipeline still gets
+        # one bounded Gx analysis from its own accepted Diameter Core artifacts.
+        try:
+            gx_run_dir = create_run_directory(work_dir, "diameter-gx")
+            gx_events = gx_run_dir / "diameter-events.jsonl"
+            gx_trace = gx_run_dir / "diameter-trace.jsonl"
+            gx_transactions = gx_run_dir / "diameter-transactions.json"
+            if _run_component(
+                [
+                    sys.executable,
+                    str(DIAMETER_CORE_EXTRACT_SCRIPT),
+                    str(capture),
+                    "--output",
+                    str(gx_events),
+                    "--trace-output",
+                    str(gx_trace),
+                    "--force",
+                ],
+                "Diameter Core extraction",
+                allow_empty=True,
+            ) and gx_events.is_file() and _count_lines(gx_events):
+                if _run_component(
+                    [
+                        sys.executable,
+                        str(DIAMETER_CORE_CORRELATE_SCRIPT),
+                        str(gx_events),
+                        "--output",
+                        str(gx_transactions),
+                        "--force",
+                    ],
+                    "Diameter Core correlation",
+                ):
+                    diameter_gx = _execute_diameter_gx_stage(
+                        gx_run_dir,
+                        capture,
+                        gx_events,
+                        gx_transactions,
+                        gx_identity_key_file,
+                        gx_cache,
+                    )
+        except AnalysisError as error:
+            diameter_gx = {
+                "analysis_status": "FAILED",
+                "observation_count": 0,
+                "session_count": 0,
+                "rule_count": 0,
+                "flow_count": 0,
+                "error": scrub_free_text(error.message),
+            }
+
     report = build_report(
-        capture, digest, inventory_record, observed, detection, selection_mode, selected, results
+        capture,
+        digest,
+        inventory_record,
+        observed,
+        detection,
+        selection_mode,
+        selected,
+        results,
+        diameter_gx=diameter_gx,
     )
     review_sources = None
     for result in results:
@@ -7111,6 +7452,11 @@ def analyze(
             results,
             force,
             overall_execution_status=report.get("overall_execution_status"),
+            gx_analysis_path=(
+                Path(report["diameter_gx"]["artifact_path"])
+                if isinstance(report.get("diameter_gx"), dict) and report["diameter_gx"].get("artifact_path")
+                else None
+            ),
         )
     status = report["overall_execution_status"]
     publish_reports(

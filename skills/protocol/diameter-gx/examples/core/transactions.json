@@ -1,0 +1,321 @@
+{
+  "ambiguous_count": 0,
+  "capture_files": [
+    "gx-example.pcapng"
+  ],
+  "matched_count": 8,
+  "open_request_count": 2,
+  "response_only_count": 0,
+  "retransmission_count": 0,
+  "transaction_count": 10,
+  "transactions": [
+    {
+      "answer": {
+        "application_id": 16777238,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "ANSWER",
+        "end_to_end_id": 100,
+        "frame_number": 11,
+        "frame_time_epoch": "17000011.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "application_id": 16777238,
+      "command_code": 272,
+      "correlation_status": "MATCHED",
+      "correlation_strength": "STRONG",
+      "latency_seconds": "0.01",
+      "request": {
+        "application_id": 16777238,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "REQUEST",
+        "end_to_end_id": 100,
+        "frame_number": 10,
+        "frame_time_epoch": "17000010.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "response_candidates": [],
+      "transaction_reference": "diameter-tx:gx-example.pcapng:272:10.1"
+    },
+    {
+      "answer": null,
+      "application_id": 16777238,
+      "command_code": 272,
+      "correlation_status": "OPEN_REQUEST",
+      "correlation_strength": "WEAK",
+      "latency_seconds": null,
+      "request": {
+        "application_id": 16777238,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "REQUEST",
+        "end_to_end_id": 100,
+        "frame_number": 12,
+        "frame_time_epoch": "17000012.0",
+        "hop_by_hop_id": 11,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "response_candidates": [],
+      "transaction_reference": "diameter-tx:gx-example.pcapng:272:12.1"
+    },
+    {
+      "answer": {
+        "application_id": 16777238,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "ANSWER",
+        "end_to_end_id": 100,
+        "frame_number": 21,
+        "frame_time_epoch": "17000021.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "application_id": 16777238,
+      "command_code": 272,
+      "correlation_status": "MATCHED",
+      "correlation_strength": "STRONG",
+      "latency_seconds": "0.01",
+      "request": {
+        "application_id": 16777238,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "REQUEST",
+        "end_to_end_id": 100,
+        "frame_number": 20,
+        "frame_time_epoch": "17000020.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "response_candidates": [],
+      "transaction_reference": "diameter-tx:gx-example.pcapng:272:20.1"
+    },
+    {
+      "answer": {
+        "application_id": 16777238,
+        "command_code": 258,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "ANSWER",
+        "end_to_end_id": 100,
+        "frame_number": 31,
+        "frame_time_epoch": "17000031.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "application_id": 16777238,
+      "command_code": 258,
+      "correlation_status": "MATCHED",
+      "correlation_strength": "STRONG",
+      "latency_seconds": "0.01",
+      "request": {
+        "application_id": 16777238,
+        "command_code": 258,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "REQUEST",
+        "end_to_end_id": 100,
+        "frame_number": 30,
+        "frame_time_epoch": "17000030.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "response_candidates": [],
+      "transaction_reference": "diameter-tx:gx-example.pcapng:258:30.1"
+    },
+    {
+      "answer": {
+        "application_id": 16777238,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "ANSWER",
+        "end_to_end_id": 100,
+        "frame_number": 41,
+        "frame_time_epoch": "17000041.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "application_id": 16777238,
+      "command_code": 272,
+      "correlation_status": "MATCHED",
+      "correlation_strength": "STRONG",
+      "latency_seconds": "0.01",
+      "request": {
+        "application_id": 16777238,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "REQUEST",
+        "end_to_end_id": 100,
+        "frame_number": 40,
+        "frame_time_epoch": "17000040.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "response_candidates": [],
+      "transaction_reference": "diameter-tx:gx-example.pcapng:272:40.1"
+    },
+    {
+      "answer": {
+        "application_id": 16777238,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "ANSWER",
+        "end_to_end_id": 100,
+        "frame_number": 51,
+        "frame_time_epoch": "17000051.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "application_id": 16777238,
+      "command_code": 272,
+      "correlation_status": "MATCHED",
+      "correlation_strength": "STRONG",
+      "latency_seconds": "0.01",
+      "request": {
+        "application_id": 16777238,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "REQUEST",
+        "end_to_end_id": 100,
+        "frame_number": 50,
+        "frame_time_epoch": "17000050.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "response_candidates": [],
+      "transaction_reference": "diameter-tx:gx-example.pcapng:272:50.1"
+    },
+    {
+      "answer": {
+        "application_id": 16777238,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "ANSWER",
+        "end_to_end_id": 100,
+        "frame_number": 61,
+        "frame_time_epoch": "17000061.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "application_id": 16777238,
+      "command_code": 272,
+      "correlation_status": "MATCHED",
+      "correlation_strength": "STRONG",
+      "latency_seconds": "0.01",
+      "request": {
+        "application_id": 16777238,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "REQUEST",
+        "end_to_end_id": 100,
+        "frame_number": 60,
+        "frame_time_epoch": "17000060.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "response_candidates": [],
+      "transaction_reference": "diameter-tx:gx-example.pcapng:272:60.1"
+    },
+    {
+      "answer": null,
+      "application_id": 16777238,
+      "command_code": 272,
+      "correlation_status": "OPEN_REQUEST",
+      "correlation_strength": "WEAK",
+      "latency_seconds": null,
+      "request": {
+        "application_id": 16777238,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "REQUEST",
+        "end_to_end_id": 100,
+        "frame_number": 70,
+        "frame_time_epoch": "17000070.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "response_candidates": [],
+      "transaction_reference": "diameter-tx:gx-example.pcapng:272:70.1"
+    },
+    {
+      "answer": {
+        "application_id": 16777238,
+        "command_code": 300,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "ANSWER",
+        "end_to_end_id": 100,
+        "frame_number": 81,
+        "frame_time_epoch": "17000081.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "application_id": 16777238,
+      "command_code": 300,
+      "correlation_status": "MATCHED",
+      "correlation_strength": "STRONG",
+      "latency_seconds": "0.01",
+      "request": {
+        "application_id": 16777238,
+        "command_code": 300,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "REQUEST",
+        "end_to_end_id": 100,
+        "frame_number": 80,
+        "frame_time_epoch": "17000080.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "response_candidates": [],
+      "transaction_reference": "diameter-tx:gx-example.pcapng:300:80.1"
+    },
+    {
+      "answer": {
+        "application_id": 4,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "ANSWER",
+        "end_to_end_id": 100,
+        "frame_number": 91,
+        "frame_time_epoch": "17000091.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "application_id": 4,
+      "command_code": 272,
+      "correlation_status": "MATCHED",
+      "correlation_strength": "STRONG",
+      "latency_seconds": "0.01",
+      "request": {
+        "application_id": 4,
+        "command_code": 272,
+        "destination_endpoint": "10.2.0.2:3868",
+        "direction": "REQUEST",
+        "end_to_end_id": 100,
+        "frame_number": 90,
+        "frame_time_epoch": "17000090.0",
+        "hop_by_hop_id": 10,
+        "message_occurrence": 1,
+        "source_endpoint": "10.2.0.1:40000"
+      },
+      "response_candidates": [],
+      "transaction_reference": "diameter-tx:gx-example.pcapng:272:90.1"
+    }
+  ]
+}

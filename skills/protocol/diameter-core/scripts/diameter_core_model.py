@@ -8,6 +8,7 @@ telecom procedure semantics.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -27,7 +28,7 @@ EXIT_TSHARK_FAILURE = 5
 EXIT_OUTPUT_FAILURE = 6
 
 MAX_AVPS = 128
-MAX_AVP_DEPTH = 4
+MAX_AVP_DEPTH = 5
 MAX_AVP_INPUT_NODES = 4096
 MAX_AVP_INPUT_DEPTH = 64
 
@@ -81,6 +82,7 @@ THREEGPP_VENDOR_ID = 10415
 
 BASE_AVP_NAMES = {
     1: "User-Name",
+    258: "Auth-Application-Id",
     260: "Vendor-Specific-Application-Id",
     263: "Session-Id",
     264: "Origin-Host",
@@ -89,6 +91,8 @@ BASE_AVP_NAMES = {
     268: "Result-Code",
     277: "Auth-Session-State",
     278: "Origin-State-Id",
+    285: "Re-Auth-Request-Type",
+    295: "Termination-Cause",
     279: "Failed-AVP",
     283: "Destination-Realm",
     284: "Proxy-Info",
@@ -96,6 +100,10 @@ BASE_AVP_NAMES = {
     296: "Origin-Realm",
     297: "Experimental-Result",
     298: "Experimental-Result-Code",
+    415: "CC-Request-Number",
+    416: "CC-Request-Type",
+    432: "Rating-Group",
+    439: "Service-Identifier",
 }
 
 THREEGPP_AVP_NAMES = {
@@ -127,7 +135,35 @@ THREEGPP_AVP_NAMES = {
     528: "MPS-Identifier",
     444: "Subscription-Id-Data",
     628: "Supported-Features",
+    1000: "Bearer-Usage",
+    1001: "Charging-Rule-Install",
+    1002: "Charging-Rule-Remove",
+    1003: "Charging-Rule-Definition",
+    1004: "Charging-Rule-Base-Name",
+    1005: "Charging-Rule-Name",
+    1006: "Event-Trigger",
+    1008: "Offline",
+    1009: "Online",
+    1010: "Precedence",
+    1016: "QoS-Information",
+    1018: "Charging-Rule-Report",
+    1019: "PCC-Rule-Status",
+    1020: "Bearer-Identifier",
+    1023: "Bearer-Control-Mode",
+    1025: "Guaranteed-Bitrate-DL",
+    1026: "Guaranteed-Bitrate-UL",
+    1027: "IP-CAN-Type",
+    1028: "QoS-Class-Identifier",
+    1031: "Rule-Failure-Code",
     1032: "RAT-Type",
+    1034: "Allocation-Retention-Priority",
+    1040: "APN-Aggregate-Max-Bitrate-DL",
+    1041: "APN-Aggregate-Max-Bitrate-UL",
+    1046: "Priority-Level",
+    1047: "Pre-emption-Capability",
+    1048: "Pre-emption-Vulnerability",
+    1058: "Flow-Information",
+    1080: "Flow-Direction",
     1400: "Subscription-Data",
     1405: "ULR-Flags",
     1407: "Visited-PLMN-Id",
@@ -138,7 +174,27 @@ THREEGPP_AVP_NAMES = {
 }
 
 BASE_GROUPED_AVP_CODES = {260, 279, 284, 297}
-THREEGPP_GROUPED_AVP_CODES = {443, 502, 510, 517, 519, 526, 628, 1400, 1408, 1409, 1413, 1414}
+THREEGPP_GROUPED_AVP_CODES = {
+    443,
+    502,
+    510,
+    517,
+    519,
+    526,
+    628,
+    1001,
+    1002,
+    1003,
+    1016,
+    1018,
+    1034,
+    1058,
+    1400,
+    1408,
+    1409,
+    1413,
+    1414,
+}
 
 # Reviewed 3GPP AVPs whose scalar value may be projected to a downstream Skill for
 # internal association. The public `value` field stays redacted; the projection is
@@ -158,10 +214,32 @@ THREEGPP_REVIEWED_VALUE_CODES = {
     521: "INTEGER",  # RR-Bandwidth
     522: "INTEGER",  # RS-Bandwidth
     527: "INTEGER",  # Service-Info-Status
+    1000: "INTEGER",  # Bearer-Usage
+    1004: "STRING",  # Charging-Rule-Base-Name
+    1005: "STRING",  # Charging-Rule-Name
+    1006: "INTEGER",  # Event-Trigger
+    1008: "INTEGER",  # Offline
+    1009: "INTEGER",  # Online
+    1010: "INTEGER",  # Precedence
+    1019: "INTEGER",  # PCC-Rule-Status
+    1025: "INTEGER",  # Guaranteed-Bitrate-DL
+    1026: "INTEGER",  # Guaranteed-Bitrate-UL
+    1027: "INTEGER",  # IP-CAN-Type
+    1028: "INTEGER",  # QoS-Class-Identifier
+    1031: "INTEGER",  # Rule-Failure-Code
+    1040: "INTEGER",  # APN-Aggregate-Max-Bitrate-DL
+    1041: "INTEGER",  # APN-Aggregate-Max-Bitrate-UL
+    1046: "INTEGER",  # Priority-Level
+    1047: "INTEGER",  # Pre-emption-Capability
+    1048: "INTEGER",  # Pre-emption-Vulnerability
+    1080: "INTEGER",  # Flow-Direction
 }
 
 BASE_SENSITIVE_AVP_CODES = {1, 2, 3, 27, 28, 29, 79, 102}
-THREEGPP_SENSITIVE_AVP_CODES = {443, 444, 1408, 1409, 1413, 1414}
+# Flow-Description (507) and the rule-name AVPs (1004/1005) are privacy-sensitive:
+# the public `value` field is redacted, while the additive `reviewed_value`
+# projection remains available only for internal downstream association.
+THREEGPP_SENSITIVE_AVP_CODES = {443, 444, 507, 1004, 1005, 1408, 1409, 1413, 1414}
 SENSITIVE_AVP_CODES = BASE_SENSITIVE_AVP_CODES | THREEGPP_SENSITIVE_AVP_CODES
 SENSITIVE_NAME_MARKERS = (
     "user-name",
@@ -178,18 +256,26 @@ SENSITIVE_NAME_MARKERS = (
     "kasme",
 )
 
-BASE_SAFE_VALUE_CODES = {264, 265, 266, 268, 277, 278, 283, 293, 296, 298}
-BASE_INTEGER_VALUE_CODES = {266, 268, 277, 278, 298}
+BASE_SAFE_VALUE_CODES = {258, 264, 265, 266, 268, 277, 278, 283, 293, 296, 298, 415, 416, 432, 439}
+BASE_INTEGER_VALUE_CODES = {258, 266, 268, 277, 278, 298, 415, 416, 432, 439}
 
 # Base AVPs whose scalar value is required for bounded application semantics. The
 # public `value` field stays unchanged; the additive projection mirrors the 3GPP
 # reviewed-value contract and is never republished in a user-facing report.
 BASE_REVIEWED_VALUE_CODES = {
+    263: "STRING",  # Session-Id (internal session grouping; never republished)
     285: "INTEGER",  # Re-Auth-Request-Type
     295: "INTEGER",  # Termination-Cause
+    415: "INTEGER",  # CC-Request-Number
+    416: "INTEGER",  # CC-Request-Type
+    432: "INTEGER",  # Rating-Group
+    439: "INTEGER",  # Service-Identifier
 }
 
 SENSITIVE_VALUE_PATTERN = re.compile(r"^(?:[0-9]{10,16}|[0-9a-fA-F]{16,})$")
+
+# Reviewed values that must never appear verbatim in an intermediate artifact.
+HASH_ONLY_REVIEWED_VALUE_CODES = {263, 1004, 1005}
 
 
 def avp_identity(code: int | None, vendor_id: int | None, vendor_specific: bool) -> dict[str, Any]:
@@ -432,7 +518,17 @@ def _reviewed_value(
         return None, None
     if kind == "INTEGER":
         number = _int_text(raw)
+        if number is None:
+            # Some dissectors render an enumerated integer as "NAME (value)".
+            decorated = re.search(r"\((?P<value>-?[0-9]+)\)\s*$", raw)
+            if decorated is not None:
+                number = _int_text(decorated.group("value"))
         return (number, "INTEGER") if number is not None else (None, None)
+    if code in HASH_ONLY_REVIEWED_VALUE_CODES:
+        # Session-Id and rule names may embed or reveal subscriber/operator
+        # identity. The intermediate projection is a stable digest only, so a
+        # downstream Skill can group identities without retaining the raw value.
+        return hashlib.sha256(raw.encode("utf-8", "surrogatepass")).hexdigest(), "STRING"
     return raw, "STRING"
 
 
