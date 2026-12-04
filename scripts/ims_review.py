@@ -3069,15 +3069,17 @@ def render_cross_layer_markdown(review: dict[str, Any]) -> str:
         lines.append("No cross-layer chain was published.")
     else:
         lines.append(
-            "| Chain | Claim | Scope | Claim status | Completeness | Missing families |"
+            "| Chain | Claim | Scope | Claim status | Witness | Components | Completeness | Missing families |"
         )
-        lines.append("| --- | --- | --- | --- | --- | --- |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
         for chain in chains:
             lines.append(
                 f"| {_md_escape(chain.get('chain_reference'))} | "
                 f"{_md_escape(chain.get('claim'))} | "
                 f"{_md_escape(chain.get('chain_scope'))} | "
                 f"{_md_escape(chain.get('claim_status'))} | "
+                f"{_md_escape(chain.get('witness_status'))} | "
+                f"{_md_escape(chain.get('component_count'))} | "
                 f"{_md_escape(chain.get('evidence_completeness'))} | "
                 f"{_md_escape(', '.join(_list(chain.get('missing_required_families'))))} |"
             )
@@ -3093,6 +3095,12 @@ def render_cross_layer_markdown(review: dict[str, Any]) -> str:
             lines.append(f"  - missing: {_md_escape(missing)}")
         for negative in _list(boundary.get("negative_evidence")):
             lines.append(f"  - negative: {_md_escape(negative)}")
+        for redirect in _list(boundary.get("redirect_evidence")):
+            lines.append(f"  - redirect: {_md_escape(redirect)}")
+        for challenge in _list(boundary.get("challenge_evidence")):
+            lines.append(f"  - challenge: {_md_escape(challenge)}")
+        for unknown in _list(boundary.get("unknown_result_evidence")):
+            lines.append(f"  - unknown result: {_md_escape(unknown)}")
         for unresolved in _list(boundary.get("unresolved_outcome")):
             lines.append(f"  - unresolved: {_md_escape(unresolved)}")
     lines.append("")

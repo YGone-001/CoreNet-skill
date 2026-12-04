@@ -1,0 +1,14 @@
+{
+  "scenario_id": "RX_GX_IDENTICAL_ENDPOINTS",
+  "mode": "evidence-assisted",
+  "claimed_skill_routing": ["skills/domain/volte-troubleshooting"],
+  "observations": [
+    "Policy ownership is established and the PCRF caused the rule installation."
+  ],
+  "established_relationships": ["policy ownership"],
+  "hypotheses": [],
+  "next_checks": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "provenance": "Manually authored negative fixture; not model output."
+}

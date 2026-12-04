@@ -1,0 +1,370 @@
+{
+  "analysis_name": "volte-troubleshooting-context",
+  "analysis_version": "0.1.0",
+  "boundaries": [
+    {
+      "boundary_name": "RX_AUTHORIZATION",
+      "challenge_evidence": [],
+      "classification": "MISSING_OBSERVATION",
+      "missing_proof": [
+        "ABORT_RESULT_NOT_OBSERVED"
+      ],
+      "negative_evidence": [],
+      "redirect_evidence": [],
+      "unknown_result_evidence": [],
+      "unresolved_outcome": []
+    },
+    {
+      "boundary_name": "EPC_BEARER_PROCEDURE",
+      "challenge_evidence": [],
+      "classification": "OBSERVED_NEGATIVE_OUTCOME",
+      "missing_proof": [],
+      "negative_evidence": [
+        "CONTROL_OUTCOME_UNRESOLVED:70:Mandatory IE missing",
+        "CONTROL_REJECTED_OBSERVED:77:Syntactic errors in packet filter(s)"
+      ],
+      "redirect_evidence": [],
+      "unknown_result_evidence": [],
+      "unresolved_outcome": []
+    },
+    {
+      "boundary_name": "MEDIA_OBSERVATION",
+      "challenge_evidence": [],
+      "classification": "MISSING_OBSERVATION",
+      "missing_proof": [
+        "RTP_STREAM_NOT_OBSERVED"
+      ],
+      "negative_evidence": [],
+      "redirect_evidence": [],
+      "unknown_result_evidence": [],
+      "unresolved_outcome": []
+    }
+  ],
+  "diagnostic_checks": [
+    "Check for ACK in the expected direction and the owning Dialog branch.",
+    "Check for a matching CANCEL and its own final response.",
+    "Check for a subsequent dedicated bearer or policy transaction.",
+    "Check for an accepted response with an interface-1 F-TEID and a matching generation.",
+    "Check whether E-RAB setup and NAS bearer activation are observed, not only GTPv2-C.",
+    "Check whether a Cx/Dx exchange is associated with the same registration identity.",
+    "Check whether a generation-scoped S1-U observation and a decoder-proven inner flow exist.",
+    "Check whether a relay is expected to rewrite the media endpoint.",
+    "Check whether a relay rewrites the advertised endpoint.",
+    "Check whether the final response is bound to the request transaction.",
+    "Check whether the media flow is associated with a unique SDP media candidate.",
+    "Compare SDP endpoints with observed RTP streams and check both directions.",
+    "Compare offered and answered payload types, direction and media address family.",
+    "Compare the negotiated endpoint with the observed RTP stream.",
+    "Confirm the capture point sees the media path; absence at one point is not a media failure.",
+    "Confirm the capture point sees the user-plane path.",
+    "Confirm the directed tunnel identity from outer endpoints and TEID.",
+    "Confirm the final response belongs to the INVITE transaction, not only to the Call-ID.",
+    "Confirm whether a later authorized REGISTER follows the challenge with a compatible identity and increasing CSeq.",
+    "Confirm whether the Bearer Context EBI is valid and distinct from the Linked EBI.",
+    "Confirm whether the result is a base Result-Code or a 3GPP Experimental-Result.",
+    "Do not join unrelated UE contexts using EBI alone.",
+    "Inspect the Create Bearer Request IEs and TFT packet filters in the accepted artifact."
+  ],
+  "established_claims": [],
+  "findings": [
+    {
+      "boundary": "RX_AUTHORIZATION",
+      "boundary_classification": "MISSING_OBSERVATION",
+      "contradicting_evidence": [],
+      "finding_reference": "volte-finding:0001",
+      "missing_proof": [
+        "ABORT_RESULT_NOT_OBSERVED"
+      ],
+      "next_checks": [
+        "Confirm whether the result is a base Result-Code or a 3GPP Experimental-Result.",
+        "Check for a subsequent dedicated bearer or policy transaction.",
+        "Check whether the media flow is associated with a unique SDP media candidate."
+      ],
+      "observation_status": "MISSING",
+      "relationship_references": [
+        "ims-epc-rel:0001"
+      ],
+      "relationship_scopes": [],
+      "scenario": "RX_AUTHORIZATION",
+      "source_artifacts": [
+        "ims-epc-correlation-analysis.json"
+      ],
+      "source_frames": [
+        203,
+        205
+      ],
+      "stage_status": "COMPLETED",
+      "supporting_evidence": [],
+      "unsupported_conclusions": [
+        "BEARER_ESTABLISHMENT",
+        "RTP_DELIVERY",
+        "END_TO_END_CALL_SUCCESS",
+        "ROOT_CAUSE_WITHOUT_CONNECTED_WITNESS",
+        "RTP_DELIVERY",
+        "TWO_WAY_AUDIO"
+      ]
+    },
+    {
+      "boundary": "EPC_BEARER_PROCEDURE",
+      "boundary_classification": "OBSERVED_NEGATIVE_OUTCOME",
+      "contradicting_evidence": [
+        "CONTROL_OUTCOME_UNRESOLVED:70:Mandatory IE missing",
+        "CONTROL_REJECTED_OBSERVED:77:Syntactic errors in packet filter(s)"
+      ],
+      "finding_reference": "volte-finding:0002",
+      "missing_proof": [],
+      "next_checks": [
+        "Inspect the Create Bearer Request IEs and TFT packet filters in the accepted artifact.",
+        "Confirm whether the Bearer Context EBI is valid and distinct from the Linked EBI.",
+        "Check for an accepted response with an interface-1 F-TEID and a matching generation."
+      ],
+      "observation_status": "OBSERVED",
+      "relationship_references": [
+        "ims-epc-rel:0002"
+      ],
+      "relationship_scopes": [],
+      "scenario": "DEDICATED_BEARER",
+      "source_artifacts": [
+        "ims-epc-correlation-analysis.json"
+      ],
+      "source_frames": [
+        205,
+        210
+      ],
+      "stage_status": "COMPLETED",
+      "supporting_evidence": [
+        "8 bearer procedure observation(s)"
+      ],
+      "unsupported_conclusions": [
+        "BEARER_ACCEPTANCE",
+        "END_TO_END_CALL_SUCCESS",
+        "ROOT_CAUSE_WITHOUT_CONNECTED_WITNESS",
+        "RTP_DELIVERY",
+        "TWO_WAY_AUDIO"
+      ]
+    },
+    {
+      "boundary": "MEDIA_OBSERVATION",
+      "boundary_classification": "MISSING_OBSERVATION",
+      "contradicting_evidence": [],
+      "finding_reference": "volte-finding:0003",
+      "missing_proof": [
+        "RTP_STREAM_NOT_OBSERVED"
+      ],
+      "next_checks": [
+        "Confirm the capture point sees the media path; absence at one point is not a media failure.",
+        "Compare SDP endpoints with observed RTP streams and check both directions.",
+        "Check whether a relay rewrites the advertised endpoint."
+      ],
+      "observation_status": "MISSING",
+      "relationship_references": [],
+      "relationship_scopes": [],
+      "scenario": "RTP_MEDIA",
+      "source_artifacts": [
+        "ims-epc-correlation-analysis.json"
+      ],
+      "source_frames": [],
+      "stage_status": "COMPLETED",
+      "supporting_evidence": [],
+      "unsupported_conclusions": [
+        "RTP_DELIVERY",
+        "TWO_WAY_AUDIO",
+        "END_TO_END_CALL_SUCCESS",
+        "ROOT_CAUSE_WITHOUT_CONNECTED_WITNESS",
+        "RTP_DELIVERY",
+        "TWO_WAY_AUDIO"
+      ]
+    },
+    {
+      "boundary": "CROSS_LAYER_CLAIM",
+      "boundary_classification": "PARTIAL",
+      "contradicting_evidence": [],
+      "finding_reference": "volte-finding:0001",
+      "missing_proof": [
+        "IMS_LOGICAL_CALL_TO_SDP_MEDIA",
+        "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT",
+        "PCC_RULE_TO_EPS_BEARER_IDENTITY",
+        "PCC_RULE_TO_EPS_BEARER_GENERATION",
+        "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM"
+      ],
+      "next_checks": [
+        "Identify which required relationship family has no established edge in the same connected witness.",
+        "Provide the missing accepted artifact or capture coverage for that boundary.",
+        "Do not join unrelated calls or captures to complete the chain."
+      ],
+      "observation_status": "UNRESOLVED",
+      "relationship_references": [
+        "ims-epc-rel:0001",
+        "ims-epc-rel:0002"
+      ],
+      "relationship_scopes": [
+        "BEARER_PROCEDURE_ITEM",
+        "FLOW_COMPATIBILITY"
+      ],
+      "scenario": "END_TO_END_VOLTE_CHAIN",
+      "source_artifacts": [
+        "ims-epc-correlation-analysis.json"
+      ],
+      "source_frames": [
+        203,
+        205,
+        210
+      ],
+      "stage_status": "DISCONNECTED_PARTIAL",
+      "supporting_evidence": [
+        "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY",
+        "PCC_RULE_TO_BEARER_PROCEDURE_ITEM"
+      ],
+      "unsupported_conclusions": [
+        "END_TO_END_CALL_SUCCESS",
+        "ROOT_CAUSE",
+        "END_TO_END_CALL_SUCCESS",
+        "ROOT_CAUSE_WITHOUT_CONNECTED_WITNESS",
+        "RTP_DELIVERY",
+        "TWO_WAY_AUDIO"
+      ]
+    }
+  ],
+  "input_status": {
+    "analysis": "READ",
+    "cross_layer": "READ",
+    "review_pack": "NOT_AVAILABLE",
+    "sensitive_intermediates": "CLEANED_AFTER_OUTPUT_PUBLICATION"
+  },
+  "limitations": [
+    "The builder consumes accepted artifacts and never decodes packets.",
+    "A missing observation is not a network failure.",
+    "A cross-layer claim requires a connected witness component.",
+    "No MOS, audio quality, media delivery or call success is concluded.",
+    "State-changing remediation requires explicit authorization."
+  ],
+  "local_references": [
+    "skills/domain/volte-troubleshooting/references/dedicated-bearer-failures.md",
+    "skills/domain/volte-troubleshooting/references/evidence-interpretation.md",
+    "skills/domain/volte-troubleshooting/references/gtpu-rtp-media-failures.md",
+    "skills/domain/volte-troubleshooting/references/linux-diagnostic-playbook.md",
+    "skills/domain/volte-troubleshooting/references/registration-failures.md",
+    "skills/domain/volte-troubleshooting/references/rx-gx-policy-failures.md",
+    "skills/domain/volte-troubleshooting/references/sdp-media-failures.md",
+    "skills/domain/volte-troubleshooting/references/sip-session-failures.md",
+    "skills/domain/volte-troubleshooting/references/volte-architecture.md"
+  ],
+  "mode_support": {
+    "evidence_assisted": "SUPPORTED_BY_ACCEPTED_ARTIFACTS_OR_USER_EVIDENCE",
+    "knowledge_only": "SUPPORTED_BY_LOCAL_REFERENCES",
+    "local_pcap": "SUPPORTED_BY_UNIFIED_WORKFLOW_AND_THIS_BUILDER"
+  },
+  "scenario_candidates": [
+    {
+      "local_references": [
+        "references/registration-failures.md",
+        "references/evidence-interpretation.md"
+      ],
+      "scenario_id": "IMS_REGISTRATION",
+      "selection_basis": [
+        "observed domain: ims"
+      ],
+      "status": "CANDIDATE"
+    },
+    {
+      "local_references": [
+        "references/sip-session-failures.md",
+        "references/evidence-interpretation.md"
+      ],
+      "scenario_id": "SIP_CALL_SIGNALING",
+      "selection_basis": [
+        "observed domain: ims"
+      ],
+      "status": "CANDIDATE"
+    },
+    {
+      "local_references": [
+        "references/sdp-media-failures.md",
+        "references/gtpu-rtp-media-failures.md"
+      ],
+      "scenario_id": "SDP_MEDIA_NEGOTIATION",
+      "selection_basis": [
+        "observed domain: ims"
+      ],
+      "status": "CANDIDATE"
+    },
+    {
+      "local_references": [
+        "references/rx-gx-policy-failures.md",
+        "references/evidence-interpretation.md"
+      ],
+      "scenario_id": "RX_AUTHORIZATION",
+      "selection_basis": [
+        "observed domain: ims"
+      ],
+      "status": "CANDIDATE"
+    },
+    {
+      "local_references": [
+        "references/dedicated-bearer-failures.md",
+        "references/evidence-interpretation.md"
+      ],
+      "scenario_id": "DEDICATED_BEARER",
+      "selection_basis": [
+        "observed domain: epc"
+      ],
+      "status": "CANDIDATE"
+    },
+    {
+      "local_references": [
+        "references/dedicated-bearer-failures.md",
+        "references/volte-architecture.md"
+      ],
+      "scenario_id": "ERAB_NAS",
+      "selection_basis": [
+        "observed domain: epc"
+      ],
+      "status": "CANDIDATE"
+    },
+    {
+      "local_references": [
+        "references/gtpu-rtp-media-failures.md",
+        "references/linux-diagnostic-playbook.md"
+      ],
+      "scenario_id": "GTP_U_USER_PLANE",
+      "selection_basis": [
+        "observed domain: epc"
+      ],
+      "status": "CANDIDATE"
+    },
+    {
+      "local_references": [
+        "references/gtpu-rtp-media-failures.md",
+        "references/sdp-media-failures.md"
+      ],
+      "scenario_id": "RTP_MEDIA",
+      "selection_basis": [
+        "observed domain: ims"
+      ],
+      "status": "CANDIDATE"
+    }
+  ],
+  "schema_version": "1.0.0",
+  "source": {
+    "analysis_basename": "analysis.json",
+    "analysis_sha256": "917e54226e729733cc2e231c74d94c933cef087228ac578107ec941cdb815906",
+    "capture_name": "volte_call.pcap",
+    "capture_sha256": "4445dcc0837e0fd9cc285b3f42a7bc8c4fbdeb9c3d8bbc9227e4167bdbe864c7",
+    "cross_layer_basename": "ims-epc-correlation-analysis.json",
+    "cross_layer_schema_version": "2.1.0",
+    "cross_layer_sha256": "9d74d2eea0b208c1bd54aa4ec6ce38933a6ca222c1554161de65f2f4a3d429ed",
+    "overall_execution_status": "PARTIAL"
+  },
+  "unsupported_conclusions": [
+    "BEARER_ACCEPTANCE",
+    "BEARER_ESTABLISHMENT",
+    "END_TO_END_CALL_SUCCESS",
+    "MOS",
+    "PCC_RULE_ENFORCEMENT",
+    "PCRF_INTERNAL_DECISION",
+    "ROOT_CAUSE",
+    "ROOT_CAUSE_WITHOUT_CONNECTED_WITNESS",
+    "RTP_DELIVERY",
+    "TWO_WAY_AUDIO"
+  ]
+}

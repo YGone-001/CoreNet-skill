@@ -76,8 +76,16 @@ def executable_sources() -> list[Path]:
     for pattern in ("scripts/*.py", "skills/**/scripts/*.py"):
         sources.extend(ROOT.glob(pattern))
     own = Path(__file__).resolve()
+    # Validator modules declare the forbidden-token vocabulary itself; they are
+    # development tooling, not supported runtime entrypoints.
     return sorted(
-        {path for path in sources if path.is_file() and path.resolve() != own}
+        {
+            path
+            for path in sources
+            if path.is_file()
+            and path.resolve() != own
+            and not path.name.startswith("validate-")
+        }
     )
 
 

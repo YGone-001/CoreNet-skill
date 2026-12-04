@@ -115,6 +115,21 @@ preserves knowledge-only capability. The operating contract is
 [docs/IMS-EPC-EVIDENCE-KNOWLEDGE.md](IMS-EPC-EVIDENCE-KNOWLEDGE.md). TShark is the only
 external executable dependency and operates only as the local dissector.
 
+## VoLTE troubleshooting Domain Skill
+
+`skills/domain/volte-troubleshooting` is a Domain-layer composition. It consumes
+accepted SIP, SDP, RTP, Diameter, EPC and cross-layer evidence and local
+references; it owns no packet decoding, no protocol state machine, no
+cross-layer relationship construction and no replacement verdict. It supports
+knowledge-only, evidence-assisted and local-PCAP modes and publishes scoped
+findings with source frames, missing proof, hypotheses, discriminating checks and
+unsupported conclusions. A cross-layer claim is accepted only through a
+connected witness component. The deterministic context builder consumes
+`analysis.json` and the retained cross-layer artifact, so it remains usable after
+default sensitive-intermediate cleanup. See
+[OFFLINE-AGENT.md](OFFLINE-AGENT.md) and
+[IMS-EPC-EVIDENCE-KNOWLEDGE.md](IMS-EPC-EVIDENCE-KNOWLEDGE.md).
+
 ## Offline IMS evidence review pack
 
 `scripts/ims_review.py` is an application-level review layer, not a Skill layer. It

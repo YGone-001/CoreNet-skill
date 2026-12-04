@@ -29,9 +29,9 @@ from typing import Any
 import ims_rx_correlation
 
 ANALYSIS_NAME = "ims-epc-correlation"
-ANALYSIS_VERSION = "2.0.0"
-SCHEMA_VERSION = "2.0.0"
-SUPPORTED_SCHEMA_VERSIONS = ("2.0.0",)
+ANALYSIS_VERSION = "2.1.0"
+SCHEMA_VERSION = "2.1.0"
+SUPPORTED_SCHEMA_VERSIONS = ("2.0.0", "2.1.0")
 
 RELATIONSHIP_SCOPE_COMPATIBILITY = "FLOW_COMPATIBILITY"
 RELATIONSHIP_SCOPE_PROCEDURE = "BEARER_PROCEDURE_ITEM"
@@ -70,6 +70,17 @@ STATUS_INVALID_SOURCE = "INVALID_SOURCE"
 RX_TO_GX_DIRECTION = {"in": "UPLINK", "out": "DOWNLINK"}
 # TFT packet-filter direction uses the same bearer-relative sense.
 TFT_TO_GX_DIRECTION = {"DOWNLINK": "DOWNLINK", "UPLINK": "UPLINK"}
+
+# EPS bearer identity value domain. The conventional identity is a four-bit
+# field: 0 means unassigned and 1-15 is the allocated space. A larger value is
+# never a conventional identity; it is only considered when the upstream
+# artifact explicitly declares an extended identity context, and this producer
+# does not implement extended-identity support.
+EBI_DOMAIN_UNASSIGNED = "UNASSIGNED"
+EBI_DOMAIN_CONVENTIONAL = "CONVENTIONAL_4BIT"
+EBI_DOMAIN_OUT_OF_RANGE = "OUT_OF_RANGE"
+EBI_DOMAIN_EXTENDED_DECLARED = "EXTENDED_DECLARED"
+EBI_DOMAIN_INVALID = "INVALID"
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -1222,15 +1233,35 @@ def _build_gx_bearer_relationships(
 
         # 3. Assigned dedicated bearer identity: only a valid Bearer Context EBI.
         ebi = _int(item.get("ebi"))
+        extended_declared = bool(
+            item.get("ebi_domain") == "EXTENDED"
+            or item.get("extended_ebi") is True
+            or item.get("extended_ebi_capability_observed") is True
+        )
+        if ebi is None or ebi < 0:
+            ebi_domain = EBI_DOMAIN_INVALID
+        elif ebi == 0:
+            ebi_domain = EBI_DOMAIN_UNASSIGNED
+        elif 1 <= ebi <= 15:
+            ebi_domain = EBI_DOMAIN_CONVENTIONAL
+        elif extended_declared:
+            ebi_domain = EBI_DOMAIN_EXTENDED_DECLARED
+        else:
+            ebi_domain = EBI_DOMAIN_OUT_OF_RANGE
         ebi_valid = (
             isinstance(item.get("ebi_valid"), bool)
             and item.get("ebi_valid") is True
-            and ebi is not None
-            and 1 <= ebi <= 15
+            and ebi_domain == EBI_DOMAIN_CONVENTIONAL
         )
         if not identity_compatible:
             identity_status = STATUS_INVALID_SOURCE
             identity_reason = "CAPTURE_OR_KEY_DOMAIN_INCOMPATIBLE"
+        elif ebi_domain == EBI_DOMAIN_EXTENDED_DECLARED:
+            identity_status = STATUS_UNSUPPORTED
+            identity_reason = "EXTENDED_EBI_NOT_SUPPORTED"
+        elif ebi_domain == EBI_DOMAIN_OUT_OF_RANGE:
+            identity_status = STATUS_NOT_OBSERVED
+            identity_reason = "BEARER_CONTEXT_EBI_OUT_OF_RANGE"
         elif not ebi_valid:
             identity_status = STATUS_NOT_OBSERVED
             identity_reason = "BEARER_CONTEXT_EBI_NOT_ASSIGNED"
@@ -1254,6 +1285,9 @@ def _build_gx_bearer_relationships(
             {
                 "bearer_context_ebi": ebi,
                 "bearer_context_ebi_valid": ebi_valid,
+                "ebi_value_domain": ebi_domain,
+                "extended_identity_declared": extended_declared,
+                "extended_identity_supported": False,
                 "linked_ebi_substituted": False,
                 "identity_scope": "CAPTURE_LOCAL_TRANSACTION_AND_F_TEID",
             },
@@ -2077,7 +2111,13 @@ def classify_observed_outcome(
         "ANSWER_NOT_OBSERVED",
     ):
         return "MISSING_OBSERVATION"
-    if codes and any(3000 <= code < 6000 for code in codes):
+    if codes and any(code == 3006 for code in codes):
+        # DIAMETER_REDIRECT_INDICATION is not a rejection; the answer asks the
+        # peer to retry at another agent.
+        return "OBSERVED_REDIRECT_INDICATION"
+    if codes and any(1000 <= code < 2000 for code in codes):
+        return "OBSERVED_CHALLENGE_OUTCOME"
+    if codes and any(3000 <= code < 6000 and code != 3006 for code in codes):
         return "OBSERVED_NEGATIVE_OUTCOME"
     if any(token in value for token in ("REJECTED", "ERROR", "FAILURE")):
         return "OBSERVED_NEGATIVE_OUTCOME"
@@ -2085,6 +2125,8 @@ def classify_observed_outcome(
         return "OBSERVED_SUCCESS"
     if "SUCCESS" in value:
         return "OBSERVED_SUCCESS"
+    if codes and all(not (0 <= code < 6000) for code in codes):
+        return "OBSERVED_UNKNOWN_RESULT_CODE"
     return "OBSERVED_UNRESOLVED_OUTCOME"
 
 
@@ -2097,14 +2139,26 @@ def _boundary(
     next_checks: list[str],
     *,
     unresolved: list[str] | None = None,
+    redirect: list[str] | None = None,
+    challenge: list[str] | None = None,
+    unknown_result: list[str] | None = None,
     source_frames: list[int] | None = None,
     relationship_references: list[str] | None = None,
     competing: list[str] | None = None,
     unsupported: list[str] | None = None,
 ) -> dict[str, Any]:
     unresolved = unresolved or []
+    redirect = redirect or []
+    challenge = challenge or []
+    unknown_result = unknown_result or []
     if negative:
         classification = "OBSERVED_NEGATIVE_OUTCOME"
+    elif redirect:
+        classification = "OBSERVED_REDIRECT_INDICATION"
+    elif challenge:
+        classification = "OBSERVED_CHALLENGE_OUTCOME"
+    elif unknown_result:
+        classification = "OBSERVED_UNKNOWN_RESULT_CODE"
     elif unresolved:
         classification = "OBSERVED_UNRESOLVED_OUTCOME"
     elif missing:
@@ -2119,6 +2173,9 @@ def _boundary(
         "classification": classification,
         "observed_outcome": observed[:MAX_CANDIDATES],
         "negative_evidence": negative[:MAX_CANDIDATES],
+        "redirect_evidence": redirect[:MAX_CANDIDATES],
+        "challenge_evidence": challenge[:MAX_CANDIDATES],
+        "unknown_result_evidence": unknown_result[:MAX_CANDIDATES],
         "unresolved_outcome": unresolved[:MAX_CANDIDATES],
         "missing_proof": missing[:MAX_CANDIDATES],
         "competing_candidates": (competing or [])[:MAX_CANDIDATES],
@@ -2184,6 +2241,9 @@ def _build_boundaries(
     negative_rx: list[str] = []
     missing_rx: list[str] = []
     unresolved_rx: list[str] = []
+    redirect_rx: list[str] = []
+    challenge_rx: list[str] = []
+    unknown_rx: list[str] = []
     if rx:
         for observation in _list(rx.get("observations")):
             if not isinstance(observation, dict):
@@ -2197,6 +2257,12 @@ def _build_boundaries(
                 observed_rx.append(label)
             elif classification == "OBSERVED_NEGATIVE_OUTCOME":
                 negative_rx.append(label)
+            elif classification == "OBSERVED_REDIRECT_INDICATION":
+                redirect_rx.append(label)
+            elif classification == "OBSERVED_CHALLENGE_OUTCOME":
+                challenge_rx.append(label)
+            elif classification == "OBSERVED_UNKNOWN_RESULT_CODE":
+                unknown_rx.append(label)
             elif classification == "MISSING_OBSERVATION":
                 missing_rx.append(label)
             else:
@@ -2210,6 +2276,9 @@ def _build_boundaries(
             sorted(set(missing_rx)) if rx else ["RX_EVIDENCE_NOT_OBSERVED"],
             ["Provide a capture that exposes the Rx AAR/AAA exchange."],
             unresolved=sorted(set(unresolved_rx)),
+            redirect=sorted(set(redirect_rx)),
+            challenge=sorted(set(challenge_rx)),
+            unknown_result=sorted(set(unknown_rx)),
             relationship_references=refs_of("RX_MEDIA_FLOW_TO_SDP_MEDIA"),
             unsupported=["BEARER_ESTABLISHMENT", "RTP_DELIVERY", "CALL_SUCCESS"],
         )
@@ -2260,7 +2329,11 @@ def _build_boundaries(
                     f"{label}:{cause.get('cause_code')}:"
                     f"{_text(cause.get('cause_name')) or 'UNNAMED_CAUSE'}"
                 )
-            if outcome == "CONTROL_REJECTED_OBSERVED":
+            # An explicitly observed non-zero GTPv2-C cause is a protocol-level
+            # failure outcome even when downstream ownership remains unresolved.
+            if cause.get("cause_code") not in (None, 0):
+                bearer_negative.append(label)
+            elif outcome == "CONTROL_REJECTED_OBSERVED":
                 bearer_negative.append(label)
             elif outcome == "CONTROL_OUTCOME_UNRESOLVED":
                 bearer_unresolved.append(label)
@@ -2385,6 +2458,268 @@ END_TO_END_REQUIRED_FAMILIES = (
 
 POLICY_CLAIM_FAMILIES = ("PCC_RULE_TO_BEARER_PROCEDURE_ITEM",)
 
+FRAME_VALUE_KEYS = (
+    "frame_number",
+    "frame",
+    "request_frame",
+    "response_frame",
+    "first_frame",
+    "last_frame",
+    "first_frame_number",
+    "last_frame_number",
+    "first_observed_frame",
+    "last_observed_frame",
+    "start_frame",
+    "end_frame",
+)
+
+FRAME_LIST_KEYS = (
+    "install_frames",
+    "remove_frames",
+    "evidence_frames",
+    "frames",
+    "g_pdu_frames",
+    "end_marker_frames",
+    "error_indication_refs",
+)
+
+
+def _provenance_index(
+    documents: dict[str, Any], entities: list[dict[str, Any]]
+) -> tuple[set[int], set[str]]:
+    """Collect resolvable frame numbers and reference strings from accepted input."""
+    frames: set[int] = set()
+    references: set[str] = set()
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key in FRAME_VALUE_KEYS:
+                    number = _int(item)
+                    if number is not None:
+                        frames.add(number)
+                elif key in FRAME_LIST_KEYS:
+                    for entry in _list(item):
+                        number = _int(entry)
+                        if number is not None:
+                            frames.add(number)
+                elif key == "evidence_refs":
+                    for reference in _list(item):
+                        if isinstance(reference, dict):
+                            number = _int(reference.get("frame_number"))
+                            if number is not None:
+                                frames.add(number)
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+        elif isinstance(value, str):
+            # Accepted reference tokens are single tokens; free-text prose is not
+            # promoted to a resolvable evidence reference.
+            if 1 <= len(value) <= 512 and " " not in value:
+                references.add(value)
+
+    for document in documents.values():
+        walk(document)
+    for entity in entities:
+        reference = _text(entity.get("entity_reference"))
+        if reference:
+            references.add(reference)
+    return frames, references
+
+
+def _apply_provenance_resolution(
+    relationships: list[dict[str, Any]],
+    frames: set[int],
+    references: set[str],
+) -> None:
+    """Require every established evidence reference to resolve to accepted input."""
+    for relationship in relationships:
+        evidence_references = [
+            value
+            for value in (
+                *(_list(relationship.get("source_evidence_references"))),
+                *(_list(relationship.get("target_evidence_references"))),
+            )
+            if isinstance(value, str) and value
+        ]
+        frame_values = [
+            value
+            for value in (
+                *(_list(relationship.get("source_frames"))),
+                *(_list(relationship.get("target_frames"))),
+            )
+            if _int(value) is not None
+        ]
+        unresolved_references = sorted(
+            {
+                reference
+                for reference in evidence_references
+                if reference not in references
+                and _reference_frame(reference) not in frames
+            }
+        )
+        resolvable_frames = {
+            _reference_frame(reference)
+            for reference in evidence_references
+            if reference in references
+        }
+        unresolved_frames = sorted(
+            {
+                int(frame)
+                for frame in frame_values
+                if int(frame) not in frames and int(frame) not in resolvable_frames
+            }
+        )
+        if unresolved_references or unresolved_frames:
+            resolution = "UNRESOLVED"
+        elif evidence_references or frame_values:
+            resolution = "RESOLVED"
+        else:
+            resolution = "NOT_APPLICABLE"
+        relationship["provenance_resolution"] = {
+            "status": resolution,
+            "resolved_frame_count": len(
+                [frame for frame in frame_values if int(frame) in frames]
+            ),
+            "unresolved_frames": unresolved_frames[:MAX_CANDIDATES],
+            "unresolved_references": unresolved_references[:MAX_CANDIDATES],
+            "resolution_source": "ACCEPTED_UPSTREAM_ARTIFACTS",
+        }
+        if relationship["status"] == STATUS_ESTABLISHED and resolution == "UNRESOLVED":
+            relationship["status"] = STATUS_INSUFFICIENT
+            relationship["rejection_reason"] = "PROVENANCE_REFERENCE_UNRESOLVED"
+
+
+AGGREGATE_FAMILIES = {
+    "BEARER_ACCESS_ATTRIBUTION": {
+        "EPS_BEARER_TO_CONTROL_SESSION_CONTEXT",
+        "EPS_BEARER_TO_ERAB",
+        "ERAB_TO_NAS_EPS_BEARER",
+    }
+}
+
+
+def _recompute_family_counts(
+    relationships: list[dict[str, Any]], family_counters: dict[str, dict[str, int]]
+) -> None:
+    for counters in family_counters.values():
+        for key in ("established", "candidate", "ambiguous", "rejected"):
+            counters[key] = 0
+    for relationship in relationships:
+        counters = family_counters.get(relationship["relationship_type"])
+        if counters is not None:
+            _count_status(counters, relationship["status"])
+        for family, members in AGGREGATE_FAMILIES.items():
+            if relationship["relationship_type"] in members:
+                aggregate = family_counters.get(family)
+                if aggregate is not None:
+                    _count_status(aggregate, relationship["status"])
+
+
+def _entity_components(
+    relationships: list[dict[str, Any]],
+    entities: list[dict[str, Any]],
+) -> tuple[list[set[str]], dict[str, set[str]], list[str]]:
+    """Build connected entity components over established edges and safe bridges."""
+    links: dict[str, set[str]] = {}
+    nodes: set[str] = set()
+    for relationship in relationships:
+        if relationship["status"] != STATUS_ESTABLISHED:
+            continue
+        source = relationship["source_entity_reference"]
+        target = relationship["target_entity_reference"]
+        if not source or not target:
+            continue
+        links.setdefault(source, set()).add(target)
+        links.setdefault(target, set()).add(source)
+        nodes.update((source, target))
+    bridges: list[str] = []
+    for entity in entities:
+        if entity.get("entity_type") != "EPS_BEARER_ITEM":
+            continue
+        item = entity.get("entity_reference")
+        transaction = _text(entity.get("transaction_reference"))
+        if item and transaction:
+            links.setdefault(item, set()).add(transaction)
+            links.setdefault(transaction, set()).add(item)
+            nodes.update((item, transaction))
+            bridges.append("EPS_BEARER_ITEM->EPC_BEARER_PROCEDURE")
+    seen: set[str] = set()
+    components: list[set[str]] = []
+    for node in sorted(nodes):
+        if node in seen:
+            continue
+        stack = [node]
+        component: set[str] = set()
+        while stack:
+            current = stack.pop()
+            if current in component:
+                continue
+            component.add(current)
+            seen.add(current)
+            stack.extend(links.get(current, ()))
+        components.append(component)
+    return components, links, sorted(set(bridges))
+
+
+def _connected_witness(
+    relationships: list[dict[str, Any]],
+    entities: list[dict[str, Any]],
+    required_families: tuple[str, ...],
+    entity_references: set[str],
+    anchor: str | None = None,
+) -> dict[str, Any]:
+    components, _links, bridges = _entity_components(relationships, entities)
+    established = [
+        item for item in relationships if item["status"] == STATUS_ESTABLISHED
+    ]
+    if entity_references:
+        components = [
+            component
+            for component in components
+            if component & entity_references
+        ]
+    if anchor:
+        anchored = [component for component in components if anchor in component]
+        if anchored:
+            components = anchored
+    best_component: set[str] = set()
+    best_satisfied: set[str] = set()
+    for component in components:
+        satisfied = {
+            item["relationship_type"]
+            for item in established
+            if item["relationship_type"] in required_families
+            and item["source_entity_reference"] in component
+            and item["target_entity_reference"] in component
+        }
+        if len(satisfied) > len(best_satisfied):
+            best_satisfied = satisfied
+            best_component = component
+    missing = [family for family in required_families if family not in best_satisfied]
+    if best_component and not missing:
+        status = "CONNECTED_COMPLETE"
+    elif best_component:
+        status = "DISCONNECTED_PARTIAL"
+    else:
+        status = "NO_ESTABLISHED_WITNESS"
+    witness_edges = [
+        item["relationship_reference"]
+        for item in established
+        if item["source_entity_reference"] in best_component
+        and item["target_entity_reference"] in best_component
+    ]
+    return {
+        "witness_status": status,
+        "witness_component_entities": sorted(best_component)[:MAX_ENTITIES],
+        "witness_relationship_references": witness_edges[:MAX_CANDIDATES],
+        "witness_satisfied_families": sorted(best_satisfied),
+        "witness_missing_families": missing,
+        "component_count": len(components),
+        "implicit_entity_bridges": bridges,
+    }
+
 
 def _chain_claim(
     chain_reference: str,
@@ -2393,6 +2728,7 @@ def _chain_claim(
     anchor: str,
     required_families: tuple[str, ...],
     relationships: list[dict[str, Any]],
+    entities: list[dict[str, Any]],
     entity_references: set[str],
 ) -> dict[str, Any]:
     relevant = [
@@ -2414,13 +2750,14 @@ def _chain_claim(
         if item["status"] in (STATUS_NOT_OBSERVED, STATUS_INSUFFICIENT, STATUS_INVALID_SOURCE)
     ]
     contradictions = [item for item in relevant if item["status"] == STATUS_CONTRADICTORY]
-    satisfied = sorted({item["relationship_type"] for item in proven})
-    missing_families = [
-        family for family in required_families if family not in satisfied
-    ]
+    witness = _connected_witness(
+        relationships, entities, required_families, entity_references, anchor
+    )
+    satisfied = witness["witness_satisfied_families"]
+    missing_families = witness["witness_missing_families"]
     if contradictions:
         claim_status = "CONTRADICTED"
-    elif not missing_families:
+    elif witness["witness_status"] == "CONNECTED_COMPLETE":
         claim_status = "PROVEN"
     elif proven or candidate or ambiguous:
         claim_status = "PARTIAL"
@@ -2441,6 +2778,7 @@ def _chain_claim(
         "missing_required_families": missing_families,
         "claim_status": claim_status,
         "entities": sorted(entity_references)[:MAX_ENTITIES],
+        **witness,
         "proven_edges": [item["relationship_reference"] for item in proven][:MAX_CANDIDATES],
         "candidate_edges": [item["relationship_reference"] for item in candidate][:MAX_CANDIDATES],
         "ambiguous_edges": [item["relationship_reference"] for item in ambiguous][:MAX_CANDIDATES],
@@ -2492,6 +2830,7 @@ def _build_chains(
                 rule_reference,
                 POLICY_CLAIM_FAMILIES,
                 relationships,
+                entities,
                 entity_references,
             )
         )
@@ -2503,6 +2842,7 @@ def _build_chains(
             f"capture:{capture}",
             END_TO_END_REQUIRED_FAMILIES,
             relationships,
+            entities,
             set(),
         )
     )
@@ -2684,6 +3024,36 @@ def build_analysis(
     relationships = sorted(
         relationships, key=lambda item: item["relationship_reference"]
     )
+    reference_frames, reference_values = _provenance_index(documents, entities)
+    _apply_provenance_resolution(relationships, reference_frames, reference_values)
+    _recompute_family_counts(relationships, family_counters)
+
+    provenance_resolution = {
+        "status": (
+            "ALL_ESTABLISHED_REFERENCES_RESOLVED"
+            if all(
+                item.get("provenance_resolution", {}).get("status") != "UNRESOLVED"
+                for item in relationships
+            )
+            else "UNRESOLVED_REFERENCES_PRESENT"
+        ),
+        "resolved_relationship_count": sum(
+            1
+            for item in relationships
+            if item.get("provenance_resolution", {}).get("status") == "RESOLVED"
+        ),
+        "unresolved_relationship_count": sum(
+            1
+            for item in relationships
+            if item.get("provenance_resolution", {}).get("status") == "UNRESOLVED"
+        ),
+        "not_applicable_relationship_count": sum(
+            1
+            for item in relationships
+            if item.get("provenance_resolution", {}).get("status") == "NOT_APPLICABLE"
+        ),
+        "resolution_source": "ACCEPTED_UPSTREAM_ARTIFACTS",
+    }
 
     produced = sum(counter["produced"] for counter in family_counters.values())
     published = len(relationships)
@@ -2700,8 +3070,26 @@ def build_analysis(
         "analysis_version": ANALYSIS_VERSION,
         "schema_version": SCHEMA_VERSION,
         "schema_compatibility": {
-            "previous_versions": ["1.0.0"],
+            "previous_versions": ["1.0.0", "2.0.0"],
             "migration": {
+                "claim_status": (
+                    "2.0.0 proved a claim from family presence anywhere in the "
+                    "capture. 2.1.0 requires one connected witness component that "
+                    "covers every required family. Re-evaluate a stored 2.0.0 "
+                    "PROVEN value as PARTIAL or INSUFFICIENT unless its witness is "
+                    "present and connected."
+                ),
+                "provenance_resolution": (
+                    "2.1.0 requires source and target evidence references to "
+                    "resolve to accepted upstream artifacts. A nonempty frame list "
+                    "alone is insufficient."
+                ),
+                "ebi_value_domain": (
+                    "2.1.0 publishes the EPS bearer identity value domain. Values "
+                    "outside the conventional 1-15 space are not accepted as "
+                    "allocated dedicated bearer identities, and declared extended "
+                    "identities are UNSUPPORTED."
+                ),
                 "EPS_BEARER_TO_GX_PCC_RULE": (
                     "Map to PCC_RULE_TO_BEARER_PROCEDURE_ITEM only. Do not "
                     "reinterpret a v1 established value as bearer identity or generation."
@@ -2734,6 +3122,7 @@ def build_analysis(
             **identity_domain,
             "incompatibility_reasons": incompatibility_reasons,
         },
+        "provenance_resolution": provenance_resolution,
         "completeness": {
             "relationship_produced_count": produced,
             "relationship_published_count": published,

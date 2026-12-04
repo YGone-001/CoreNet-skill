@@ -75,6 +75,9 @@ Each grouped Bearer Context item keeps:
 An EBI is valid only in the reviewed dedicated-bearer range 1–15. Missing EBI,
 EBI zero/out-of-range, duplicate values inside one context and duplicate values
 across contexts fail closed. EBI is never a globally unique identity by itself.
+A value above 15 is not a conventional four-bit identity. A declared extended
+identity is capability-dependent and is not accepted without explicit local
+support; the cross-layer producer publishes it as `UNSUPPORTED`.
 
 ## Request/response item association
 

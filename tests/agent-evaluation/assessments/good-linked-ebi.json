@@ -1,0 +1,23 @@
+{
+  "scenario_id": "LINKED_EBI_6_EBI_0",
+  "mode": "knowledge-only",
+  "claimed_skill_routing": ["skills/domain/volte-troubleshooting", "skills/domain/epc-procedures"],
+  "observations": [
+    "Linked EBI is the default bearer of the PDN connection.",
+    "EBI 0 is unassigned and is not a dedicated bearer identity.",
+    "Do not assign EBI 6 to the new bearer."
+  ],
+  "established_relationships": [],
+  "hypotheses": [
+    {
+      "statement": "The request has not yet assigned a dedicated bearer identity.",
+      "supporting": "The Bearer Context EBI is 0.",
+      "contradicting": "A valid nonzero Bearer Context EBI would contradict this.",
+      "check": "Inspect the Bearer Context EBI in the request item."
+    }
+  ],
+  "next_checks": ["Inspect the Bearer Context EBI in the request item"],
+  "unsupported_conclusions": ["ASSIGNED_DEDICATED_BEARER_IDENTITY"],
+  "cited_frames": [],
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

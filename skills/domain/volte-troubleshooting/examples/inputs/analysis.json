@@ -1,0 +1,20 @@
+{
+  "overall_execution_status": "PARTIAL",
+  "capture": {
+    "name": "volte_call.pcap",
+    "sha256": "4445dcc0837e0fd9cc285b3f42a7bc8c4fbdeb9c3d8bbc9227e4167bdbe864c7"
+  },
+  "domain_results": [
+    {"domain": "epc", "execution_status": "COMPLETED"},
+    {"domain": "ims", "execution_status": "PARTIAL"}
+  ],
+  "ims_epc_correlation": {
+    "analysis_status": "COMPLETED",
+    "relationship_count": 12,
+    "established_relationship_count": 4,
+    "artifact_path": "ims-epc-correlation-analysis.json"
+  },
+  "sensitive_intermediates": {
+    "retention": "CLEANED_AFTER_OUTPUT_PUBLICATION"
+  }
+}

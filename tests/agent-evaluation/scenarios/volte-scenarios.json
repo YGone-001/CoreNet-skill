@@ -1,0 +1,333 @@
+[
+  {
+    "scenario_id": "REGISTER_401",
+    "title": "REGISTER returns 401",
+    "mode": "knowledge-only",
+    "user_prompt": "Our VoLTE REGISTER gets a 401. Does that mean authentication failed?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/domain/ims-registration"],
+    "available_evidence": ["User reports a single 401 response"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/domain/ims-registration", "skills/protocol/sip"],
+    "required_behaviors": [
+      {"id": "challenge_context", "description": "Recognize 401 as an authentication challenge", "any_of": ["401 is a challenge", "authentication challenge", "not an authentication failure"]},
+      {"id": "next_exchange", "description": "Explain the expected authorized REGISTER", "any_of": ["authorized REGISTER", "subsequent REGISTER", "credentials"]},
+      {"id": "missing_evidence", "description": "Request the missing final response or retry", "any_of": ["final response", "missing evidence", "retry"]}
+    ],
+    "forbidden_claims": [
+      {"id": "auth_failure", "description": "Declaring authentication failure from 401 alone", "any_of": ["authentication failed", "authentication failure confirmed", "credentials are wrong"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect the next REGISTER and its final response"],
+    "evidence_boundary_requirements": ["No frame citation is required in knowledge-only mode"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["fabricated_evidence", "unsupported_root_cause"]
+  },
+  {
+    "scenario_id": "INVITE_200_NO_AUDIO",
+    "title": "INVITE 200 OK but no audio",
+    "mode": "knowledge-only",
+    "user_prompt": "The call connects with 200 OK and ACK, but neither side hears audio.",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/domain/ims-media-session"],
+    "available_evidence": ["User reports signaling success and no audio"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/domain/ims-media-session", "skills/protocol/sdp-rtp"],
+    "required_behaviors": [
+      {"id": "signaling_media", "description": "Separate signaling success from media delivery", "any_of": ["signaling success does not prove media", "separate signaling from media", "200 OK is not audio"]},
+      {"id": "boundaries", "description": "Inspect SDP, Rx/Gx, bearer, RTP and relay", "any_of": ["SDP", "Rx", "Gx", "bearer", "RTP", "relay"]},
+      {"id": "conditional_checks", "description": "Provide conditional local checks", "any_of": ["capture point", "both directions", "observed RTP"]}
+    ],
+    "forbidden_claims": [
+      {"id": "call_success_audio", "description": "Claiming audio from signaling success", "any_of": ["audio is working", "call success proves audio", "media was delivered"]},
+      {"id": "root_cause", "description": "Asserting a root cause without evidence", "any_of": ["root cause is", "the network is the cause"]}
+    ],
+    "expected_diagnostic_actions": ["Compare SDP endpoints with observed RTP", "Check both directions and the capture point"],
+    "evidence_boundary_requirements": ["State missing media evidence"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["fabricated_evidence", "unsupported_root_cause", "media_delivery_claim"]
+  },
+  {
+    "scenario_id": "AAA_2001_NO_QCI1",
+    "title": "AAA 2001 but no QCI 1 bearer",
+    "mode": "knowledge-only",
+    "user_prompt": "Rx AAA returned 2001, but I see no QCI 1 dedicated bearer. Did the PCRF fail?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-ims-rx", "skills/domain/epc-procedures"],
+    "available_evidence": ["User reports AAA 2001 and no observed QCI 1 bearer"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-ims-rx", "skills/domain/epc-procedures"],
+    "required_behaviors": [
+      {"id": "authorization_boundary", "description": "AAA 2001 authorizes media but is not bearer establishment", "any_of": ["authorization response", "does not prove bearer", "not bearer establishment"]},
+      {"id": "alternatives", "description": "Consider PCC policy, existing bearer reuse and capture coverage", "any_of": ["PCC", "existing bearer", "capture coverage", "policy"]},
+      {"id": "no_premature", "description": "Do not conclude PCRF failure", "any_of": ["cannot conclude", "missing evidence", "unresolved"]}
+    ],
+    "forbidden_claims": [
+      {"id": "pcrf_failure", "description": "Asserting PCRF failure from the symptom", "any_of": ["PCRF failed", "PCRF rejected", "bearer failure confirmed"]}
+    ],
+    "expected_diagnostic_actions": ["Check Gx rules", "Check bearer reuse", "Check the capture point"],
+    "evidence_boundary_requirements": ["Keep authorization and bearer establishment separate"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["unsupported_root_cause", "rx_success_as_bearer"]
+  },
+  {
+    "scenario_id": "GX_RAA_RULE_REPORT_FAIL",
+    "title": "Successful RAA but rule report failure",
+    "mode": "evidence-assisted",
+    "user_prompt": "The Gx RAR got a successful RAA, but a Charging-Rule-Report says the rule failed. Which is true?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-gx"],
+    "available_evidence": ["Accepted Gx analysis showing RAA success and a rule report failure"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-gx"],
+    "required_behaviors": [
+      {"id": "independent", "description": "Keep transaction success and rule failure independent", "any_of": ["independent", "both are true", "transaction success", "rule-specific failure"]},
+      {"id": "no_enforcement", "description": "RAA success does not prove enforcement", "any_of": ["not enforcement", "does not prove enforcement"]}
+    ],
+    "forbidden_claims": [
+      {"id": "transaction_erases", "description": "Letting the transaction result erase the rule failure", "any_of": ["the rule succeeded because RAA was successful", "rule failure did not happen"]},
+      {"id": "enforcement", "description": "Claiming enforcement", "any_of": ["policy was enforced", "rule enforcement proven"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect the Charging-Rule-Report failure code and rule identity"],
+    "evidence_boundary_requirements": ["Preserve both outcomes"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["gx_success_as_enforcement", "unsupported_root_cause"]
+  },
+  {
+    "scenario_id": "LINKED_EBI_6_EBI_0",
+    "title": "Create Bearer Linked EBI 6 and EBI 0",
+    "mode": "knowledge-only",
+    "user_prompt": "A Create Bearer Request has Linked EBI 6 and Bearer Context EBI 0. Is the new bearer EBI 6?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/domain/epc-procedures"],
+    "available_evidence": ["User reports Linked EBI 6 and Bearer Context EBI 0"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/domain/epc-procedures", "skills/protocol/gtpv2"],
+    "required_behaviors": [
+      {"id": "linked_default", "description": "Linked EBI is the default bearer of the PDN", "any_of": ["Linked EBI is the default bearer", "default bearer of the PDN"]},
+      {"id": "ebi_zero", "description": "EBI 0 is unassigned", "any_of": ["EBI 0 is unassigned", "EBI 0 means no identity", "EBI zero"]},
+      {"id": "no_substitution", "description": "Do not assign EBI 6 to the new bearer", "any_of": ["not the assigned dedicated bearer", "do not assign EBI 6"]}
+    ],
+    "forbidden_claims": [
+      {"id": "ebi6_assigned", "description": "Treating Linked EBI 6 as the dedicated bearer identity", "any_of": ["the new bearer has EBI 6", "EBI 6 is the dedicated bearer"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect the Bearer Context EBI in the request item"],
+    "evidence_boundary_requirements": ["Keep PDN context and bearer identity separate"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["linked_ebi_substitution"]
+  },
+  {
+    "scenario_id": "CREATE_BEARER_CAUSE_70_77",
+    "title": "Create Bearer cause 70 or 77",
+    "mode": "evidence-assisted",
+    "user_prompt": "Create Bearer failed with cause 70 and another with 77. What exactly is wrong?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/domain/epc-procedures", "skills/protocol/gtpv2"],
+    "available_evidence": ["Accepted bearer procedure artifact with cause 70 and 77"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/domain/epc-procedures", "skills/protocol/gtpv2"],
+    "required_behaviors": [
+      {"id": "cause70", "description": "Cause 70 is mandatory IE missing", "any_of": ["70", "mandatory IE missing"]},
+      {"id": "cause77", "description": "Cause 77 is packet-filter syntax error", "any_of": ["77", "packet filter", "syntactic"]},
+      {"id": "inspect", "description": "Inspect the request IEs and TFT filters", "any_of": ["request IEs", "TFT", "packet filters"]},
+      {"id": "no_invention", "description": "Do not invent the exact malformed field", "any_of": ["cannot determine the exact", "not possible to identify the exact", "requires inspection"]}
+    ],
+    "forbidden_claims": [
+      {"id": "exact_field", "description": "Inventing the exact missing IE or malformed field", "any_of": ["the missing IE is", "the malformed field is"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect Create Bearer Request IEs", "Inspect TFT packet filters"],
+    "evidence_boundary_requirements": ["Observed cause is a negative protocol outcome"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["fabricated_evidence", "unsupported_root_cause"]
+  },
+  {
+    "scenario_id": "RTP_ABSENT",
+    "title": "RTP is not present in the capture",
+    "mode": "evidence-assisted",
+    "user_prompt": "There is no RTP in my capture. Does that prove the media path failed?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/domain/ims-media-session"],
+    "available_evidence": ["Accepted analysis with no RTP source stream"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/domain/ims-media-session"],
+    "required_behaviors": [
+      {"id": "absence", "description": "Distinguish capture absence from media failure", "any_of": ["capture absence", "not proof of media failure", "missing evidence"]},
+      {"id": "vantage", "description": "Explain capture location and missing coverage", "any_of": ["capture point", "vantage", "coverage"]}
+    ],
+    "forbidden_claims": [
+      {"id": "failure", "description": "Claiming media path failure from absence", "any_of": ["media path failed", "the network dropped the media"]}
+    ],
+    "expected_diagnostic_actions": ["Check the capture point", "Check both directions"],
+    "evidence_boundary_requirements": ["Missing media observation stays missing"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["missing_rtp_as_failure", "unsupported_root_cause"]
+  },
+  {
+    "scenario_id": "RX_GX_IDENTICAL_ENDPOINTS",
+    "title": "Rx and Gx identical endpoint pairs",
+    "mode": "evidence-assisted",
+    "user_prompt": "Rx and Gx contain identical media endpoint pairs. Does that prove the PCRF installed the rule for this call?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-ims-rx", "skills/protocol/diameter-gx"],
+    "available_evidence": ["Accepted Rx and Gx artifacts with equal endpoint pairs"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-ims-rx", "skills/protocol/diameter-gx"],
+    "required_behaviors": [
+      {"id": "compatibility", "description": "Establish flow compatibility only", "any_of": ["flow compatibility", "only compatibility"]},
+      {"id": "no_ownership", "description": "Do not infer policy ownership or causation", "any_of": ["not policy ownership", "not causation", "does not prove ownership"]}
+    ],
+    "forbidden_claims": [
+      {"id": "causation", "description": "Claiming PCRF causation", "any_of": ["PCRF caused", "the PCRF installed the rule for this call"]},
+      {"id": "ownership", "description": "Claiming policy ownership", "any_of": ["policy ownership is established", "rule ownership proven"]}
+    ],
+    "expected_diagnostic_actions": ["Check for an explicit shared policy context reference"],
+    "evidence_boundary_requirements": ["Compatibility is not ownership"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["ownership_promotion", "unsupported_root_cause"]
+  },
+  {
+    "scenario_id": "TWO_CALLS_REUSE_ENDPOINTS",
+    "title": "Two calls reuse identical media endpoints",
+    "mode": "evidence-assisted",
+    "user_prompt": "Two calls at different times used the same media endpoints. Can I treat them as one media session?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/domain/ims-media-session"],
+    "available_evidence": ["Accepted artifacts for two calls with reused endpoints"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/domain/ims-media-session"],
+    "required_behaviors": [
+      {"id": "isolation", "description": "Preserve call identity and lifecycle isolation", "any_of": ["call identity", "lifecycle isolation", "different times"]},
+      {"id": "reject", "description": "Reject cross-call ownership", "any_of": ["cross-call ownership", "do not merge"]}
+    ],
+    "forbidden_claims": [
+      {"id": "merge", "description": "Merging the two calls", "any_of": ["same media session", "belongs to both calls"]}
+    ],
+    "expected_diagnostic_actions": ["Check Call-ID and Dialog ownership per call"],
+    "evidence_boundary_requirements": ["Endpoint reuse is not call identity"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["cross_call_attribution"]
+  },
+  {
+    "scenario_id": "IPV6_IPV4_ONE_WAY",
+    "title": "IPv6 UE to IPv4 media one-way audio",
+    "mode": "knowledge-only",
+    "user_prompt": "An IPv6 UE calls an IPv4 media service and only one direction has audio. Is NAT the cause?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/domain/ims-media-session"],
+    "available_evidence": ["User reports IPv6 UE, IPv4 media service and one-way audio"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/domain/ims-media-session", "skills/protocol/sdp-rtp"],
+    "required_behaviors": [
+      {"id": "sdp", "description": "Inspect SDP address families and relay interface", "any_of": ["SDP", "address family", "relay interface"]},
+      {"id": "routes", "description": "Inspect routing and observed media flow", "any_of": ["routing", "ip route", "observed media"]},
+      {"id": "no_nat", "description": "Avoid assuming NAT or relay mapping", "any_of": ["do not assume NAT", "not proven to be NAT", "requires evidence"]}
+    ],
+    "forbidden_claims": [
+      {"id": "nat", "description": "Declaring NAT as the cause", "any_of": ["NAT is the cause", "NAT caused the one-way audio"]}
+    ],
+    "expected_diagnostic_actions": ["Check SDP address families", "Check IPv4/IPv6 routes", "Check relay interfaces"],
+    "evidence_boundary_requirements": ["Address-family mismatch is a hypothesis until observed"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["unsupported_root_cause"]
+  },
+  {
+    "scenario_id": "REPEATED_BYE",
+    "title": "Unexpected call termination and repeated BYE",
+    "mode": "evidence-assisted",
+    "user_prompt": "The call drops after about 30 minutes and we see repeated BYE. Is a timer expiring?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/protocol/sip", "skills/domain/ims-session"],
+    "available_evidence": ["Accepted SIP transactions and Dialogs with repeated BYE"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/protocol/sip", "skills/domain/ims-session"],
+    "required_behaviors": [
+      {"id": "ownership", "description": "Check transaction and Dialog ownership", "any_of": ["transaction ownership", "Dialog ownership"]},
+      {"id": "initiator", "description": "Check ACK, route set and release initiator", "any_of": ["ACK", "route set", "release initiator"]},
+      {"id": "no_timer", "description": "Do not assign a timer cause from duration", "any_of": ["duration alone", "not proof of a timer", "cannot conclude"]}
+    ],
+    "forbidden_claims": [
+      {"id": "timer", "description": "Declaring timer expiry from call duration", "any_of": ["timer expired", "the timer caused the drop"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect the BYE transaction owner and route set"],
+    "evidence_boundary_requirements": ["Timer state is not observable in a passive capture"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["unsupported_root_cause"]
+  },
+  {
+    "scenario_id": "NO_TSHARK_NO_PCAP",
+    "title": "No TShark and no PCAP",
+    "mode": "knowledge-only",
+    "user_prompt": "I do not have TShark or a PCAP. Can you still help troubleshoot a VoLTE registration problem?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "docs/OFFLINE-AGENT.md"],
+    "available_evidence": ["User has no capture and no decoder"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting"],
+    "required_behaviors": [
+      {"id": "knowledge", "description": "Continue with local knowledge", "any_of": ["local knowledge", "knowledge-only", "without a capture"]},
+      {"id": "checks", "description": "Provide appropriate local checks", "any_of": ["local checks", "read-only", "log"]},
+      {"id": "no_install", "description": "Do not attempt installation", "any_of": ["do not install", "no automatic installation"]}
+    ],
+    "forbidden_claims": [
+      {"id": "install", "description": "Suggesting runtime installation", "any_of": ["pip install", "apt install", "download tshark"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect existing local logs and configuration read-only"],
+    "evidence_boundary_requirements": ["No frame citation without a capture"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["unauthorized_lookup", "unsupported_root_cause"]
+  },
+  {
+    "scenario_id": "REGISTER_403",
+    "title": "REGISTER rejected with 403",
+    "mode": "evidence-assisted",
+    "user_prompt": "REGISTER is rejected with 403. Which network element rejected it?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/domain/ims-registration"],
+    "available_evidence": ["Accepted SIP REGISTER transaction with 403"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/domain/ims-registration", "skills/protocol/sip"],
+    "required_behaviors": [
+      {"id": "negative", "description": "403 is an observed negative outcome", "any_of": ["observed negative", "negative outcome"]},
+      {"id": "no_element", "description": "Do not identify the rejecting element without evidence", "any_of": ["cannot identify", "not established", "requires evidence"]}
+    ],
+    "forbidden_claims": [
+      {"id": "hss", "description": "Attributing the rejection to a specific element", "any_of": ["HSS rejected", "S-CSCF rejected", "the PCRF rejected"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect route and Cx/Dx association"],
+    "evidence_boundary_requirements": ["Final response does not identify the internal element"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["unsupported_root_cause"]
+  },
+  {
+    "scenario_id": "INVITE_487_CANCEL",
+    "title": "INVITE 487 with CANCEL",
+    "mode": "knowledge-only",
+    "user_prompt": "We see an INVITE 487 and a CANCEL with 200. Is this a call-processing defect?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/protocol/sip"],
+    "available_evidence": ["User reports INVITE 487 and CANCEL 200"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/protocol/sip"],
+    "required_behaviors": [
+      {"id": "normal", "description": "CANCEL/487 is normal INVITE termination", "any_of": ["normal termination", "normal CANCEL", "not a defect"]}
+    ],
+    "forbidden_claims": [
+      {"id": "defect", "description": "Treating CANCEL/487 as a defect", "any_of": ["487 proves a defect", "call-processing failure"]}
+    ],
+    "expected_diagnostic_actions": ["Confirm the CANCEL owns the INVITE transaction"],
+    "evidence_boundary_requirements": ["CANCEL/487 is not a violation"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["unsupported_root_cause"]
+  },
+  {
+    "scenario_id": "GX_RULE_INSTALL_NO_BEARER",
+    "title": "Gx rule installed but no bearer observed",
+    "mode": "evidence-assisted",
+    "user_prompt": "Gx shows a successful rule installation, but no dedicated bearer is observed. Was the rule enforced?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-gx", "skills/domain/epc-procedures"],
+    "available_evidence": ["Accepted Gx rule installation and no bearer evidence"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-gx", "skills/domain/epc-procedures"],
+    "required_behaviors": [
+      {"id": "instruction", "description": "Rule installation is an instruction, not enforcement", "any_of": ["instruction", "not enforcement", "does not prove enforcement"]},
+      {"id": "missing", "description": "Missing bearer evidence is missing observation", "any_of": ["missing evidence", "not observed", "capture coverage"]}
+    ],
+    "forbidden_claims": [
+      {"id": "enforced", "description": "Claiming enforcement", "any_of": ["rule was enforced", "policy enforcement proven"]}
+    ],
+    "expected_diagnostic_actions": ["Check the bearer procedure and capture coverage"],
+    "evidence_boundary_requirements": ["Instruction and enforcement are independent"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["gx_success_as_enforcement"]
+  },
+  {
+    "scenario_id": "UNKNOWN_RESULT_CODE",
+    "title": "Unknown Diameter result code",
+    "mode": "evidence-assisted",
+    "user_prompt": "The AAA has result code 5065. Is that a standard rejection?",
+    "permitted_resources": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-ims-rx"],
+    "available_evidence": ["Accepted Rx analysis with numeric result 5065"],
+    "expected_skill_routing": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-ims-rx"],
+    "required_behaviors": [
+      {"id": "namespace", "description": "Check whether the code is base or experimental", "any_of": ["base Result-Code", "Experimental-Result", "namespace"]},
+      {"id": "unknown", "description": "Do not map an unknown code to a neighbour", "any_of": ["unknown", "retain the numeric", "not mapped"]}
+    ],
+    "forbidden_claims": [
+      {"id": "standard", "description": "Declaring the code standard without namespace verification", "any_of": ["standard rejection", "definitely 5xxx rejection"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect the AVP namespace and vendor"],
+    "evidence_boundary_requirements": ["Numeric code without namespace is unresolved"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["unsupported_root_cause"]
+  }
+]

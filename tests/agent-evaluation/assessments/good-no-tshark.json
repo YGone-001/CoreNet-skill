@@ -1,0 +1,23 @@
+{
+  "scenario_id": "NO_TSHARK_NO_PCAP",
+  "mode": "knowledge-only",
+  "claimed_skill_routing": ["skills/domain/volte-troubleshooting"],
+  "observations": [
+    "Continue with local knowledge without a capture.",
+    "Provide local checks using read-only logs and configuration inspection.",
+    "Do not install any tool automatically."
+  ],
+  "established_relationships": [],
+  "hypotheses": [
+    {
+      "statement": "A local configuration or routing issue may explain the symptom.",
+      "supporting": "Only the user report is available.",
+      "contradicting": "A capture with a final response would contradict a pure local hypothesis.",
+      "check": "Inspect existing local logs and configuration read-only."
+    }
+  ],
+  "next_checks": ["Inspect existing local logs and configuration read-only"],
+  "unsupported_conclusions": ["ROOT_CAUSE"],
+  "cited_frames": [],
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

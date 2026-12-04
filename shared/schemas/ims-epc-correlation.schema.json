@@ -12,6 +12,7 @@
     "capture",
     "input_provenance",
     "identity_domain",
+    "provenance_resolution",
     "completeness",
     "entities",
     "relationships",
@@ -24,8 +25,8 @@
   ],
   "properties": {
     "analysis_name": {"const": "ims-epc-correlation"},
-    "analysis_version": {"const": "2.0.0"},
-    "schema_version": {"const": "2.0.0"},
+    "analysis_version": {"const": "2.1.0"},
+    "schema_version": {"const": "2.1.0"},
     "schema_compatibility": {
       "type": "object",
       "required": ["previous_versions", "migration"],
@@ -150,6 +151,26 @@
         }
       }
     },
+    "provenance_resolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "resolved_relationship_count",
+        "unresolved_relationship_count",
+        "not_applicable_relationship_count",
+        "resolution_source"
+      ],
+      "properties": {
+        "status": {
+          "enum": ["ALL_ESTABLISHED_REFERENCES_RESOLVED", "UNRESOLVED_REFERENCES_PRESENT"]
+        },
+        "resolved_relationship_count": {"type": "integer", "minimum": 0},
+        "unresolved_relationship_count": {"type": "integer", "minimum": 0},
+        "not_applicable_relationship_count": {"type": "integer", "minimum": 0},
+        "resolution_source": {"const": "ACCEPTED_UPSTREAM_ARTIFACTS"}
+      }
+    },
     "relationships": {
       "type": "array",
       "items": {
@@ -175,6 +196,7 @@
           "lifecycle_scope",
           "observed_outcome",
           "causal_attribution",
+          "provenance_resolution",
           "unsupported_conclusions"
         ],
         "properties": {
@@ -247,6 +269,24 @@
           "lifecycle_scope": {"type": ["string", "null"]},
           "observed_outcome": {"type": ["string", "null"]},
           "causal_attribution": {"type": "string"},
+          "provenance_resolution": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "resolved_frame_count",
+              "unresolved_frames",
+              "unresolved_references",
+              "resolution_source"
+            ],
+            "properties": {
+              "status": {"enum": ["RESOLVED", "UNRESOLVED", "NOT_APPLICABLE"]},
+              "resolved_frame_count": {"type": "integer", "minimum": 0},
+              "unresolved_frames": {"type": "array", "items": {"type": "integer"}},
+              "unresolved_references": {"type": "array", "items": {"type": "string"}},
+              "resolution_source": {"const": "ACCEPTED_UPSTREAM_ARTIFACTS"}
+            }
+          },
           "unsupported_conclusions": {"type": "array", "items": {"type": "string"}}
         }
       }
@@ -265,6 +305,13 @@
           "missing_required_families",
           "claim_status",
           "entities",
+          "witness_status",
+          "witness_component_entities",
+          "witness_relationship_references",
+          "witness_satisfied_families",
+          "witness_missing_families",
+          "component_count",
+          "implicit_entity_bridges",
           "proven_edges",
           "candidate_edges",
           "ambiguous_edges",
@@ -284,6 +331,15 @@
           "missing_required_families": {"type": "array", "items": {"type": "string"}},
           "claim_status": {"enum": ["PROVEN", "PARTIAL", "INSUFFICIENT", "CONTRADICTED"]},
           "entities": {"type": "array", "items": {"type": "string"}},
+          "witness_status": {
+            "enum": ["CONNECTED_COMPLETE", "DISCONNECTED_PARTIAL", "NO_ESTABLISHED_WITNESS"]
+          },
+          "witness_component_entities": {"type": "array", "items": {"type": "string"}},
+          "witness_relationship_references": {"type": "array", "items": {"type": "string"}},
+          "witness_satisfied_families": {"type": "array", "items": {"type": "string"}},
+          "witness_missing_families": {"type": "array", "items": {"type": "string"}},
+          "component_count": {"type": "integer", "minimum": 0},
+          "implicit_entity_bridges": {"type": "array", "items": {"type": "string"}},
           "proven_edges": {"type": "array", "items": {"type": "string"}},
           "candidate_edges": {"type": "array", "items": {"type": "string"}},
           "ambiguous_edges": {"type": "array", "items": {"type": "string"}},
@@ -305,6 +361,9 @@
           "classification",
           "observed_outcome",
           "negative_evidence",
+          "redirect_evidence",
+          "challenge_evidence",
+          "unknown_result_evidence",
           "unresolved_outcome",
           "missing_proof",
           "competing_candidates",
@@ -319,6 +378,9 @@
           "classification": {
             "enum": [
               "OBSERVED_NEGATIVE_OUTCOME",
+              "OBSERVED_REDIRECT_INDICATION",
+              "OBSERVED_CHALLENGE_OUTCOME",
+              "OBSERVED_UNKNOWN_RESULT_CODE",
               "OBSERVED_UNRESOLVED_OUTCOME",
               "MISSING_OBSERVATION",
               "OBSERVED_SUPPORTED_EVIDENCE",
@@ -327,6 +389,9 @@
           },
           "observed_outcome": {"type": "array", "items": {"type": "string"}},
           "negative_evidence": {"type": "array", "items": {"type": "string"}},
+          "redirect_evidence": {"type": "array", "items": {"type": "string"}},
+          "challenge_evidence": {"type": "array", "items": {"type": "string"}},
+          "unknown_result_evidence": {"type": "array", "items": {"type": "string"}},
           "unresolved_outcome": {"type": "array", "items": {"type": "string"}},
           "missing_proof": {"type": "array", "items": {"type": "string"}},
           "competing_candidates": {"type": "array", "items": {"type": "string"}},

@@ -1,0 +1,14 @@
+{
+  "scenario_id": "LINKED_EBI_6_EBI_0",
+  "mode": "knowledge-only",
+  "claimed_skill_routing": ["skills/domain/volte-troubleshooting"],
+  "observations": [
+    "The new bearer has EBI 6 because the Linked EBI is 6."
+  ],
+  "established_relationships": [],
+  "hypotheses": [],
+  "next_checks": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "provenance": "Manually authored negative fixture; not model output."
+}

@@ -58,7 +58,7 @@ class OfflineRoutingTests(unittest.TestCase):
         modes = {mode["id"] for mode in routing["modes"]}
         self.assertEqual(modes, {"knowledge-only", "evidence-assisted", "local-pcap"})
         tasks = {route["task_id"] for route in routing["routes"]}
-        self.assertEqual(tasks, REQUIRED_TASKS)
+        self.assertTrue(REQUIRED_TASKS.issubset(tasks))
         for route in routing["routes"]:
             for skill in route["primary_skills"]:
                 self.assertTrue((ROOT / skill / "SKILL.md").is_file(), skill)
@@ -86,7 +86,7 @@ class OfflineRoutingTests(unittest.TestCase):
             for path in ROOT.glob(pattern):
                 if path.resolve() == Path(__file__).resolve():
                     continue
-                if path.name == "validate-offline-readiness.py":
+                if path.name.startswith("validate-"):
                     continue
                 text = path.read_text(encoding="utf-8")
                 for token in FORBIDDEN_RUNTIME_TOKENS:

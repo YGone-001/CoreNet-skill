@@ -71,6 +71,18 @@ REQUIRED_TEST_TOKENS = (
     "test_rejected_bearer_outcome_is_a_negative_outcome",
     "test_media_boundary_never_confirms_delivery",
     "test_schema_version_and_forward_migration_are_published",
+    "test_ebi_zero_is_unassigned",
+    "test_conventional_ebi_is_capture_local_identity",
+    "test_out_of_range_ebi_is_not_an_identity",
+    "test_declared_extended_identity_is_unsupported",
+    "test_connected_witness_requires_one_component",
+    "test_disconnected_call_components_cannot_satisfy_the_claim",
+    "test_entity_bridge_connects_item_to_procedure",
+    "test_fabricated_provenance_is_downgraded",
+    "test_resolved_provenance_is_preserved",
+    "test_diameter_redirect_is_not_a_rejection",
+    "test_observed_cause_70_is_a_protocol_failure_outcome",
+    "test_post_cleanup_cross_layer_artifact_remains_reviewable",
     "test_conservation_and_determinism",
     "test_no_raw_endpoint_or_identity_published",
     "test_single_gx_invocation_and_artifact_publication",
@@ -213,6 +225,8 @@ def scenario() -> dict:
                     "item_reference": item,
                     "transaction_reference": transaction,
                     "frame_number": 110,
+                    "ebi": 0,
+                    "ebi_valid": False,
                     "qos": {
                         "qci": 1,
                         "gbr_uplink_kbps": 82,
@@ -401,10 +415,39 @@ def main() -> int:
         errors.append("unsupported transitive call-to-bearer ownership was published")
     if only("GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM"):
         errors.append("tunnel-to-RTP ownership was published without inner-flow evidence")
-    if first["schema_version"] != "2.0.0":
+    if first["schema_version"] != "2.1.0":
         errors.append("unexpected cross-layer schema version")
     if not first.get("schema_compatibility"):
         errors.append("schema compatibility and migration metadata are missing")
+    if first.get("provenance_resolution", {}).get("status") not in (
+        "ALL_ESTABLISHED_REFERENCES_RESOLVED",
+        "UNRESOLVED_REFERENCES_PRESENT",
+    ):
+        errors.append("provenance resolution summary is missing")
+    if first.get("provenance_resolution", {}).get("unresolved_relationship_count"):
+        errors.append("valid scenario contains unresolved evidence references")
+    for item in first["relationships"]:
+        if item["status"] == "ESTABLISHED" and item.get("provenance_resolution", {}).get(
+            "status"
+        ) != "RESOLVED":
+            errors.append(
+                f"established relationship lacks resolved provenance: {item['relationship_reference']}"
+            )
+    identity = only("PCC_RULE_TO_EPS_BEARER_IDENTITY")
+    if identity.get("proof_dimensions", {}).get("ebi_value_domain") != "UNASSIGNED":
+        errors.append("EBI value domain is not published for the Linked-EBI scenario")
+    redirect = correlation.classify_observed_outcome(
+        "", {"base_result_codes": [3006]}
+    )
+    if redirect != "OBSERVED_REDIRECT_INDICATION":
+        errors.append("Diameter redirect indication is misclassified")
+    if correlation.classify_observed_outcome(
+        "ABORT_RESULT_NOT_OBSERVED", {"status": "MISSING"}
+    ) != "MISSING_OBSERVATION":
+        errors.append("missing abort result is not classified as missing evidence")
+    for chain in first["chains"]:
+        if "witness_status" not in chain:
+            errors.append("chain lacks a connected witness status")
     rule_chain = next(
         (
             chain

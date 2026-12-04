@@ -1065,11 +1065,13 @@ class BoundaryTests(unittest.TestCase):
 class SchemaTests(unittest.TestCase):
     def test_schema_version_and_forward_migration_are_published(self) -> None:
         document = build(base_documents())
-        self.assertEqual(document["schema_version"], "2.0.0")
+        self.assertEqual(document["schema_version"], "2.1.0")
         compatibility = document["schema_compatibility"]
-        self.assertEqual(compatibility["previous_versions"], ["1.0.0"])
+        self.assertEqual(compatibility["previous_versions"], ["1.0.0", "2.0.0"])
         self.assertIn("EPS_BEARER_TO_GX_PCC_RULE", compatibility["migration"])
         self.assertIn("RX_MEDIA_FLOW_TO_GX_PCC_FLOW", compatibility["migration"])
+        self.assertIn("claim_status", compatibility["migration"])
+        self.assertIn("provenance_resolution", compatibility["migration"])
 
 
 class EndpointContractTests(unittest.TestCase):
@@ -1140,6 +1142,249 @@ class ConservationAndPrivacyTests(unittest.TestCase):
         self.assertEqual(document["identity_domain"]["cross_capture_linkage"], "PROHIBITED")
 
 
+class PreflightIntegrityTests(unittest.TestCase):
+    def test_ebi_zero_is_unassigned(self) -> None:
+        document = build(base_documents())
+        identity = singular(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
+        self.assertEqual(identity["proof_dimensions"]["ebi_value_domain"], "UNASSIGNED")
+        self.assertEqual(identity["status"], "NOT_OBSERVED")
+
+    def test_conventional_ebi_is_capture_local_identity(self) -> None:
+        document = build(
+            base_documents(
+                epc_dedicated_bearer=dedicated_bearer_document(ebi=5, ebi_valid=True)
+            )
+        )
+        identity = singular(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
+        self.assertEqual(
+            identity["proof_dimensions"]["ebi_value_domain"], "CONVENTIONAL_4BIT"
+        )
+        self.assertEqual(identity["status"], "ESTABLISHED")
+
+    def test_out_of_range_ebi_is_not_an_identity(self) -> None:
+        document = build(
+            base_documents(
+                epc_dedicated_bearer=dedicated_bearer_document(ebi=20, ebi_valid=True)
+            )
+        )
+        identity = singular(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
+        self.assertEqual(identity["proof_dimensions"]["ebi_value_domain"], "OUT_OF_RANGE")
+        self.assertEqual(identity["status"], "NOT_OBSERVED")
+        self.assertEqual(identity["rejection_reason"], "BEARER_CONTEXT_EBI_OUT_OF_RANGE")
+
+    def test_declared_extended_identity_is_unsupported(self) -> None:
+        bearer = dedicated_bearer_document(ebi=20, ebi_valid=True)
+        item = bearer["bearer_item_observations"][0]
+        item["ebi_domain"] = "EXTENDED"
+        item["extended_ebi_capability_observed"] = True
+        document = build(base_documents(epc_dedicated_bearer=bearer))
+        identity = singular(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
+        self.assertEqual(
+            identity["proof_dimensions"]["ebi_value_domain"], "EXTENDED_DECLARED"
+        )
+        self.assertFalse(identity["proof_dimensions"]["extended_identity_supported"])
+        self.assertEqual(identity["status"], "UNSUPPORTED")
+        self.assertEqual(identity["rejection_reason"], "EXTENDED_EBI_NOT_SUPPORTED")
+
+    def test_connected_witness_requires_one_component(self) -> None:
+        relationships = [
+            {
+                "relationship_reference": "ims-epc-rel:0001",
+                "relationship_type": "FAMILY_A",
+                "source_entity_reference": "call-a:media",
+                "target_entity_reference": "call-a:sdp",
+                "status": "ESTABLISHED",
+            },
+            {
+                "relationship_reference": "ims-epc-rel:0002",
+                "relationship_type": "FAMILY_B",
+                "source_entity_reference": "call-a:sdp",
+                "target_entity_reference": "call-a:bearer",
+                "status": "ESTABLISHED",
+            },
+        ]
+        witness = correlation._connected_witness(
+            relationships, [], ("FAMILY_A", "FAMILY_B"), set()
+        )
+        self.assertEqual(witness["witness_status"], "CONNECTED_COMPLETE")
+        self.assertEqual(witness["witness_missing_families"], [])
+
+    def test_disconnected_call_components_cannot_satisfy_the_claim(self) -> None:
+        relationships = [
+            {
+                "relationship_reference": "ims-epc-rel:0001",
+                "relationship_type": "FAMILY_A",
+                "source_entity_reference": "call-a:media",
+                "target_entity_reference": "call-a:sdp",
+                "status": "ESTABLISHED",
+            },
+            {
+                "relationship_reference": "ims-epc-rel:0002",
+                "relationship_type": "FAMILY_B",
+                "source_entity_reference": "call-b:bearer",
+                "target_entity_reference": "call-b:tunnel",
+                "status": "ESTABLISHED",
+            },
+        ]
+        witness = correlation._connected_witness(
+            relationships, [], ("FAMILY_A", "FAMILY_B"), set()
+        )
+        self.assertEqual(witness["witness_status"], "DISCONNECTED_PARTIAL")
+        self.assertEqual(witness["component_count"], 2)
+        self.assertIn("FAMILY_B", witness["witness_missing_families"])
+        chain = correlation._chain_claim(
+            "ims-epc-chain:test:end-to-end",
+            "CAPTURE_END_TO_END",
+            "CLAIM",
+            "capture:test",
+            ("FAMILY_A", "FAMILY_B"),
+            relationships,
+            [],
+            set(),
+        )
+        self.assertEqual(chain["claim_status"], "PARTIAL")
+        self.assertEqual(chain["witness_status"], "DISCONNECTED_PARTIAL")
+
+    def test_entity_bridge_connects_item_to_procedure(self) -> None:
+        relationships = [
+            {
+                "relationship_reference": "ims-epc-rel:0001",
+                "relationship_type": "FAMILY_A",
+                "source_entity_reference": "rule:1",
+                "target_entity_reference": "item:1",
+                "status": "ESTABLISHED",
+            },
+            {
+                "relationship_reference": "ims-epc-rel:0002",
+                "relationship_type": "FAMILY_B",
+                "source_entity_reference": "tx:1",
+                "target_entity_reference": "generation:1",
+                "status": "ESTABLISHED",
+            },
+        ]
+        entities = [
+            {
+                "entity_reference": "item:1",
+                "entity_type": "EPS_BEARER_ITEM",
+                "transaction_reference": "tx:1",
+            }
+        ]
+        witness = correlation._connected_witness(
+            relationships, entities, ("FAMILY_A", "FAMILY_B"), set()
+        )
+        self.assertEqual(witness["witness_status"], "CONNECTED_COMPLETE")
+        self.assertIn(
+            "EPS_BEARER_ITEM->EPC_BEARER_PROCEDURE",
+            witness["implicit_entity_bridges"],
+        )
+
+    def test_fabricated_provenance_is_downgraded(self) -> None:
+        relationship = {
+            "relationship_reference": "ims-epc-rel:0001",
+            "relationship_type": "FAMILY_A",
+            "status": "ESTABLISHED",
+            "source_evidence_references": ["event:test:100.1"],
+            "target_evidence_references": ["fabricated:9999"],
+            "source_frames": [100],
+            "target_frames": [9999],
+        }
+        correlation._apply_provenance_resolution(
+            [relationship], {100}, {"event:test:100.1"}
+        )
+        self.assertEqual(relationship["status"], "INSUFFICIENT_EVIDENCE")
+        self.assertEqual(
+            relationship["provenance_resolution"]["status"], "UNRESOLVED"
+        )
+        self.assertEqual(
+            relationship["rejection_reason"], "PROVENANCE_REFERENCE_UNRESOLVED"
+        )
+
+    def test_resolved_provenance_is_preserved(self) -> None:
+        relationship = {
+            "relationship_reference": "ims-epc-rel:0001",
+            "relationship_type": "FAMILY_A",
+            "status": "ESTABLISHED",
+            "source_evidence_references": ["event:test:100.1"],
+            "target_evidence_references": ["event:test:101.1"],
+            "source_frames": [100],
+            "target_frames": [101],
+        }
+        correlation._apply_provenance_resolution(
+            [relationship], {100, 101}, {"event:test:100.1", "event:test:101.1"}
+        )
+        self.assertEqual(relationship["status"], "ESTABLISHED")
+        self.assertEqual(relationship["provenance_resolution"]["status"], "RESOLVED")
+
+    def test_diameter_redirect_is_not_a_rejection(self) -> None:
+        self.assertEqual(
+            correlation.classify_observed_outcome(
+                "", {"base_result_codes": [3006]}
+            ),
+            "OBSERVED_REDIRECT_INDICATION",
+        )
+        self.assertEqual(
+            correlation.classify_observed_outcome(
+                "", {"base_result_codes": [3005]}
+            ),
+            "OBSERVED_NEGATIVE_OUTCOME",
+        )
+        self.assertEqual(
+            correlation.classify_observed_outcome(
+                "", {"base_result_codes": [1001]}
+            ),
+            "OBSERVED_CHALLENGE_OUTCOME",
+        )
+        self.assertEqual(
+            correlation.classify_observed_outcome(
+                "", {"base_result_codes": [6000]}
+            ),
+            "OBSERVED_UNKNOWN_RESULT_CODE",
+        )
+        self.assertEqual(
+            correlation.classify_observed_outcome(
+                "ABORT_RESULT_NOT_OBSERVED", {"status": "MISSING"}
+            ),
+            "MISSING_OBSERVATION",
+        )
+
+    def test_observed_cause_70_is_a_protocol_failure_outcome(self) -> None:
+        bearer = dedicated_bearer_document(
+            transaction_overrides={
+                "transaction_outcome": "CONTROL_OUTCOME_UNRESOLVED",
+                "message_outcome": {
+                    "status": "MESSAGE_OUTCOME_UNRESOLVED",
+                    "cause": {"cause_code": 70, "cause_name": "Mandatory IE missing"},
+                },
+            }
+        )
+        document = build(base_documents(epc_dedicated_bearer=bearer))
+        boundary_item = boundary(document, "EPC_BEARER_PROCEDURE")
+        self.assertEqual(
+            boundary_item["classification"], "OBSERVED_NEGATIVE_OUTCOME"
+        )
+        self.assertTrue(
+            any("70" in value for value in boundary_item["negative_evidence"])
+        )
+
+    def test_post_cleanup_cross_layer_artifact_remains_reviewable(self) -> None:
+        module = load_corenet_analyze()
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            cross = work / "ims-epc-correlation" / "runs" / "run-1"
+            cross.mkdir(parents=True)
+            artifact = cross / "ims-epc-correlation-analysis.json"
+            artifact.write_text(json.dumps(build(base_documents())), encoding="utf-8")
+            raw = work / "epc" / "runs" / "run-2"
+            raw.mkdir(parents=True)
+            (raw / "diameter-events.jsonl").write_text("{}", encoding="utf-8")
+            module.cleanup_sensitive_intermediates(work)
+            self.assertTrue(artifact.is_file())
+            self.assertFalse((work / "epc" / "runs").exists())
+            restored = json.loads(artifact.read_text(encoding="utf-8"))
+            self.assertEqual(restored["schema_version"], "2.1.0")
+            self.assertTrue(restored["provenance_resolution"]["status"])
+
+
 class IntegrationTests(unittest.TestCase):
     def test_single_gx_invocation_and_artifact_publication(self) -> None:
         corenet_analyze = load_corenet_analyze()
@@ -1182,7 +1427,7 @@ class IntegrationTests(unittest.TestCase):
             self.assertTrue(artifact.is_file())
             published = json.loads(artifact.read_text(encoding="utf-8"))
             self.assertEqual(published["analysis_name"], "ims-epc-correlation")
-            self.assertEqual(published["schema_version"], "2.0.0")
+            self.assertEqual(published["schema_version"], "2.1.0")
             self.assertTrue(published["completeness"]["conservation"])
 
     def test_parser_exposes_no_redundant_cross_layer_mode(self) -> None:

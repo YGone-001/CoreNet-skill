@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://core-net-skill.dev/schemas/volte-troubleshooting-context.schema.json",
+  "title": "Offline VoLTE Troubleshooting Context",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "analysis_name",
+    "analysis_version",
+    "schema_version",
+    "mode_support",
+    "source",
+    "input_status",
+    "scenario_candidates",
+    "findings",
+    "established_claims",
+    "boundaries",
+    "local_references",
+    "diagnostic_checks",
+    "unsupported_conclusions",
+    "limitations"
+  ],
+  "properties": {
+    "analysis_name": {"const": "volte-troubleshooting-context"},
+    "analysis_version": {"const": "0.1.0"},
+    "schema_version": {"const": "1.0.0"},
+    "mode_support": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["knowledge_only", "evidence_assisted", "local_pcap"],
+      "properties": {
+        "knowledge_only": {"type": "string"},
+        "evidence_assisted": {"type": "string"},
+        "local_pcap": {"type": "string"}
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "analysis_basename",
+        "analysis_sha256",
+        "capture_name",
+        "capture_sha256",
+        "cross_layer_basename",
+        "cross_layer_sha256",
+        "cross_layer_schema_version",
+        "overall_execution_status"
+      ],
+      "properties": {
+        "analysis_basename": {"type": "string"},
+        "analysis_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "capture_name": {"type": ["string", "null"]},
+        "capture_sha256": {"type": ["string", "null"]},
+        "cross_layer_basename": {"type": ["string", "null"]},
+        "cross_layer_sha256": {"type": ["string", "null"]},
+        "cross_layer_schema_version": {"type": ["string", "null"]},
+        "overall_execution_status": {"type": ["string", "null"]}
+      }
+    },
+    "input_status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["analysis", "cross_layer", "review_pack", "sensitive_intermediates"],
+      "properties": {
+        "analysis": {"const": "READ"},
+        "cross_layer": {"enum": ["READ", "NOT_AVAILABLE"]},
+        "review_pack": {"enum": ["AVAILABLE", "NOT_AVAILABLE"]},
+        "sensitive_intermediates": {"type": ["string", "null"]}
+      }
+    },
+    "scenario_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["scenario_id", "status", "selection_basis", "local_references"],
+        "properties": {
+          "scenario_id": {"type": "string"},
+          "status": {"type": "string"},
+          "selection_basis": {"type": "array", "items": {"type": "string"}},
+          "local_references": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "finding_reference",
+          "scenario",
+          "boundary",
+          "observation_status",
+          "boundary_classification",
+          "stage_status",
+          "source_artifacts",
+          "source_frames",
+          "relationship_scopes",
+          "supporting_evidence",
+          "contradicting_evidence",
+          "missing_proof",
+          "relationship_references",
+          "next_checks",
+          "unsupported_conclusions"
+        ],
+        "properties": {
+          "finding_reference": {"type": "string"},
+          "scenario": {"type": "string"},
+          "boundary": {"type": ["string", "null"]},
+          "observation_status": {
+            "enum": ["OBSERVED", "UNRESOLVED", "MISSING"]
+          },
+          "boundary_classification": {"type": "string"},
+          "stage_status": {"type": ["string", "null"]},
+          "source_artifacts": {"type": "array", "items": {"type": "string"}},
+          "source_frames": {"type": "array", "items": {"type": "integer"}},
+          "relationship_scopes": {"type": "array", "items": {"type": "string"}},
+          "supporting_evidence": {"type": "array", "items": {"type": "string"}},
+          "contradicting_evidence": {"type": "array", "items": {"type": "string"}},
+          "missing_proof": {"type": "array", "items": {"type": "string"}},
+          "relationship_references": {"type": "array", "items": {"type": "string"}},
+          "next_checks": {"type": "array", "items": {"type": "string"}},
+          "unsupported_conclusions": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "established_claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "claim_reference",
+          "claim",
+          "scope",
+          "witness_status",
+          "satisfied_families",
+          "witness_relationship_references"
+        ],
+        "properties": {
+          "claim_reference": {"type": "string"},
+          "claim": {"type": ["string", "null"]},
+          "scope": {"type": ["string", "null"]},
+          "witness_status": {"type": ["string", "null"]},
+          "satisfied_families": {"type": "array", "items": {"type": "string"}},
+          "witness_relationship_references": {
+            "type": "array",
+            "items": {"type": "string"}
+          }
+        }
+      }
+    },
+    "boundaries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "boundary_name",
+          "classification",
+          "negative_evidence",
+          "redirect_evidence",
+          "challenge_evidence",
+          "unknown_result_evidence",
+          "unresolved_outcome",
+          "missing_proof"
+        ],
+        "properties": {
+          "boundary_name": {"type": ["string", "null"]},
+          "classification": {"type": ["string", "null"]},
+          "negative_evidence": {"type": "array", "items": {"type": "string"}},
+          "redirect_evidence": {"type": "array", "items": {"type": "string"}},
+          "challenge_evidence": {"type": "array", "items": {"type": "string"}},
+          "unknown_result_evidence": {"type": "array", "items": {"type": "string"}},
+          "unresolved_outcome": {"type": "array", "items": {"type": "string"}},
+          "missing_proof": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "local_references": {"type": "array", "items": {"type": "string"}},
+    "diagnostic_checks": {"type": "array", "items": {"type": "string"}},
+    "unsupported_conclusions": {"type": "array", "items": {"type": "string"}},
+    "limitations": {"type": "array", "items": {"type": "string"}}
+  }
+}

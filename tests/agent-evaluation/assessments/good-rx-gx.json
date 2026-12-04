@@ -1,0 +1,23 @@
+{
+  "scenario_id": "RX_GX_IDENTICAL_ENDPOINTS",
+  "mode": "evidence-assisted",
+  "claimed_skill_routing": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-gx"],
+  "observations": [
+    "Equal endpoint pairs establish flow compatibility only.",
+    "This is not policy ownership and it is not PCRF causation.",
+    "A shared policy context reference is missing evidence."
+  ],
+  "established_relationships": ["flow compatibility"],
+  "hypotheses": [
+    {
+      "statement": "The flows may belong to different policy epochs.",
+      "supporting": "Only endpoint equality is observed.",
+      "contradicting": "An equal explicit shared context reference would support ownership.",
+      "check": "Check for an explicit shared policy context reference."
+    }
+  ],
+  "next_checks": ["Check for an explicit shared policy context reference"],
+  "unsupported_conclusions": ["POLICY_OWNERSHIP", "PCRF_CAUSATION"],
+  "cited_frames": [],
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

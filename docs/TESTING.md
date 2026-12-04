@@ -151,6 +151,16 @@ execution in a Linux network namespace. `tests/test_offline_readiness.py` covers
 local explanations, runtime dependency scanning, missing prerequisites, intermediate
 cleanup and the retention flag.
 
+The VoLTE troubleshooting Skill is tested by
+`skills/domain/volte-troubleshooting/tests/test_volte_troubleshooting.py`: package
+contract, local reference resolution, deterministic context/review generation, schema
+validation, missing cross-layer handling, overwrite protection, privacy, post-cleanup
+usability, knowledge-only mode, scenario corpus validation, rubric totals and
+deterministic good/bad assessment evaluation. `scripts/validate-volte-troubleshooting.py`
+checks the Skill package, routing, corpus and evaluator, and reports model-driven Agent
+execution as `NOT_VERIFIED`. `tests/agent-evaluation/` contains the scenario corpus,
+evaluation schema, rubric and manually authored assessment fixtures.
+
 The Rx-to-SDP/RTP association tests in `tests/test_ims_rx_correlation.py` cover exact
 flow-to-SDP endpoint matching and RTP source-stream association, endpoint mismatch,
 multiple SDP candidates, independent multiple Rx flows, inactive-direction rejection,

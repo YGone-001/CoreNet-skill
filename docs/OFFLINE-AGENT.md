@@ -48,6 +48,9 @@ entrypoints to execute and the local answers that do not need a capture.
 | Investigate 5GC registration | `5gc-registration-mobility`, `ngap`, `nas-5gs` |
 | Interpret GTP-U tunnel ownership | `gtpu`, `epc-procedures` bearer lifecycle |
 | Review a SIP rejection | `sip`, `ims-session` |
+| Troubleshoot VoLTE registration or call failure | `volte-troubleshooting`, `ims-registration`, `sip` |
+| Troubleshoot both-way or one-way no-audio | `volte-troubleshooting`, `ims-media-session`, `gtpu` |
+| Build a troubleshooting review from a local capture | `volte-troubleshooting` context builder plus `corenet-analyze.py --troubleshooting-pack` |
 
 Routing is purely local. A URL in a reference file is a citation for human
 verification, never a runtime dependency.
@@ -135,6 +138,8 @@ Actual model-driven Agent execution is reported separately and is
 | Explain Linked EBI versus assigned EBI | `epc-procedures/references`, cross-layer knowledge | none | reference checks | Capture-local EBI is not global |
 | Diagnose a Create Bearer rejection | `gtpv2`, `epc-procedures` references | capture decoder when a PCAP is supplied | isolated structured-event execution | No user-plane delivery proof |
 | Associate a tunnel generation with RTP | cross-layer knowledge, `gtpu` references | GTP-U summary, cross-layer producer | isolated structured-event execution | Requires decoder-proven inner flow |
+| VoLTE troubleshooting knowledge | `skills/domain/volte-troubleshooting/references` | none | reference and routing checks | No real positive end-to-end chain |
+| VoLTE troubleshooting from accepted artifacts | `volte-troubleshooting` context schema | Python | deterministic builder and schema tests | No model-driven Agent execution |
 | Full unified PCAP workflow | `ANALYSIS-WORKFLOW.md` and Skill references | TShark plus Python | isolated where a local decoder and capture exist | Real-capture acceptance is reported separately |
 | Real-capture operational acceptance | local corpus provenance | TShark plus Python | recorded per capture, never inferred from CI | Captures are never uploaded |
 

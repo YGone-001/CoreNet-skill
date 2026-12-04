@@ -1,0 +1,123 @@
+{
+  "analysis_name": "ims-epc-correlation",
+  "analysis_version": "2.1.0",
+  "schema_version": "2.1.0",
+  "capture": {
+    "name": "volte_call.pcap",
+    "sha256": "4445dcc0837e0fd9cc285b3f42a7bc8c4fbdeb9c3d8bbc9227e4167bdbe864c7"
+  },
+  "provenance_resolution": {
+    "status": "ALL_ESTABLISHED_REFERENCES_RESOLVED",
+    "resolved_relationship_count": 12,
+    "unresolved_relationship_count": 0,
+    "not_applicable_relationship_count": 0,
+    "resolution_source": "ACCEPTED_UPSTREAM_ARTIFACTS"
+  },
+  "relationships": [
+    {
+      "relationship_reference": "ims-epc-rel:0001",
+      "relationship_type": "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY",
+      "relationship_scope": "FLOW_COMPATIBILITY",
+      "status": "ESTABLISHED",
+      "source_frames": [203],
+      "target_frames": [205]
+    },
+    {
+      "relationship_reference": "ims-epc-rel:0002",
+      "relationship_type": "PCC_RULE_TO_BEARER_PROCEDURE_ITEM",
+      "relationship_scope": "BEARER_PROCEDURE_ITEM",
+      "status": "ESTABLISHED",
+      "source_frames": [205],
+      "target_frames": [210]
+    },
+    {
+      "relationship_reference": "ims-epc-rel:0003",
+      "relationship_type": "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT",
+      "relationship_scope": "FLOW_COMPATIBILITY",
+      "status": "CANDIDATE",
+      "source_frames": [203],
+      "target_frames": [205]
+    },
+    {
+      "relationship_reference": "ims-epc-rel:0004",
+      "relationship_type": "PCC_RULE_TO_EPS_BEARER_IDENTITY",
+      "relationship_scope": "EPS_BEARER_IDENTITY",
+      "status": "NOT_OBSERVED",
+      "source_frames": [205],
+      "target_frames": [210]
+    }
+  ],
+  "chains": [
+    {
+      "chain_reference": "ims-epc-chain:volte_call.pcap:end-to-end",
+      "chain_scope": "CAPTURE_END_TO_END",
+      "claim": "IMS_MEDIA_OWNS_ESTABLISHED_DEDICATED_BEARER_AND_RTP",
+      "claim_status": "PARTIAL",
+      "witness_status": "DISCONNECTED_PARTIAL",
+      "satisfied_relationship_families": [
+        "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY",
+        "PCC_RULE_TO_BEARER_PROCEDURE_ITEM"
+      ],
+      "missing_required_families": [
+        "IMS_LOGICAL_CALL_TO_SDP_MEDIA",
+        "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT",
+        "PCC_RULE_TO_EPS_BEARER_IDENTITY",
+        "PCC_RULE_TO_EPS_BEARER_GENERATION",
+        "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM"
+      ],
+      "witness_relationship_references": ["ims-epc-rel:0001", "ims-epc-rel:0002"],
+      "contradictory_evidence": [],
+      "unsupported_conclusions": ["END_TO_END_CALL_SUCCESS", "ROOT_CAUSE"]
+    }
+  ],
+  "boundaries": [
+    {
+      "boundary_name": "RX_AUTHORIZATION",
+      "classification": "MISSING_OBSERVATION",
+      "stage_status": "COMPLETED",
+      "observed_outcome": [],
+      "negative_evidence": [],
+      "redirect_evidence": [],
+      "challenge_evidence": [],
+      "unknown_result_evidence": [],
+      "unresolved_outcome": [],
+      "missing_proof": ["ABORT_RESULT_NOT_OBSERVED"],
+      "relationship_references": ["ims-epc-rel:0001"],
+      "source_frames": [203],
+      "unsupported_conclusions": ["BEARER_ESTABLISHMENT", "RTP_DELIVERY"]
+    },
+    {
+      "boundary_name": "EPC_BEARER_PROCEDURE",
+      "classification": "OBSERVED_NEGATIVE_OUTCOME",
+      "stage_status": "COMPLETED",
+      "observed_outcome": ["8 bearer procedure observation(s)"],
+      "negative_evidence": [
+        "CONTROL_OUTCOME_UNRESOLVED:70:Mandatory IE missing",
+        "CONTROL_REJECTED_OBSERVED:77:Syntactic errors in packet filter(s)"
+      ],
+      "redirect_evidence": [],
+      "challenge_evidence": [],
+      "unknown_result_evidence": [],
+      "unresolved_outcome": [],
+      "missing_proof": [],
+      "relationship_references": ["ims-epc-rel:0002"],
+      "source_frames": [210],
+      "unsupported_conclusions": ["BEARER_ACCEPTANCE"]
+    },
+    {
+      "boundary_name": "MEDIA_OBSERVATION",
+      "classification": "MISSING_OBSERVATION",
+      "stage_status": "COMPLETED",
+      "observed_outcome": [],
+      "negative_evidence": [],
+      "redirect_evidence": [],
+      "challenge_evidence": [],
+      "unknown_result_evidence": [],
+      "unresolved_outcome": [],
+      "missing_proof": ["RTP_STREAM_NOT_OBSERVED"],
+      "relationship_references": [],
+      "source_frames": [],
+      "unsupported_conclusions": ["RTP_DELIVERY", "TWO_WAY_AUDIO"]
+    }
+  ]
+}

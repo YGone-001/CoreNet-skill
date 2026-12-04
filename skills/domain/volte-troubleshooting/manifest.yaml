@@ -1,0 +1,98 @@
+name: volte-troubleshooting
+version: 0.1.0
+category: domain
+description: >
+  Scenario-oriented offline VoLTE troubleshooting knowledge and deterministic
+  context preparation over accepted IMS, EPC, Diameter and GTP-U evidence. It
+  supports knowledge-only, evidence-assisted and local-PCAP modes, publishes
+  scoped findings with explicit missing evidence and unsupported conclusions,
+  and never decodes packets or replaces an accepted producer conclusion.
+scope:
+  includes:
+    - IMS registration, SIP call-signaling, SDP negotiation, Rx, Gx/PCC,
+      dedicated-bearer, E-RAB/NAS, GTP-U and RTP troubleshooting playbooks
+    - three operating modes with explicit evidence boundaries
+    - deterministic troubleshooting context and review rendering from
+      analysis.json and the accepted cross-layer artifact
+    - scenario routing, discriminating local checks and conditional remediation
+    - Linux read-only diagnostic guidance and implementation adapters
+    - agent evaluation corpus, rubric and deterministic behavioral evaluation
+  excludes:
+    - packet decoding, TShark invocation, SIP/SDP/RTP/Diameter parsing
+    - rebuilding cross-layer relationships or replacing producer verdicts
+    - root-cause assertion without a connected claim witness
+    - MOS, audio quality, media-delivery or call-success conclusions
+    - production configuration changes, service restarts or traffic generation
+    - online standards retrieval, remote inference or automatic downloads
+dependencies:
+  required:
+    - sip >=0.2.0
+    - ims-registration >=0.1.0
+    - ims-session >=0.1.0
+    - diameter-ims-rx >=0.1.0
+    - diameter-gx >=0.1.0
+    - epc-procedures >=0.5.0
+    - gtpu >=0.2.0
+    - ims-epc-correlation schema >=2.1.0
+  optional:
+    - ims-media-session >=0.1.0
+    - sdp-rtp >=0.4.0
+    - rtp-stream >=0.1.0
+inputs:
+  - Unified analysis.json from scripts/corenet-analyze.py
+  - Accepted IMS-EPC cross-layer artifact schema 2.0.0 or 2.1.0
+  - Optional IMS review pack and EPC evidence-review artifacts
+  - User-provided symptom description, logs or structured events
+outputs:
+  - schemas/volte-troubleshooting-context.schema.json
+  - scripts/build-troubleshooting-context.py
+  - volte-troubleshooting-context.json
+  - volte-troubleshooting-review.md
+protocols:
+  - SIP
+  - SDP
+  - RTP
+  - Diameter
+  - GTPv2-C
+  - GTP-U
+  - NAS-EPS
+  - S1AP
+interfaces:
+  - Gm
+  - Mw
+  - Rx
+  - Gx
+  - S1-MME
+  - S1-U
+  - S5/S8
+  - S11
+network_functions:
+  - P-CSCF
+  - I-CSCF
+  - S-CSCF
+  - PCRF
+  - PCEF
+  - MME
+  - SGW
+  - PGW
+  - HSS
+evidence_levels:
+  - OBSERVED
+  - DERIVED
+  - INFERRED
+  - HYPOTHESIS
+  - MISSING
+  - UNSUPPORTED
+upstream:
+  repository: null
+  path: null
+  commit: null
+  license: null
+  local_modifications: Original CoreNet Domain-layer troubleshooting knowledge; no upstream code imported.
+testing:
+  fixtures:
+    - examples/inputs/analysis.json
+    - examples/inputs/ims-epc-correlation-analysis.json
+  expected_results:
+    - examples/expected/volte-troubleshooting-context.json
+    - examples/expected/volte-troubleshooting-review.md

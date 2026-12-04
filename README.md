@@ -235,6 +235,29 @@ media intermediates are owner-only and are removed after final publication unles
 `--keep-sensitive-intermediates` is passed. Offline readiness is reported separately
 from real-capture operational acceptance.
 
+### Offline VoLTE troubleshooting
+
+`skills/domain/volte-troubleshooting` turns accepted IMS/EPC evidence into a scoped
+troubleshooting assessment. It supports knowledge-only, evidence-assisted and
+local-PCAP modes, covers IMS registration, SIP signaling, SDP negotiation, Rx/Gx
+policy, dedicated bearer, E-RAB/NAS, GTP-U and RTP/media scenarios, and states
+missing evidence and unsupported conclusions explicitly.
+
+```bash
+python3 scripts/corenet-analyze.py \
+  --capture /private/local/ims/volte_call.pcap \
+  --domains auto --with-media --offline --review-pack --troubleshooting-pack \
+  --work-dir /private/local/work --output-dir /private/local/out
+```
+
+The pack under `<output-dir>/volte-troubleshooting/` contains a bounded
+`volte-troubleshooting-context.json` and `volte-troubleshooting-review.md`. It
+consumes `analysis.json` and the retained cross-layer artifact, works after
+default sensitive-intermediate cleanup and never decodes packets. The scenario
+corpus and deterministic evaluation package are under `tests/agent-evaluation/`;
+actual model-driven Agent execution is `NOT_VERIFIED` unless it genuinely runs
+offline.
+
 The workflow also publishes per-call and per-branch diagnostics. A capture-wide media
 result is never substituted for an individual call's evidence coverage: each attempt
 and branch receives its own `EVIDENCE_CHAIN_SUPPORTED`, `SIGNALING_ONLY`,

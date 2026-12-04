@@ -129,6 +129,14 @@ EPC_DEDICATED_BEARER_ATTRIBUTION_SCRIPT = (
 EPC_DEDICATED_BEARER_ATTRIBUTION_CONTRACT_SCRIPT = (
     ROOT / "scripts" / "epc_dedicated_bearer_attribution_contract.py"
 )
+VOLTE_TROUBLESHOOTING_SCRIPT = (
+    ROOT
+    / "skills"
+    / "domain"
+    / "volte-troubleshooting"
+    / "scripts"
+    / "build-troubleshooting-context.py"
+)
 DEDICATED_BEARER_FAMILIES = ("create-bearer", "update-bearer", "delete-bearer")
 DEDICATED_BEARER_FAILURE_CODE = "DEDICATED_BEARER_CONTROL_FAILED"
 DEDICATED_BEARER_TIMELINE_FAILURE_CODE = "DEDICATED_BEARER_TIMELINE_FAILED"
@@ -7579,6 +7587,7 @@ def analyze(
     expected_capture_sha256: str | None = None,
     review_pack: bool = False,
     keep_sensitive_intermediates: bool = False,
+    troubleshooting_pack: bool = False,
 ) -> tuple[dict[str, Any], int]:
     """Execute the workflow and return the report and the CLI exit code."""
     inventory_fn = inventory or inventory_capture
@@ -7819,6 +7828,16 @@ def analyze(
         render_text_report(report),
         force,
     )
+    if troubleshooting_pack:
+        report["volte_troubleshooting"] = build_troubleshooting_pack(
+            output_dir, output_dir / "analysis.json", True
+        )
+        publish_reports(
+            output_dir,
+            json.dumps(report, indent=2, sort_keys=True) + "\n",
+            render_text_report(report),
+            True,
+        )
 
     exit_codes = {
         STATUS_COMPLETED: EXIT_OK,
@@ -7895,6 +7914,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="assert that the analysis path requires no external network service",
     )
     parser.add_argument(
+        "--troubleshooting-pack",
+        action="store_true",
+        help=(
+            "render an offline VoLTE troubleshooting context and review under "
+            "<output-dir>/volte-troubleshooting/ from the final analysis and the "
+            "retained cross-layer artifact"
+        ),
+    )
+    parser.add_argument(
         "--keep-sensitive-intermediates",
         action="store_true",
         help=(
@@ -7913,6 +7941,53 @@ def build_parser() -> argparse.ArgumentParser:
         help="optional pinned SHA-256 of the capture; a mismatch fails before analysis",
     )
     return parser
+
+
+def build_troubleshooting_pack(
+    output_dir: Path, analysis_path: Path, force: bool
+) -> dict[str, Any]:
+    """Render a bounded VoLTE troubleshooting context from the final report.
+
+    The builder consumes the published analysis and the retained cross-layer
+    artifact. It never reads the capture and works after sensitive-intermediate
+    cleanup. A builder failure never discards the accepted analysis.
+    """
+    if not VOLTE_TROUBLESHOOTING_SCRIPT.is_file():
+        return {
+            "status": "NOT_AVAILABLE",
+            "error": "volte-troubleshooting Skill is not installed",
+        }
+    destination = output_dir / "volte-troubleshooting"
+    command = [
+        sys.executable,
+        str(VOLTE_TROUBLESHOOTING_SCRIPT),
+        "--analysis",
+        str(analysis_path),
+        "--output-dir",
+        str(destination),
+    ]
+    if force:
+        command.append("--force")
+    try:
+        completed = subprocess.run(
+            command, capture_output=True, text=True, check=False
+        )
+    except OSError as error:
+        return {
+            "status": "FAILED",
+            "error": scrub_free_text(str(error)) or "builder could not start",
+        }
+    if completed.returncode != 0:
+        return {
+            "status": "FAILED",
+            "error": scrub_free_text(completed.stderr or completed.stdout)
+            or "builder failed",
+        }
+    return {
+        "status": "COMPLETED",
+        "context_path": str(destination / "volte-troubleshooting-context.json"),
+        "review_path": str(destination / "volte-troubleshooting-review.md"),
+    }
 
 
 def _write_failure_report(args: argparse.Namespace, error: AnalysisError) -> None:
@@ -7944,6 +8019,7 @@ def main(argv: list[str] | None = None) -> int:
             expected_capture_sha256=args.expected_capture_sha256,
             review_pack=args.review_pack,
             keep_sensitive_intermediates=args.keep_sensitive_intermediates,
+            troubleshooting_pack=args.troubleshooting_pack,
         )
     except AnalysisError as error:
         _write_failure_report(args, error)

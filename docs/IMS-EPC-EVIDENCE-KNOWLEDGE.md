@@ -37,6 +37,12 @@ one for the other is an identity error. A transaction whose top-level EBI is 6
 and whose request bearer item EBI is 0 produces a `PDN_CONTEXT` candidate and a
 `NOT_OBSERVED` dedicated-bearer identity, never an established dedicated bearer.
 
+The EPS bearer identity is a four-bit field: 0 means unassigned and 1–15 is the
+conventional allocated space. A value outside that space is not a conventional
+identity. A larger declared extended identity is capability-dependent and is
+`UNSUPPORTED` in this producer; it is never accepted solely because the numeric
+value fits a field.
+
 EBI reuse across transactions is expected. Every identity relationship carries
 `identity_scope = CAPTURE_LOCAL_TRANSACTION_AND_F_TEID`, and an EBI is never
 treated as globally unique.
@@ -90,8 +96,11 @@ diagnostic boundary:
 
 | Classification | Meaning | Typical evidence |
 | --- | --- | --- |
-| `OBSERVED_NEGATIVE_OUTCOME` | The procedure was observed and reported failure | SIP 4xx/5xx/6xx, Diameter 3xxx-5xxx, `CONTROL_REJECTED_OBSERVED` |
-| `OBSERVED_UNRESOLVED_OUTCOME` | A message exists but its final result is not decisive | `CONTROL_OUTCOME_UNRESOLVED`, missing Result-Code in an observed answer |
+| `OBSERVED_NEGATIVE_OUTCOME` | The procedure was observed and reported failure | SIP 4xx/5xx/6xx, Diameter 3xxx-5xxx except 3006, a non-zero GTPv2-C cause |
+| `OBSERVED_REDIRECT_INDICATION` | The answer asks the peer to retry at another agent | Diameter 3006 |
+| `OBSERVED_CHALLENGE_OUTCOME` | A multi-round authentication challenge was observed | Diameter 1001 |
+| `OBSERVED_UNKNOWN_RESULT_CODE` | A numeric result has no reviewed range mapping | an unlisted code |
+| `OBSERVED_UNRESOLVED_OUTCOME` | A message exists but its final result is not decisive | `CONTROL_OUTCOME_UNRESOLVED` without an observed cause |
 | `MISSING_OBSERVATION` | The expected evidence was not observed | `ABORT_RESULT_NOT_OBSERVED`, `REQUEST_WITHOUT_OBSERVED_ANSWER`, result status `MISSING` |
 | `OBSERVED_SUCCESS` | A positive result was observed | Diameter 2xxx, `CONTROL_ACCEPTED_OBSERVED` |
 
@@ -108,6 +117,14 @@ references. If one side lacks a frame, the relationship is downgraded to
 `INSUFFICIENT_EVIDENCE` with reason
 `BILATERAL_SOURCE_FRAME_PROVENANCE_INCOMPLETE`. A one-sided frame is never
 presented as a proven two-sided association.
+
+Nonempty frames are necessary but not sufficient. Every evidence reference must
+resolve to an accepted upstream artifact or to an accepted entity. A fabricated
+frame, an unresolved reference, a reference from another capture or a reference
+whose artifact was removed invalidates the edge. The producer publishes
+`provenance_resolution` on every relationship and a capture-level resolution
+summary. An established relationship with an unresolved reference is downgraded
+to `INSUFFICIENT_EVIDENCE` with reason `PROVENANCE_REFERENCE_UNRESOLVED`.
 
 ## Claim-aware traversal
 
@@ -128,6 +145,15 @@ a weaker edge by proximity or transitivity.
 
 A flow-compatibility edge followed by a candidate policy-context edge remains
 partially established. It never becomes policy ownership.
+
+A claim is proven only through one connected witness component. Family presence
+anywhere in a capture is insufficient. Two calls may each hold part of the chain;
+the capture-level claim remains `PARTIAL` or `INSUFFICIENT` because no connected
+component covers every required family. The chain publishes
+`witness_status` (`CONNECTED_COMPLETE`, `DISCONNECTED_PARTIAL`,
+`NO_ESTABLISHED_WITNESS`), the witness component entities and edges, and the
+missing families. A bearer item is connected to its procedure transaction only
+through an explicit entity bridge.
 
 ## Tunnel generation to RTP
 

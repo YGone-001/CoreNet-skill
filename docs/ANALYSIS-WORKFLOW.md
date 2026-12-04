@@ -125,6 +125,7 @@ python3 scripts/corenet-analyze.py \
 | `--review-pack` | Publish an offline IMS evidence review package under `<output-dir>/ims-review/` from the accepted IMS artifacts of this run. Requires an executed IMS domain; the flag is opt-in and does not change the analysis when absent. |
 | `--offline` | Assert that the analysis path needs no external network service. Git push and CI are outside this boundary. |
 | `--keep-sensitive-intermediates` | Retain raw protocol, SIP/SDP and media intermediates under the work directory with owner-only permissions. By default they are removed after the final reports and review pack are published. |
+| `--troubleshooting-pack` | Render an offline VoLTE troubleshooting context and review under `<output-dir>/volte-troubleshooting/` from the final analysis and the retained cross-layer artifact. It works after default intermediate cleanup. |
 | `--endpoint-key-file PATH` | Optional owner-only 32-byte HMAC key for capture-scoped SDP/RTP endpoint references. Without it, a capture-scoped key is created under `~/.local/share/corenet-skill/endpoint-keys/`. |
 | `--expected-capture-sha256 HEX` | Optional capture pin. A mismatch fails before analysis and is never silently replaced. |
 | `--force` | Replace an existing `analysis.json` and `report.txt` pair. It never deletes work directories. |
@@ -433,6 +434,22 @@ be reinterpreted as policy ownership, bearer identity or bearer generation.
 Offline operation is governed by [OFFLINE-AGENT.md](OFFLINE-AGENT.md), routed by
 [offline-routing.json](offline-routing.json) and explained locally in
 [IMS-EPC-EVIDENCE-KNOWLEDGE.md](IMS-EPC-EVIDENCE-KNOWLEDGE.md).
+
+### VoLTE troubleshooting pack
+
+`skills/domain/volte-troubleshooting` is a Domain-layer, evidence-consuming Skill.
+With `--troubleshooting-pack`, the workflow writes:
+
+- `<output-dir>/volte-troubleshooting/volte-troubleshooting-context.json`
+- `<output-dir>/volte-troubleshooting/volte-troubleshooting-review.md`
+
+The context contains scenario candidates, boundary findings with source frames,
+established claims, missing proof, local read-only checks, unsupported
+conclusions and local reference paths. It consumes `analysis.json` and the
+retained cross-layer artifact only, so it remains usable after default sensitive
+intermediate cleanup. It does not decode packets, assert a root cause, or claim
+media delivery, audio quality, enforcement or call success. The same Skill
+supports knowledge-only and evidence-assisted use without a capture.
 
 An Rx application with no reviewed observations publishes `NO_RX_OBSERVATIONS`; it is
 not a failed IMS analysis. An Rx extraction or application failure is reported in its
