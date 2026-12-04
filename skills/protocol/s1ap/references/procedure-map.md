@@ -8,6 +8,7 @@ for `s1ap.procedureCode` and cross-checked against 3GPP TS 36.413.
 | Code | Procedure | initiatingMessage | successfulOutcome | unsuccessfulOutcome |
 | --- | --- | --- | --- | --- |
 | 9 | InitialContextSetup | InitialContextSetupRequest | InitialContextSetupResponse | InitialContextSetupFailure |
+| 10 | Paging | Paging | — | — |
 | 11 | downlinkNASTransport | DownlinkNASTransport | — | — |
 | 12 | initialUEMessage | InitialUEMessage | — | — |
 | 13 | uplinkNASTransport | UplinkNASTransport | — | — |
@@ -31,6 +32,7 @@ for `s1ap.procedureCode` and cross-checked against 3GPP TS 36.413.
 | UEContextReleaseRequest | REQUEST | enodeb |
 | UEContextReleaseCommand | COMMAND | mme |
 | UEContextReleaseComplete | COMPLETE | enodeb |
+| Paging | INDICATION | mme |
 
 `result` is a local label describing the message's position inside its elementary
 procedure. It is not a 3GPP wire value and it is not a procedure verdict.

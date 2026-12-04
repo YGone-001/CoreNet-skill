@@ -1,11 +1,11 @@
 name: gtpv2
-version: 0.2.1
+version: 0.3.0
 category: protocol
 description: >
   Bounded GTPv2-C semantic extraction for the S11 and S5/S8 control plane:
   header and TEID-state semantics, message identification for the Echo,
-  Create Session, Modify Bearer, Delete Session, Release Access Bearers and
-  Create/Update/Delete Bearer set, message-scope and bearer-scope Cause
+  Create Session, Modify Bearer, Delete Session, Release Access Bearers,
+  Downlink Data Notification and Create/Update/Delete Bearer set, message-scope and bearer-scope Cause
   preservation, message-scope and item-scoped F-TEID evidence, EBI, APN
   presence and length only, PDN/PAA metadata, RAT type, AMBR presence,
   decoder-proven Bearer QoS, bounded TFT presence, protocol-local transaction
@@ -13,7 +13,8 @@ description: >
 scope:
   includes:
     - GTPv2 header semantics and distinct ABSENT, ZERO and PRESENT header TEID states
-    - message type identification for the bounded session-control and dedicated-bearer set
+    - message type identification for the bounded session-control, dedicated-bearer and downlink-data-notification set
+    - bounded Downlink Data Notification request, acknowledgement and standalone Failure Indication evidence without asserting paging, UE response, access recovery or user-plane delivery
     - message-scope and bearer-scope Cause preservation with explicit scope
     - message-scope and item-scoped F-TEID evidence with interface type
     - EBI, APN presence and length only, PDN type, PAA address family, RAT type, AMBR presence
@@ -74,6 +75,7 @@ testing:
     - examples/extracted/correlation-endpoints-events.jsonl
     - examples/extracted/bearer-ownership-positive-events.jsonl
     - examples/extracted/bearer-ownership-competing-events.jsonl
+    - examples/extracted/ddn.jsonl
     - examples/extracted/malformed.jsonl
     - examples/extracted/missing-required.jsonl
   expected_results:
@@ -94,3 +96,5 @@ testing:
     - examples/expected/correlation-endpoints-transactions.json
     - examples/expected/bearer-ownership-positive-transactions.json
     - examples/expected/bearer-ownership-competing-transactions.json
+    - examples/expected/ddn-events.jsonl
+    - examples/expected/ddn-transactions.json

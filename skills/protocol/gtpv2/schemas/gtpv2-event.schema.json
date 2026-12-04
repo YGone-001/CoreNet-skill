@@ -31,51 +31,275 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "timestamp": {"type": "string", "description": "UTC ISO-8601 observation time with microsecond precision."},
-    "frame_number": {"type": "integer", "minimum": 1},
-    "message_occurrence": {"type": "integer", "minimum": 0},
-    "capture_file": {"type": "string", "minLength": 1},
-    "protocol": {"const": "GTPv2-C"},
-    "transport": {"const": "UDP"},
-    "message_type_code": {"type": "integer", "minimum": 0, "maximum": 255},
-    "message_type": {"type": ["string", "null"]},
-    "procedure_family": {"type": ["string", "null"]},
-    "message_family": {"type": ["string", "null"]},
-    "support_status": {"type": "string", "enum": ["SUPPORTED", "UNSUPPORTED", "UNKNOWN"]},
-    "hierarchy_basis": {"type": "string", "enum": ["pdml_grouped_ie", "flat_fields"]},
+    "timestamp": {
+      "type": "string",
+      "description": "UTC ISO-8601 observation time with microsecond precision."
+    },
+    "frame_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "message_occurrence": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "capture_file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "protocol": {
+      "const": "GTPv2-C"
+    },
+    "transport": {
+      "const": "UDP"
+    },
+    "message_type_code": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "message_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "procedure_family": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "message_family": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "support_status": {
+      "type": "string",
+      "enum": [
+        "SUPPORTED",
+        "UNSUPPORTED",
+        "UNKNOWN"
+      ]
+    },
+    "hierarchy_basis": {
+      "type": "string",
+      "enum": [
+        "pdml_grouped_ie",
+        "flat_fields"
+      ]
+    },
     "header": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["version", "flags", "teid_flag", "piggybacking_flag", "message_length", "teid", "teid_state", "sequence_number"],
+      "required": [
+        "version",
+        "flags",
+        "teid_flag",
+        "piggybacking_flag",
+        "message_length",
+        "teid",
+        "teid_state",
+        "sequence_number"
+      ],
       "properties": {
-        "version": {"type": ["integer", "null"]},
-        "flags": {"type": ["integer", "null"]},
-        "teid_flag": {"type": ["boolean", "null"]},
-        "piggybacking_flag": {"type": ["boolean", "null"]},
-        "message_length": {"type": ["integer", "null"]},
-        "teid": {"type": ["integer", "null"]},
-        "teid_state": {"type": "string", "enum": ["ABSENT", "ZERO", "PRESENT"]},
-        "sequence_number": {"type": ["integer", "null"]}
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "flags": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "teid_flag": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "piggybacking_flag": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "message_length": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "teid": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "teid_state": {
+          "type": "string",
+          "enum": [
+            "ABSENT",
+            "ZERO",
+            "PRESENT"
+          ]
+        },
+        "sequence_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
       }
     },
-    "message_cause": {"anyOf": [{"$ref": "#/$defs/cause"}, {"type": "null"}]},
-    "information_elements": {"$ref": "#/$defs/informationElements"},
-    "identity_ies": {"$ref": "#/$defs/identityIes"},
-    "f_teids": {"type": "array", "items": {"$ref": "#/$defs/fteid"}},
-    "bearer_contexts": {"type": "array", "items": {"$ref": "#/$defs/bearerContext"}},
-    "unbound_ie_metadata": {"anyOf": [{"$ref": "#/$defs/unbound"}, {"type": "null"}]},
-    "ie_summary": {"type": "array", "items": {"$ref": "#/$defs/ieSummary"}},
-    "extraction_limitations": {"type": "array", "items": {"type": "string"}},
-    "evidence": {"$ref": "#/$defs/evidence"},
-    "derivations": {"type": "array", "items": {"type": "string"}},
-    "source": {"$ref": "#/$defs/endpoint"},
-    "destination": {"$ref": "#/$defs/endpoint"},
+    "message_cause": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/cause"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "information_elements": {
+      "$ref": "#/$defs/informationElements"
+    },
+    "identity_ies": {
+      "$ref": "#/$defs/identityIes"
+    },
+    "f_teids": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/fteid"
+      }
+    },
+    "bearer_contexts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bearerContext"
+      }
+    },
+    "unbound_ie_metadata": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/unbound"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ie_summary": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ieSummary"
+      }
+    },
+    "extraction_limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "evidence": {
+      "$ref": "#/$defs/evidence"
+    },
+    "derivations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "source": {
+      "$ref": "#/$defs/endpoint"
+    },
+    "destination": {
+      "$ref": "#/$defs/endpoint"
+    },
     "decoder_link": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "response_to_frame": {"type": "integer", "minimum": 1},
-        "response_time_seconds": {"type": "string"}
+        "response_to_frame": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "response_time_seconds": {
+          "type": "string"
+        }
+      }
+    },
+    "downlink_data_notification": {
+      "description": "Bounded Downlink Data Notification observation, present only for message types 176, 177 and 70. A DDN acknowledgement never proves paging, UE response, access recovery or user-plane delivery, and a Failure Indication is a standalone observation, not an acknowledgement.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "observation_role",
+        "ebi_values",
+        "arp",
+        "arp_present",
+        "cause_present",
+        "cause_scope",
+        "direct_response_expected",
+        "standalone_failure_observation",
+        "access_recovery_proven",
+        "paging_proven",
+        "ue_response_proven"
+      ],
+      "properties": {
+        "observation_role": {
+          "type": "string",
+          "enum": [
+            "REQUEST",
+            "ACKNOWLEDGEMENT",
+            "FAILURE_INDICATION"
+          ]
+        },
+        "ebi_values": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "arp": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "arp_present": {
+          "type": "boolean"
+        },
+        "cause_present": {
+          "type": "boolean"
+        },
+        "cause_scope": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "direct_response_expected": {
+          "type": "boolean"
+        },
+        "standalone_failure_observation": {
+          "type": "boolean"
+        },
+        "access_recovery_proven": {
+          "const": false
+        },
+        "paging_proven": {
+          "const": false
+        },
+        "ue_response_proven": {
+          "const": false
+        }
       }
     }
   },
@@ -84,46 +308,127 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "address": {"type": ["string", "null"]},
-        "port": {"type": ["integer", "null"], "minimum": 0, "maximum": 65535}
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "port": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 65535
+        }
       }
     },
     "cause": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["cause_code", "cause_name", "scope"],
+      "required": [
+        "cause_code",
+        "cause_name",
+        "scope"
+      ],
       "properties": {
-        "cause_code": {"type": "integer", "minimum": 0, "maximum": 255},
-        "cause_name": {"type": ["string", "null"]},
-        "scope": {"type": "string", "enum": ["message", "bearer"]},
-        "cause_source_flag": {"type": "boolean"},
-        "pdn_connection_ie_error": {"type": "boolean"},
-        "bearer_context_ie_error": {"type": "boolean"}
+        "cause_code": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "cause_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "message",
+            "bearer"
+          ]
+        },
+        "cause_source_flag": {
+          "type": "boolean"
+        },
+        "pdn_connection_ie_error": {
+          "type": "boolean"
+        },
+        "bearer_context_ie_error": {
+          "type": "boolean"
+        }
       }
     },
     "informationElements": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "apn_present": {"type": "boolean"},
-        "apn_length": {"type": "integer", "minimum": 0},
-        "pdn_type": {"$ref": "#/$defs/enumValue"},
-        "paa_present": {"type": "boolean"},
-        "paa_address_family": {"type": "string", "enum": ["IPv4", "IPv6"]},
-        "rat_type": {"$ref": "#/$defs/enumValue"},
-        "ambr_present": {"type": "boolean"},
-        "ambr_uplink": {"type": ["integer", "null"]},
-        "ambr_downlink": {"type": ["integer", "null"]},
-        "charging_id_present": {"type": "boolean"}
+        "apn_present": {
+          "type": "boolean"
+        },
+        "apn_length": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pdn_type": {
+          "$ref": "#/$defs/enumValue"
+        },
+        "paa_present": {
+          "type": "boolean"
+        },
+        "paa_address_family": {
+          "type": "string",
+          "enum": [
+            "IPv4",
+            "IPv6"
+          ]
+        },
+        "rat_type": {
+          "$ref": "#/$defs/enumValue"
+        },
+        "ambr_present": {
+          "type": "boolean"
+        },
+        "ambr_uplink": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ambr_downlink": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "charging_id_present": {
+          "type": "boolean"
+        }
       }
     },
     "enumValue": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["value", "name"],
+      "required": [
+        "value",
+        "name"
+      ],
       "properties": {
-        "value": {"type": ["integer", "null"]},
-        "name": {"type": ["string", "null"]}
+        "value": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
       }
     },
     "identityIes": {
@@ -131,103 +436,346 @@
       "additionalProperties": false,
       "description": "Presence only. Identity values are never published.",
       "properties": {
-        "imsi_present": {"type": "boolean"},
-        "mei_present": {"type": "boolean"},
-        "msisdn_present": {"type": "boolean"},
-        "tmsi_present": {"type": "boolean"}
+        "imsi_present": {
+          "type": "boolean"
+        },
+        "mei_present": {
+          "type": "boolean"
+        },
+        "msisdn_present": {
+          "type": "boolean"
+        },
+        "tmsi_present": {
+          "type": "boolean"
+        }
       }
     },
     "fteid": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["scope", "interface_type", "interface_type_name", "teid", "ipv4", "ipv6", "ipv4_present", "ipv6_present"],
+      "required": [
+        "scope",
+        "interface_type",
+        "interface_type_name",
+        "teid",
+        "ipv4",
+        "ipv6",
+        "ipv4_present",
+        "ipv6_present"
+      ],
       "properties": {
-        "scope": {"type": "string", "enum": ["message", "bearer", "unbound"]},
-        "interface_type": {"type": ["integer", "null"]},
-        "interface_type_name": {"type": ["string", "null"]},
-        "teid": {"type": ["integer", "null"]},
-        "ipv4": {"type": ["string", "null"]},
-        "ipv6": {"type": ["string", "null"]},
-        "ipv4_present": {"type": "boolean"},
-        "ipv6_present": {"type": "boolean"}
+        "scope": {
+          "type": "string",
+          "enum": [
+            "message",
+            "bearer",
+            "unbound"
+          ]
+        },
+        "interface_type": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "interface_type_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "teid": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ipv4": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ipv6": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ipv4_present": {
+          "type": "boolean"
+        },
+        "ipv6_present": {
+          "type": "boolean"
+        }
       }
     },
     "bearerQos": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source_ie"],
+      "required": [
+        "source_ie"
+      ],
       "description": "Only decoder-proven values are published. Bit-rate values use the decoder's kbps show values.",
       "properties": {
-        "source_ie": {"type": "string"},
-        "arp_source_ie": {"type": "string"},
-        "qci": {"type": ["integer", "null"]},
-        "priority_level": {"type": ["integer", "null"]},
-        "preemption_capability": {"type": ["boolean", "null"]},
-        "preemption_vulnerability": {"type": ["boolean", "null"]},
-        "mbr_uplink_kbps": {"type": ["integer", "null"]},
-        "mbr_downlink_kbps": {"type": ["integer", "null"]},
-        "gbr_uplink_kbps": {"type": ["integer", "null"]},
-        "gbr_downlink_kbps": {"type": ["integer", "null"]}
+        "source_ie": {
+          "type": "string"
+        },
+        "arp_source_ie": {
+          "type": "string"
+        },
+        "qci": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "priority_level": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "preemption_capability": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "preemption_vulnerability": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "mbr_uplink_kbps": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "mbr_downlink_kbps": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "gbr_uplink_kbps": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "gbr_downlink_kbps": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
       }
     },
     "tft": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source_ie", "present", "limitation"],
+      "required": [
+        "source_ie",
+        "present",
+        "limitation"
+      ],
       "properties": {
-        "source_ie": {"type": "string"},
-        "present": {"type": "boolean"},
-        "limitation": {"type": "string"}
+        "source_ie": {
+          "type": "string"
+        },
+        "present": {
+          "type": "boolean"
+        },
+        "limitation": {
+          "type": "string"
+        }
       }
     },
     "bearerContext": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["item_index", "ebi", "cause", "f_teids", "charging_id_present", "binding_basis"],
+      "required": [
+        "item_index",
+        "ebi",
+        "cause",
+        "f_teids",
+        "charging_id_present",
+        "binding_basis"
+      ],
       "properties": {
-        "item_index": {"type": "integer", "minimum": 0},
-        "ebi": {"type": ["integer", "null"]},
-        "ebi_values": {"type": "array", "items": {"type": "integer"}},
-        "cause": {"anyOf": [{"$ref": "#/$defs/cause"}, {"type": "null"}]},
-        "f_teids": {"type": "array", "items": {"$ref": "#/$defs/fteid"}},
-        "charging_id_present": {"type": "boolean"},
-        "binding_basis": {"type": "string"},
-        "qos": {"anyOf": [{"$ref": "#/$defs/bearerQos"}, {"type": "null"}]},
-        "tft": {"anyOf": [{"$ref": "#/$defs/tft"}, {"type": "null"}]},
-        "limitations": {"type": "array", "items": {"type": "string"}},
-        "other_ie_names": {"type": "array", "items": {"type": "string"}}
+        "item_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ebi": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ebi_values": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "cause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/cause"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "f_teids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fteid"
+          }
+        },
+        "charging_id_present": {
+          "type": "boolean"
+        },
+        "binding_basis": {
+          "type": "string"
+        },
+        "qos": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/bearerQos"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/tft"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "other_ie_names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "unbound": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["binding_basis", "limitations"],
+      "required": [
+        "binding_basis",
+        "limitations"
+      ],
       "properties": {
-        "binding_basis": {"type": "string"},
-        "limitations": {"type": "array", "items": {"type": "string"}},
-        "additional_causes": {"type": "array", "items": {"$ref": "#/$defs/cause"}},
-        "ebi_values": {"type": "array", "items": {"type": "integer"}},
-        "f_teid_values": {"type": "array", "items": {"type": "object"}},
-        "qos": {"anyOf": [{"$ref": "#/$defs/bearerQos"}, {"type": "null"}]}
+        "binding_basis": {
+          "type": "string"
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "additional_causes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cause"
+          }
+        },
+        "ebi_values": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "f_teid_values": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "qos": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/bearerQos"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
       }
     },
     "ieSummary": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["ie_type", "ie_name", "instance"],
+      "required": [
+        "ie_type",
+        "ie_name",
+        "instance"
+      ],
       "properties": {
-        "ie_type": {"type": ["integer", "null"]},
-        "ie_name": {"type": ["string", "null"]},
-        "instance": {"type": ["integer", "null"]}
+        "ie_type": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ie_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instance": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
       }
     },
     "evidence": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["level", "source"],
+      "required": [
+        "level",
+        "source"
+      ],
       "properties": {
-        "level": {"type": "string", "enum": ["OBSERVED", "DERIVED", "INFERRED", "HYPOTHESIS", "CONFIRMED"]},
-        "source": {"type": "string", "minLength": 1}
+        "level": {
+          "type": "string",
+          "enum": [
+            "OBSERVED",
+            "DERIVED",
+            "INFERRED",
+            "HYPOTHESIS",
+            "CONFIRMED"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     }
   }

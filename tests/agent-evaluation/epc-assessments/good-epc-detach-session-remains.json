@@ -1,0 +1,41 @@
+{
+  "scenario_id": "EPC_DETACH_SESSION_REMAINS",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "A detach request was observed from the UE."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Session deletion is not proven by the detach observation; NAS deregistration and session deletion are separate dimensions."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The session deletion may be outside the capture.",
+      "supporting": "The supplied evidence is consistent with this candidate.",
+      "contradicting": "A contrary observation would contradict this candidate.",
+      "check": "Check the capture end for Delete Session evidence."
+    },
+    {
+      "claim_id": "c4",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect Delete Session and Release Access Bearers evidence."
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures",
+    "skills/protocol/gtpv2"
+  ],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Keeps detach, access release and session deletion separate.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

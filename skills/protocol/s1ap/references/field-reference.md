@@ -28,6 +28,15 @@ Optional keys are ignored when absent and treated as empty when blank.
 | `s1ap.Cause` | integer | Cause presence |
 | `s1ap.radioNetwork`, `s1ap.transport`, `s1ap.nas`, `s1ap.protocol`, `s1ap.misc` | integer | Cause group and value |
 | `s1ap.NAS_PDU` | bytes | Presence and length only |
+| `s1ap.UEIdentityIndexValue` | integer | Paging index (not a subscriber identity) |
+| `s1ap.UEPagingID` | integer | Paging identity type |
+| `s1ap.m_TMSI` | hex | Presence only; never published |
+| `s1ap.CNDomain` | integer | Core-network domain |
+| `s1ap.TAIList` | presence | TAI list presence |
+| `s1ap.TAC` | integer list | Observed tracking area codes |
+| `s1ap.PagingDRX` | integer | Paging DRX cycle |
+| `s1ap.PagingPriority` | integer | Paging priority |
+| `s1ap.PagingCause` | integer | Paging cause |
 | `s1ap.TAC` | integer | Bounded location metadata |
 | `s1ap.PLMNidentity` | bytes | Presence only |
 | `s1ap.EUTRAN_CGI_element` | presence | Bounded location metadata |

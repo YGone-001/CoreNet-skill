@@ -79,6 +79,18 @@ FIELDS = (
     "nas-eps.esm_pdn_type",
     "nas-eps.esm.request_type",
     "nas-eps.esm.qci",
+    # Bounded idle-mode and mobility evidence. Temporary identity values are read
+    # only to record presence; no raw identity is published.
+    "nas-eps.emm.update_type_value",
+    "nas-eps.emm.active_flg",
+    "nas-eps.emm.service_type",
+    "nas-eps.emm.detach_type_ul",
+    "nas-eps.emm.detach_type_dl",
+    "nas-eps.emm.switch_off",
+    "nas-eps.emm.eps_update_result_value",
+    "nas-eps.emm.m_tmsi",
+    "nas-eps.emm.guti_type",
+    "nas-eps.emm.tai_n_elem",
 )
 
 FIELD_SPECS: tuple[FieldSpec, ...] = tuple(
@@ -129,9 +141,13 @@ KNOWN_MESSAGES = {
     105: "Uplink generic NAS transport",
 }
 
-# Bounded support: EPS attach, identity, authentication, NAS security mode.
+# Bounded support: EPS attach, identity, authentication, NAS security mode,
+# EPS service request/reject, tracking area update and detach.
 SUPPORTED_MESSAGES = frozenset({
     65, 66, 67, 68,
+    69, 70,
+    72, 73, 74, 75,
+    76, 77, 78, 79,
     82, 83, 84,
     85, 86,
     92,
@@ -145,6 +161,16 @@ MESSAGE_PROCEDURE = {
     66: "eps-attach",
     67: "eps-attach",
     68: "eps-attach",
+    69: "detach",
+    70: "detach",
+    72: "tracking-area-update",
+    73: "tracking-area-update",
+    74: "tracking-area-update",
+    75: "tracking-area-update",
+    76: "service-request",
+    77: "service-request",
+    78: "service-request",
+    79: "service-request",
     85: "identity",
     86: "identity",
     82: "authentication",
@@ -162,6 +188,17 @@ MESSAGE_RESULTS = {
     "Attach accept": "ACCEPT",
     "Attach complete": "COMPLETE",
     "Attach reject": "REJECT",
+    "Detach request": "REQUEST",
+    "Detach accept": "ACCEPT",
+    "Tracking area update request": "REQUEST",
+    "Tracking area update accept": "ACCEPT",
+    "Tracking area update complete": "COMPLETE",
+    "Tracking area update reject": "REJECT",
+    "Service request": "REQUEST",
+    "Extended service request": "REQUEST",
+    "Control plane service request": "REQUEST",
+    "Service reject": "REJECT",
+    "Service accept": "ACCEPT",
     "Identity request": "REQUEST",
     "Identity response": "RESPONSE",
     "Authentication request": "REQUEST",
@@ -173,7 +210,63 @@ MESSAGE_RESULTS = {
     "Security mode reject": "REJECT",
 }
 
-# TS 24.301 §9.3.1 security header type.
+# Reviewed TS 24.301 §9.9.3.14 EPS update type values (bounded subset).
+UPDATE_TYPES = {
+    0: "TA updating",
+    1: "Combined TA/LA updating",
+    2: "Combined TA/LA updating with IMSI attach",
+    3: "Periodic updating",
+}
+
+UPDATE_RESULTS = {
+    0: "TA updated",
+    1: "Combined TA/LA updated",
+}
+
+# Reviewed TS 24.301 §9.9.3.16 Service type values (bounded subset).
+SERVICE_TYPES = {
+    0: "Signalling",
+    1: "Data",
+    2: "Mobile terminated services",
+    3: "Emergency bearer services",
+    4: "High priority access",
+}
+
+# Reviewed TS 24.301 §9.9.3.6 Detach type values (bounded subset).
+DETACH_TYPES = {
+    1: "EPS detach",
+    2: "IMSI detach",
+    3: "Combined EPS/IMSI detach",
+}
+
+# Message identities that carry bounded idle-mode or mobility evidence.
+MOBILITY_MESSAGES = frozenset({
+    "Service request",
+    "Extended service request",
+    "Control plane service request",
+    "Service reject",
+    "Service accept",
+    "Tracking area update request",
+    "Tracking area update accept",
+    "Tracking area update complete",
+    "Tracking area update reject",
+    "Detach request",
+    "Detach accept",
+})
+
+SERVICE_REQUEST_VARIANTS = {
+    "Service request": "CLASSIC",
+    "Extended service request": "EXTENDED",
+    "Control plane service request": "CONTROL_PLANE",
+    "Service accept": "CONTROL_PLANE_ACCEPT",
+    "Service reject": "REJECT",
+}
+
+# Extended and control-plane service request carry a reviewed message identity,
+# but their procedure semantics are not interpreted beyond that identity.
+IDENTITY_ONLY_VARIANTS = frozenset({"EXTENDED", "CONTROL_PLANE", "CONTROL_PLANE_ACCEPT"})
+
+# Reviewed TS 24.301 §9.3.1 security header type.
 SECURITY_HEADER_TYPES = {
     0: ("PLAIN", "Plain NAS message, not security protected"),
     1: ("INTEGRITY_PROTECTED", "Integrity protected"),
@@ -420,6 +513,10 @@ def direction_hint(record: dict[str, object]) -> tuple[str | None, str]:
 def resolve_message(code: int | None, protection: str | None) -> tuple[str | None, str, str | None]:
     """Return (message name, support status, procedure family)."""
     if code is None:
+        if protection == "SERVICE_REQUEST":
+            # The classic EPS Service Request uses the dedicated security header
+            # and carries no ordinary EMM message identity.
+            return "Service request", "SUPPORTED", "service-request"
         if protection is not None and protection != "PLAIN":
             return None, "PROTECTED_INNER_MESSAGE_UNAVAILABLE", None
         return None, "UNKNOWN", None
@@ -453,6 +550,97 @@ def _esm_messages(
             item["direction"] = direction
             item["direction_basis"] = "enclosing_nas_message" if direction else "unavailable"
     return items
+
+
+def _bool_field(value: object) -> bool | None:
+    text = first_token(value)
+    if text is None:
+        return None
+    return text.lower() in {"true", "1", "yes"}
+
+
+def mobility_evidence(
+    message_name: str,
+    procedure: str | None,
+    direction: str | None,
+    record: dict[str, object],
+) -> dict[str, object] | None:
+    """Bounded service-request, TAU and detach metadata.
+
+    A message identity is not a procedure outcome. Extended and control-plane
+    service request variants are published as identity-only evidence, and no
+    Service Accept is fabricated for the classic procedure.
+    """
+    if message_name not in MOBILITY_MESSAGES:
+        return None
+    update_type_value = optional_number(record.get("nas-eps.emm.update_type_value"))
+    update_result_value = optional_number(record.get("nas-eps.emm.eps_update_result_value"))
+    service_type_value = optional_number(record.get("nas-eps.emm.service_type"))
+    detach_type_value = optional_number(record.get("nas-eps.emm.detach_type_ul"))
+    if detach_type_value is None:
+        detach_type_value = optional_number(record.get("nas-eps.emm.detach_type_dl"))
+    tai_elements = optional_number(record.get("nas-eps.emm.tai_n_elem"))
+    temporary_identity_present = first_token(record.get("nas-eps.emm.m_tmsi")) is not None
+
+    variant = SERVICE_REQUEST_VARIANTS.get(message_name)
+    detach_initiator = None
+    if message_name == "Detach request":
+        if direction == "uplink":
+            detach_initiator = "UE_INITIATED"
+        elif direction == "downlink":
+            detach_initiator = "NETWORK_INITIATED"
+        else:
+            detach_initiator = "UNRESOLVED"
+
+    completion_rule = None
+    if message_name == "Tracking area update accept":
+        completion_rule = (
+            "TAU_COMPLETE_REQUIRED_AFTER_NEW_GUTI"
+            if temporary_identity_present
+            else "TAU_COMPLETE_NOT_REQUIRED_WITHOUT_NEW_GUTI"
+        )
+
+    payload: dict[str, object] = {
+        "procedure_family": procedure or "service-request",
+        "variant": variant,
+        "variant_support": (
+            "IDENTITY_ONLY" if variant in IDENTITY_ONLY_VARIANTS else ("SUPPORTED" if variant else None)
+        ),
+        "update_type": (
+            {"value": update_type_value, "name": UPDATE_TYPES.get(update_type_value)}
+            if update_type_value is not None
+            else None
+        ),
+        "periodic_update": update_type_value == 3 if update_type_value is not None else None,
+        "update_result": (
+            {"value": update_result_value, "name": UPDATE_RESULTS.get(update_result_value)}
+            if update_result_value is not None
+            else None
+        ),
+        "active_flag": _bool_field(record.get("nas-eps.emm.active_flg")),
+        "service_type": (
+            {"value": service_type_value, "name": SERVICE_TYPES.get(service_type_value)}
+            if service_type_value is not None
+            else None
+        ),
+        "detach_type": (
+            {"value": detach_type_value, "name": DETACH_TYPES.get(detach_type_value)}
+            if detach_type_value is not None
+            else None
+        ),
+        "detach_initiator": detach_initiator,
+        "switch_off": _bool_field(record.get("nas-eps.emm.switch_off")),
+        "tai_list_present": tai_elements is not None,
+        "tai_element_count": tai_elements,
+        "temporary_identity_present": temporary_identity_present,
+        "temporary_identity_reference_status": "NOT_PROJECTED",
+        "temporary_identity_reference_basis": (
+            "bounded_protocol_layer_publishes_presence_only"
+        ),
+        "completion_rule": completion_rule,
+        "procedure_outcome": "NOT_ASSERTED",
+    }
+    return payload
 
 
 def normalize_record(
@@ -543,6 +731,14 @@ def normalize_record(
         "evidence": {"level": "OBSERVED", "source": source_ref},
         "derivations": derivations,
     }
+    mobility = mobility_evidence(message_name, procedure, direction, record)
+    if mobility is not None:
+        event["mobility"] = mobility
+        if mobility["variant_support"] == "IDENTITY_ONLY":
+            event["derivations"].append(
+                "this service-request variant is published as identity-only evidence; its "
+                "procedure semantics are not interpreted"
+            )
     source = endpoint(record, "src")
     destination = endpoint(record, "dst")
     sctp = sctp_metadata(record)

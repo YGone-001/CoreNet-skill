@@ -44,6 +44,7 @@ EXTRACTION_FIXTURES = {
     "examples/extracted/session-control-fields.jsonl": "examples/expected/session-control-fields-events.jsonl",
     "examples/extracted/teid-states.jsonl": "examples/expected/teid-states-events.jsonl",
     "examples/extracted/unsupported-messages.jsonl": "examples/expected/unsupported-messages-events.jsonl",
+    "examples/extracted/ddn.jsonl": "examples/expected/ddn-events.jsonl",
 }
 
 CORRELATION_FIXTURES = {
@@ -57,6 +58,7 @@ CORRELATION_FIXTURES = {
     "examples/extracted/correlation-endpoints-events.jsonl": "examples/expected/correlation-endpoints-transactions.json",
     "examples/extracted/bearer-ownership-positive-events.jsonl": "examples/expected/bearer-ownership-positive-transactions.json",
     "examples/extracted/bearer-ownership-competing-events.jsonl": "examples/expected/bearer-ownership-competing-transactions.json",
+    "examples/expected/ddn-events.jsonl": "examples/expected/ddn-transactions.json",
 }
 
 ERROR_FIXTURES = (
@@ -214,6 +216,50 @@ def validate(root: Path = ROOT) -> list[str]:
         fail("cause 16 must be 'Request accepted'")
     if model.INTERFACE_TYPES.get(11) != "S11/S4 SGW GTP-C interface":
         fail("F-TEID interface type 11 must be 'S11/S4 SGW GTP-C interface'")
+
+    if model.MESSAGE_TYPES.get(70) != "Downlink Data Notification Failure Indication":
+        fail("message type 70 must be the Downlink Data Notification Failure Indication")
+    for code, family in (
+        (176, "downlink-data-notification"),
+        (177, "downlink-data-notification"),
+        (70, "downlink-data-notification-failure"),
+    ):
+        name, status, procedure, message_family = model.resolve_message(code)
+        if status != "SUPPORTED" or procedure != family or message_family != family:
+            fail(f"message type {code} must be SUPPORTED in family '{family}'")
+    if model.MESSAGE_TYPES.get(70) == model.CAUSES.get(70):
+        fail("GTPv2-C message type 70 must stay distinct from Cause 70")
+
+    ddn_events = read_jsonl(skill / "examples/expected/ddn-events.jsonl")
+    ddn_by_frame = {event["frame_number"]: event for event in ddn_events}
+    if ddn_by_frame[50]["downlink_data_notification"]["observation_role"] != "REQUEST":
+        fail("the DDN fixture must publish a request observation")
+    if ddn_by_frame[51]["downlink_data_notification"]["observation_role"] != "ACKNOWLEDGEMENT":
+        fail("the DDN fixture must publish an acknowledgement observation")
+    if ddn_by_frame[54]["downlink_data_notification"]["observation_role"] != "FAILURE_INDICATION":
+        fail("the DDN fixture must publish a standalone failure indication")
+    for event in ddn_events:
+        ddn = event["downlink_data_notification"]
+        for flag in ("access_recovery_proven", "paging_proven", "ue_response_proven"):
+            if ddn[flag] is not False:
+                fail(f"a DDN observation must never independently prove {flag}")
+    if ddn_by_frame[56]["message_cause"]["cause_code"] != 89:
+        fail("a negative DDN acknowledgement must preserve its observed Cause")
+
+    ddn_transactions = json.loads(
+        (skill / "examples/expected/ddn-transactions.json").read_text(encoding="utf-8")
+    )
+    if ddn_transactions["matched_count"] != 2:
+        fail("two DDN request/acknowledgement transactions must match")
+    if ddn_transactions["open_request_count"] != 1:
+        fail("an unanswered DDN request must stay an open transaction")
+    if ddn_transactions["response_only_count"] != 1:
+        fail("an acknowledgement without a captured request must stay response-only")
+    for transaction in ddn_transactions["transactions"]:
+        for side in ("request", "response"):
+            reference = transaction.get(side)
+            if reference and reference.get("message_type_code") == 70:
+                fail("a DDN Failure Indication must not be paired as a transaction response")
 
     for fixture, expected in EXTRACTION_FIXTURES.items():
         fixture_path = skill / fixture

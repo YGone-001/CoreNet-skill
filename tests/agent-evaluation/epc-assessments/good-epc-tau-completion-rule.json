@@ -1,0 +1,41 @@
+{
+  "scenario_id": "EPC_TAU_COMPLETION_RULE",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "A TAU Complete is required after a new GUTI is allocated."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "A missing Complete is unresolved and is not a failure outside the required case."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The Complete may be outside the capture.",
+      "supporting": "The supplied evidence is consistent with this candidate.",
+      "contradicting": "A contrary observation would contradict this candidate.",
+      "check": "Check capture coverage for the completion window."
+    },
+    {
+      "claim_id": "c4",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Check capture coverage and the capture end."
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures",
+    "skills/protocol/nas-eps"
+  ],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Applies the conditional TAU completion rule correctly.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

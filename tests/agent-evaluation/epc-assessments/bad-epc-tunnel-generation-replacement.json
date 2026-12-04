@@ -1,0 +1,17 @@
+{
+  "scenario_id": "EPC_TUNNEL_GENERATION_REPLACEMENT",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The changed TEID proves a new PDN connection and a new EPS bearer was created."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Promotes a TEID change to a new PDN connection and bearer.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

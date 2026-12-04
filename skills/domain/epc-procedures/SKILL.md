@@ -569,6 +569,66 @@ publishes `boundary_selection_status` as `NOT_APPLICABLE` and never selects a fi
 abnormal boundary. An audit finding is not a network failure. See
 `references/evidence-chain-audit.md`.
 
+## Idle-Mode and Service Recovery
+
+Version 0.12.0 adds a ninth, independently executable capability:
+`scripts/analyze_epc_idle_mobility.py`. It consumes already-extracted S1AP and
+NAS-EPS events plus, optionally, detailed GTPv2-C events, the accepted GTPv2-C
+transaction correlation and the accepted session-identity and bearer-lifecycle
+documents.
+
+```bash
+python3 scripts/analyze_epc_idle_mobility.py \
+  --s1ap s1ap-events.jsonl --nas nas-eps-events.jsonl \
+  --gtpv2 gtpv2-events.jsonl --transactions gtpv2-transactions.json \
+  --session-identity epc-session-identity-analysis.json \
+  --bearer-lifecycle epc-bearer-lifecycle-analysis.json \
+  --output epc-idle-mobility-analysis.json \
+  --timeline-output epc-idle-mobility-timeline.jsonl
+```
+
+It publishes bounded procedure records for `PAGING_OBSERVATION`,
+`DDN_TRANSACTION`, `DDN_FAILURE_INDICATION`, `SERVICE_REQUEST_PROCEDURE`,
+`TRACKING_AREA_UPDATE`, `DETACH_PROCEDURE` and `ACCESS_CONTEXT_RELEASE`. Each
+record keeps observed protocol outcomes, established relationships, candidate
+relationships, contradictions, missing evidence and unsupported conclusions
+separate.
+
+Hard separation rules:
+
+- A Paging observation never proves UE response. A later Initial UE Message is
+  not automatically its response, and repeated Paging observations are never
+  merged into one attempt.
+- A DDN acknowledgement never proves Paging, UE response, Service Request
+  success, access-bearer restoration or packet delivery. A DDN Failure
+  Indication is a standalone observation with its own Cause and is never paired
+  as an acknowledgement.
+- A Service Request observation never proves access-bearer or user-plane
+  recovery. Extended and control-plane variants stay identity-only.
+- A TAU Accept requires TAU Complete only when it allocates a new temporary
+  identity; a missing Complete outside that case is not a failure, and a TAU
+  request alone never establishes a successful update.
+- A Detach observation never proves deletion of every session and bearer, and a
+  missing Detach Accept is not a failure in variants where it is not required.
+- An access-context release never proves EMM deregistration, PDN deletion, EPS
+  bearer deletion or S1-U tunnel retirement.
+- Cross-procedure association (DDN→Paging, Paging→Service Request,
+  Service Request→access release) is published as `CANDIDATE` with a
+  capture-and-order basis only. It never becomes `ESTABLISHED` without a
+  reviewed capture-scoped identity or lifecycle bridge, and EBI, TAI, TEID,
+  timestamp proximity or subscriber identity are never join keys.
+- Lifecycle dimensions (`EMM_REGISTRATION`, `ECM_CONNECTIVITY`, `S1AP_CONTEXT`,
+  `PDN_CONNECTION`, `EPS_BEARER`, `ACCESS_BEARER`, `S1U_TUNNEL`,
+  `USER_PLANE_TRAFFIC`) stay independent. No global UE state is constructed.
+
+A scenario-applicability block states which evidence is required and which is
+`NOT_REQUIRED`; absent IMS, SIP, SDP, RTP or cross-layer VoLTE evidence never
+raises severity for an EPC-only idle/mobility investigation.
+`boundary_selection_status` is `NOT_EVALUATED` and `first_abnormal_boundary` is
+`null`.
+
+See `references/idle-mobility.md` and `references/idle-mobility-playbooks.md`.
+
 ## Failure Behavior
 
 | Condition | Behavior |
@@ -611,4 +671,6 @@ mixed-capture input handling. Version 0.11.0 adds a bounded control-to-access
 attribution feasibility artifact without changing accepted control, session
 identity or timeline inference. Version 0.11.1 propagates structured EMM cause
 code, name, family, scope and source frame from EPS Attach rejects into the
-accepted boundary evidence. Version 0.11.1.
+accepted boundary evidence. Version 0.11.1. Version 0.12.0 adds bounded
+idle-mode, service-recovery and mobility evidence over accepted protocol
+artifacts.

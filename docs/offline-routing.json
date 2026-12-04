@@ -29,7 +29,9 @@
         "Explain the Rx AAR/AAA exchange",
         "What does an AAA 2001 mean for media authorization?"
       ],
-      "primary_skills": ["skills/protocol/diameter-ims-rx"],
+      "primary_skills": [
+        "skills/protocol/diameter-ims-rx"
+      ],
       "references": [
         "skills/protocol/diameter-ims-rx/SKILL.md",
         "skills/protocol/diameter-ims-rx/references/commands.md",
@@ -52,7 +54,9 @@
         "Explain PCC rule installation",
         "Does a Gx rule prove that the policy was enforced?"
       ],
-      "primary_skills": ["skills/protocol/diameter-gx"],
+      "primary_skills": [
+        "skills/protocol/diameter-gx"
+      ],
       "references": [
         "skills/protocol/diameter-gx/SKILL.md",
         "skills/protocol/diameter-gx/references/pcc-rule-evidence.md",
@@ -75,7 +79,10 @@
         "Diagnose a Create Bearer rejection",
         "Why did the dedicated bearer procedure fail?"
       ],
-      "primary_skills": ["skills/protocol/gtpv2", "skills/domain/epc-procedures"],
+      "primary_skills": [
+        "skills/protocol/gtpv2",
+        "skills/domain/epc-procedures"
+      ],
       "references": [
         "skills/protocol/gtpv2/SKILL.md",
         "skills/protocol/gtpv2/references/procedure-map.md",
@@ -101,7 +108,9 @@
         "Explain Linked EBI",
         "Is the Linked EBI the dedicated bearer identity?"
       ],
-      "primary_skills": ["skills/domain/epc-procedures"],
+      "primary_skills": [
+        "skills/domain/epc-procedures"
+      ],
       "references": [
         "skills/domain/epc-procedures/references/identity-linking.md",
         "skills/domain/epc-procedures/references/dedicated-bearer-control.md",
@@ -181,7 +190,10 @@
         "Interpret GTP-U tunnel ownership",
         "Does this tunnel carry the RTP stream?"
       ],
-      "primary_skills": ["skills/protocol/gtpu", "skills/domain/epc-procedures"],
+      "primary_skills": [
+        "skills/protocol/gtpu",
+        "skills/domain/epc-procedures"
+      ],
       "references": [
         "skills/protocol/gtpu/SKILL.md",
         "skills/protocol/gtpu/references/stream-correlation.md",
@@ -205,7 +217,10 @@
         "Review a SIP rejection",
         "Was the INVITE rejected by the network?"
       ],
-      "primary_skills": ["skills/protocol/sip", "skills/domain/ims-session"],
+      "primary_skills": [
+        "skills/protocol/sip",
+        "skills/domain/ims-session"
+      ],
       "references": [
         "skills/protocol/sip/SKILL.md",
         "skills/protocol/sip/references/transactions.md",
@@ -229,7 +244,10 @@
         "Why does IMS registration fail after a 401 challenge?",
         "REGISTER is rejected with 403"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/domain/ims-registration"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/domain/ims-registration"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/SKILL.md",
         "skills/domain/volte-troubleshooting/references/registration-failures.md",
@@ -251,7 +269,10 @@
         "Why did the VoLTE call fail after INVITE?",
         "The call drops unexpectedly and BYE repeats"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/domain/ims-session"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/domain/ims-session"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/sip-session-failures.md",
         "skills/domain/volte-troubleshooting/references/evidence-interpretation.md",
@@ -273,7 +294,10 @@
         "What does SIP 486 mean?",
         "Interpret a SIP 503 response"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/protocol/sip"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/protocol/sip"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/sip-session-failures.md",
         "skills/protocol/sip/SKILL.md"
@@ -293,7 +317,10 @@
         "SDP has no common codec",
         "The advertised media address does not match the observed RTP"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/protocol/sdp-rtp"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/protocol/sdp-rtp"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/sdp-media-failures.md",
         "skills/domain/volte-troubleshooting/references/gtpu-rtp-media-failures.md"
@@ -313,7 +340,10 @@
         "What does Rx result 5065 mean?",
         "AAA returned 2001 but no bearer exists"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-ims-rx"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/protocol/diameter-ims-rx"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/rx-gx-policy-failures.md",
         "skills/protocol/diameter-ims-rx/SKILL.md",
@@ -335,7 +365,10 @@
         "A Gx RAR got a successful RAA but the rule report failed",
         "Was the PCC rule enforced?"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/protocol/diameter-gx"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/protocol/diameter-gx"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/rx-gx-policy-failures.md",
         "skills/protocol/diameter-gx/references/pcc-rule-evidence.md"
@@ -355,7 +388,11 @@
         "Create Bearer failed with cause 70",
         "The request has Linked EBI 6 and Bearer Context EBI 0"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/domain/epc-procedures", "skills/protocol/gtpv2"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/domain/epc-procedures",
+        "skills/protocol/gtpv2"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/dedicated-bearer-failures.md",
         "skills/domain/epc-procedures/references/dedicated-bearer-control.md",
@@ -376,7 +413,10 @@
         "E-RAB setup failed",
         "No NAS bearer activation is observed"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/domain/epc-procedures"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/domain/epc-procedures"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/dedicated-bearer-failures.md",
         "skills/domain/epc-procedures/references/evidence-rules.md"
@@ -396,7 +436,10 @@
         "Investigate the GTP-U path",
         "Does this TEID belong to the bearer generation?"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/protocol/gtpu"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/protocol/gtpu"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/gtpu-rtp-media-failures.md",
         "skills/protocol/gtpu/references/stream-correlation.md",
@@ -418,7 +461,10 @@
         "Both parties have no audio",
         "The call connected but no RTP is observed"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/domain/ims-media-session"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/domain/ims-media-session"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/gtpu-rtp-media-failures.md",
         "skills/domain/volte-troubleshooting/references/sdp-media-failures.md"
@@ -438,7 +484,10 @@
         "Only one direction has audio",
         "One-way audio after a relay rewrite"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/domain/ims-media-session"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/domain/ims-media-session"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/gtpu-rtp-media-failures.md",
         "skills/domain/volte-troubleshooting/references/linux-diagnostic-playbook.md"
@@ -458,7 +507,10 @@
         "IPv6 UE with an IPv4 media service has one-way audio",
         "The relay bridges IPv4 and IPv6"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/protocol/sdp-rtp"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/protocol/sdp-rtp"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/gtpu-rtp-media-failures.md",
         "skills/domain/volte-troubleshooting/references/implementation-adapters.md"
@@ -478,7 +530,9 @@
         "Troubleshoot VoLTE without TShark or a PCAP",
         "Explain the expected VoLTE procedure"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/SKILL.md",
         "skills/domain/volte-troubleshooting/references/troubleshooting-workflow.md",
@@ -499,7 +553,9 @@
         "Analyze these VoLTE logs",
         "I have selected signaling messages but no PCAP"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/evidence-interpretation.md",
         "skills/domain/volte-troubleshooting/references/troubleshooting-workflow.md"
@@ -519,7 +575,9 @@
         "Troubleshoot this VoLTE capture",
         "Build a troubleshooting review from analysis.json"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/gtpu-rtp-media-failures.md",
         "docs/ANALYSIS-WORKFLOW.md",
@@ -541,7 +599,10 @@
         "Review the registration analysis without a cross-layer artifact",
         "The capture has a negative REGISTER response and no challenge"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/domain/ims-registration"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/domain/ims-registration"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/registration-failures.md",
         "skills/domain/volte-troubleshooting/references/evidence-interpretation.md"
@@ -561,7 +622,10 @@
         "The Create Bearer Request uses EBI 3",
         "Is EBI 0 a dedicated bearer identity?"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/domain/epc-procedures"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting",
+        "skills/domain/epc-procedures"
+      ],
       "references": [
         "skills/domain/volte-troubleshooting/references/dedicated-bearer-failures.md",
         "skills/domain/epc-procedures/references/dedicated-bearer-control.md"
@@ -581,7 +645,9 @@
         "Evaluate a structured VoLTE troubleshooting answer",
         "Check whether this answer promoted compatibility to ownership"
       ],
-      "primary_skills": ["skills/domain/volte-troubleshooting"],
+      "primary_skills": [
+        "skills/domain/volte-troubleshooting"
+      ],
       "references": [
         "tests/agent-evaluation/README.md",
         "tests/agent-evaluation/assessment-schema.json"
@@ -601,7 +667,10 @@
         "The UE cannot attach and an Attach Reject is observed",
         "Which EMM cause did the Attach Reject carry?"
       ],
-      "primary_skills": ["skills/domain/epc-procedures", "skills/protocol/nas-eps"],
+      "primary_skills": [
+        "skills/domain/epc-procedures",
+        "skills/protocol/nas-eps"
+      ],
       "references": [
         "skills/domain/epc-procedures/references/procedure-model.md",
         "skills/domain/epc-procedures/references/stage-map.md",
@@ -624,7 +693,10 @@
         "Attach succeeded but the UE has no data connectivity",
         "Does an Attach Accept prove that GTP-U forwarding works?"
       ],
-      "primary_skills": ["skills/domain/epc-procedures", "skills/protocol/gtpu"],
+      "primary_skills": [
+        "skills/domain/epc-procedures",
+        "skills/protocol/gtpu"
+      ],
       "references": [
         "skills/domain/epc-procedures/references/default-bearer.md",
         "skills/domain/epc-procedures/references/s1u-observation.md",
@@ -648,7 +720,10 @@
         "The AIA returned an unsuccessful Experimental-Result",
         "Did the HSS reject the subscriber?"
       ],
-      "primary_skills": ["skills/protocol/diameter-epc", "skills/protocol/diameter-core"],
+      "primary_skills": [
+        "skills/protocol/diameter-epc",
+        "skills/protocol/diameter-core"
+      ],
       "references": [
         "skills/protocol/diameter-epc/references/result-namespaces.md",
         "skills/protocol/diameter-epc/references/failure-cases.md",
@@ -669,7 +744,10 @@
         "Create Session was accepted but the bearer is unusable",
         "The same S1-U TEID appears after a release"
       ],
-      "primary_skills": ["skills/domain/epc-procedures", "skills/protocol/gtpv2"],
+      "primary_skills": [
+        "skills/domain/epc-procedures",
+        "skills/protocol/gtpv2"
+      ],
       "references": [
         "skills/domain/epc-procedures/references/session-control.md",
         "skills/domain/epc-procedures/references/bearer-lifecycle.md",
@@ -693,7 +771,10 @@
         "Paging is observed but no Service Request follows",
         "The UE cannot receive downlink traffic after entering idle"
       ],
-      "primary_skills": ["skills/protocol/s1ap", "skills/domain/epc-procedures"],
+      "primary_skills": [
+        "skills/protocol/s1ap",
+        "skills/domain/epc-procedures"
+      ],
       "references": [
         "skills/protocol/s1ap/references/failure-cases.md",
         "skills/protocol/s1ap/references/procedure-map.md",
@@ -714,7 +795,10 @@
         "Where is the first abnormal EPC boundary?",
         "Review the EPC evidence chain across Attach and session control"
       ],
-      "primary_skills": ["skills/orchestration/epc-failure-boundary", "skills/domain/epc-procedures"],
+      "primary_skills": [
+        "skills/orchestration/epc-failure-boundary",
+        "skills/domain/epc-procedures"
+      ],
       "references": [
         "skills/orchestration/epc-failure-boundary/references/boundary-model.md",
         "skills/orchestration/epc-failure-boundary/references/subject-isolation.md",
@@ -736,7 +820,9 @@
         "Evaluate a structured EPC Attach answer",
         "Check whether an EPC answer promoted signaling success to user-plane delivery"
       ],
-      "primary_skills": ["skills/domain/epc-procedures"],
+      "primary_skills": [
+        "skills/domain/epc-procedures"
+      ],
       "references": [
         "tests/agent-evaluation/README.md",
         "tests/agent-evaluation/scenarios/epc-scenarios.json"
@@ -757,7 +843,10 @@
         "Is the EPC user plane dropping packets?",
         "Why is single-flow throughput lower than wire rate?"
       ],
-      "primary_skills": ["skills/foundation/linux-troubleshooting", "skills/protocol/gtpu"],
+      "primary_skills": [
+        "skills/foundation/linux-troubleshooting",
+        "skills/protocol/gtpu"
+      ],
       "references": [
         "skills/foundation/linux-troubleshooting/SKILL.md",
         "skills/protocol/gtpu/references/failure-cases.md",
@@ -771,6 +860,159 @@
         "Read-only counters and socket checks are preferred; no traffic generation is authorized"
       ],
       "missing_prerequisites": "No dedicated EPC performance playbook exists; generic Linux guidance remains limited"
+    },
+    {
+      "task_id": "explain-paging-and-ddn",
+      "example_queries": [
+        "What is the difference between DDN and Paging?",
+        "Does a DDN acknowledgement prove the UE received data?"
+      ],
+      "primary_skills": [
+        "skills/protocol/s1ap",
+        "skills/protocol/gtpv2",
+        "skills/domain/epc-procedures"
+      ],
+      "references": [
+        "skills/protocol/s1ap/SKILL.md",
+        "skills/protocol/gtpv2/SKILL.md",
+        "skills/domain/epc-procedures/references/idle-mobility.md",
+        "skills/domain/epc-procedures/references/idle-mobility-playbooks.md"
+      ],
+      "entrypoints": [
+        "skills/protocol/gtpv2/scripts/extract-gtpv2.py",
+        "skills/protocol/s1ap/scripts/extract-s1ap.py"
+      ],
+      "local_answers": [
+        "A DDN is an S11 request from the SGW to the MME; Paging is an S1AP procedure from the MME to eNodeBs",
+        "A DDN acknowledgement never proves Paging, UE response, access recovery or packet delivery"
+      ],
+      "missing_prerequisites": "None for the knowledge-only explanation"
+    },
+    {
+      "task_id": "diagnose-downlink-idle-no-data",
+      "example_queries": [
+        "Why can my LTE UE attach but cannot receive data after idle?",
+        "Why is there no downlink data after the UE goes idle?"
+      ],
+      "primary_skills": [
+        "skills/domain/epc-procedures",
+        "skills/protocol/s1ap",
+        "skills/protocol/nas-eps",
+        "skills/protocol/gtpv2"
+      ],
+      "references": [
+        "skills/domain/epc-procedures/SKILL.md",
+        "skills/domain/epc-procedures/references/idle-mobility.md",
+        "skills/domain/epc-procedures/references/idle-mobility-playbooks.md",
+        "skills/protocol/s1ap/references/procedure-map.md",
+        "skills/protocol/nas-eps/references/message-map.md"
+      ],
+      "entrypoints": [
+        "skills/domain/epc-procedures/scripts/analyze_epc_idle_mobility.py"
+      ],
+      "local_answers": [
+        "Check access release, DDN, Paging, Service Request, access recovery and GTP-U in order",
+        "A missing observation is not a proven failure and a DDN acknowledgement is not recovery"
+      ],
+      "missing_prerequisites": "A capture requires TShark; accepted event JSONL artifacts run without it"
+    },
+    {
+      "task_id": "explain-service-request-recovery",
+      "example_queries": [
+        "Explain UE-triggered Service Request",
+        "Does a Service Request prove that data works?"
+      ],
+      "primary_skills": [
+        "skills/protocol/nas-eps",
+        "skills/domain/epc-procedures"
+      ],
+      "references": [
+        "skills/protocol/nas-eps/SKILL.md",
+        "skills/protocol/nas-eps/references/message-map.md",
+        "skills/domain/epc-procedures/references/idle-mobility.md"
+      ],
+      "entrypoints": [
+        "skills/protocol/nas-eps/scripts/extract-nas-eps.py",
+        "skills/domain/epc-procedures/scripts/analyze_epc_idle_mobility.py"
+      ],
+      "local_answers": [
+        "The classic Service Request uses security header type 12 and has no generic Service Accept",
+        "A Service Request observation never proves access-bearer or user-plane recovery"
+      ],
+      "missing_prerequisites": "None for the knowledge-only explanation"
+    },
+    {
+      "task_id": "explain-tau-completion",
+      "example_queries": [
+        "Why does a UE repeatedly perform TAU?",
+        "Is a missing TAU Complete a failure?"
+      ],
+      "primary_skills": [
+        "skills/protocol/nas-eps",
+        "skills/domain/epc-procedures"
+      ],
+      "references": [
+        "skills/protocol/nas-eps/SKILL.md",
+        "skills/protocol/nas-eps/references/message-map.md",
+        "skills/domain/epc-procedures/references/idle-mobility.md",
+        "skills/domain/epc-procedures/references/idle-mobility-playbooks.md"
+      ],
+      "entrypoints": [
+        "skills/domain/epc-procedures/scripts/analyze_epc_idle_mobility.py"
+      ],
+      "local_answers": [
+        "TAU Complete is required only when the Accept allocates a new temporary identity",
+        "A periodic TAU with no rejection may be normal; an observed interval does not identify a timer root cause"
+      ],
+      "missing_prerequisites": "None for the knowledge-only explanation"
+    },
+    {
+      "task_id": "explain-detach-session-lifecycle",
+      "example_queries": [
+        "Does Detach always require an acknowledgement?",
+        "Detach was observed but the session remains - is that a contradiction?"
+      ],
+      "primary_skills": [
+        "skills/protocol/nas-eps",
+        "skills/domain/epc-procedures"
+      ],
+      "references": [
+        "skills/protocol/nas-eps/SKILL.md",
+        "skills/domain/epc-procedures/references/idle-mobility.md",
+        "skills/domain/epc-procedures/references/idle-mobility-playbooks.md"
+      ],
+      "entrypoints": [
+        "skills/domain/epc-procedures/scripts/analyze_epc_idle_mobility.py"
+      ],
+      "local_answers": [
+        "Detach Accept is not required in every variant",
+        "A Detach observation does not prove deletion of every session and bearer"
+      ],
+      "missing_prerequisites": "None for the knowledge-only explanation"
+    },
+    {
+      "task_id": "explain-access-release-vs-bearer",
+      "example_queries": [
+        "Does UE Context Release delete the default bearer?",
+        "Does an S1 release close the S5/S8 session?"
+      ],
+      "primary_skills": [
+        "skills/domain/epc-procedures",
+        "skills/protocol/s1ap"
+      ],
+      "references": [
+        "skills/domain/epc-procedures/SKILL.md",
+        "skills/domain/epc-procedures/references/idle-mobility.md",
+        "skills/protocol/s1ap/references/procedure-map.md"
+      ],
+      "entrypoints": [
+        "skills/domain/epc-procedures/scripts/analyze_epc_idle_mobility.py"
+      ],
+      "local_answers": [
+        "An access-context release does not delete the logical EPS bearer or the PDN connection",
+        "A new S1-U TEID is a tunnel-generation change, not a new PDN connection"
+      ],
+      "missing_prerequisites": "None for the knowledge-only explanation"
     }
   ],
   "missing_prerequisites": {

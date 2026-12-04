@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://core-net-skill.dev/schemas/epc-idle-mobility-analysis.schema.json",
+  "title": "Bounded EPC Idle-Mode, Service-Recovery and Mobility Evidence",
+  "description": "Procedure-local evidence over accepted S1AP, NAS-EPS and GTPv2-C artifacts. It never proves UE response, service recovery, bearer deletion, user-plane delivery or a root cause.",
+  "type": "object",
+  "required": [
+    "analysis_type",
+    "analysis_version",
+    "domain",
+    "capture_files",
+    "evidence_availability",
+    "lifecycle_dimensions",
+    "procedure_records",
+    "relationships",
+    "scenario_applicability",
+    "counts",
+    "constraints",
+    "unsupported_variants",
+    "not_confirmed",
+    "boundary_selection_status",
+    "first_abnormal_boundary",
+    "limitations"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "analysis_type": {"const": "epc-idle-mobility"},
+    "analysis_version": {"type": "string"},
+    "domain": {"const": "epc-procedures"},
+    "capture_files": {"type": "array", "items": {"type": "string"}},
+    "evidence_availability": {"type": "object"},
+    "lifecycle_dimensions": {"type": "array", "items": {"type": "object"}},
+    "procedure_records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "procedure_reference",
+          "family",
+          "capture_file",
+          "observations",
+          "outcome",
+          "outcome_basis",
+          "established_relationships",
+          "candidate_relationships",
+          "contradictions",
+          "missing_evidence",
+          "unsupported_conclusions"
+        ],
+        "properties": {
+          "procedure_reference": {"type": "string"},
+          "family": {
+            "type": "string",
+            "enum": [
+              "PAGING_OBSERVATION",
+              "DDN_TRANSACTION",
+              "DDN_FAILURE_INDICATION",
+              "SERVICE_REQUEST_PROCEDURE",
+              "TRACKING_AREA_UPDATE",
+              "DETACH_PROCEDURE",
+              "ACCESS_CONTEXT_RELEASE"
+            ]
+          },
+          "capture_file": {"type": "string"},
+          "identity_scope": {"type": ["string", "null"]},
+          "observations": {"type": "array", "items": {"type": "object"}},
+          "outcome": {"type": "string"},
+          "outcome_basis": {"type": ["string", "null"]},
+          "established_relationships": {"type": "array"},
+          "candidate_relationships": {"type": "array"},
+          "contradictions": {"type": "array"},
+          "missing_evidence": {"type": "array", "items": {"type": "string"}},
+          "unsupported_conclusions": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "relationship_reference",
+          "relationship_type",
+          "association_status",
+          "association_basis",
+          "limitations"
+        ],
+        "properties": {
+          "relationship_reference": {"type": "string"},
+          "relationship_type": {"type": "string"},
+          "association_status": {
+            "type": "string",
+            "enum": ["ESTABLISHED", "CANDIDATE", "NOT_ESTABLISHED", "AMBIGUOUS"]
+          },
+          "association_basis": {"type": "string"},
+          "source_frames": {"type": "array"},
+          "target_frames": {"type": "array"},
+          "limitations": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "scenario_applicability": {"type": "object"},
+    "counts": {"type": "object"},
+    "constraints": {"type": "array", "items": {"type": "string"}},
+    "unsupported_variants": {"type": "array", "items": {"type": "string"}},
+    "not_confirmed": {"type": "array", "items": {"type": "string"}},
+    "boundary_selection_status": {"const": "NOT_EVALUATED"},
+    "first_abnormal_boundary": {"type": "null"},
+    "limitations": {"type": "array", "items": {"type": "string"}}
+  }
+}

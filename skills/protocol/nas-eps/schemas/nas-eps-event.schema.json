@@ -495,6 +495,126 @@
           }
         }
       }
+    },
+    "mobility": {
+      "description": "Bounded service-request, tracking-area-update and detach metadata. A message identity never becomes a procedure outcome, and identity-only variants are explicitly labelled.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "procedure_family",
+        "variant",
+        "variant_support",
+        "update_type",
+        "periodic_update",
+        "update_result",
+        "active_flag",
+        "service_type",
+        "detach_type",
+        "detach_initiator",
+        "switch_off",
+        "tai_list_present",
+        "tai_element_count",
+        "temporary_identity_present",
+        "temporary_identity_reference_status",
+        "temporary_identity_reference_basis",
+        "completion_rule",
+        "procedure_outcome"
+      ],
+      "properties": {
+        "procedure_family": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variant": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variant_support": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "update_type": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "periodic_update": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "update_result": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "active_flag": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "service_type": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "detach_type": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "detach_initiator": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "switch_off": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "tai_list_present": {
+          "type": "boolean"
+        },
+        "tai_element_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "temporary_identity_present": {
+          "type": "boolean"
+        },
+        "temporary_identity_reference_status": {
+          "const": "NOT_PROJECTED"
+        },
+        "temporary_identity_reference_basis": {
+          "type": "string"
+        },
+        "completion_rule": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "procedure_outcome": {
+          "type": "string"
+        }
+      }
     }
   }
 }

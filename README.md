@@ -144,17 +144,22 @@ its own rebaseline. The authoritative EPC inventory is
 items in [docs/EPC-ACCEPTANCE-DEBT.md](docs/EPC-ACCEPTANCE-DEBT.md).
 
 Supported EPC evidence is bounded: S1AP covers S1 setup, Initial UE message, NAS
-transport, Initial Context Setup, UE Context Release and E-RAB
-Setup/Modify/Release; NAS-EPS covers Attach, identity, authentication, security
-mode control and a bounded ESM subset; Diameter EPC covers AIR/AIA and ULR/ULA;
-GTPv2-C covers Echo, Create/Modify/Delete Session, Release Access Bearers and
-Create/Update/Delete Bearer; GTP-U covers G-PDU, Echo, Error Indication, End
-Marker, extension headers and bounded inner metadata; and the EPC Domain
-composes Attach, session control, default bearer, S1-U observation, bearer
-lifecycle, session identity, release narrative, dedicated-bearer control and
-evidence audit. Paging, Service Request, TAU, Detach, S1/X2 handover, Path
-Switch, Reset, Error Indication procedure evidence, GTPv2 Downlink Data
-Notification and EPC CUPS are not implemented and are not advertised as such.
+transport, Initial Context Setup, UE Context Release, E-RAB
+Setup/Modify/Release and Paging; NAS-EPS covers Attach, identity,
+authentication, security mode control, a bounded ESM subset and bounded Service
+Request/Reject, Extended/Control-plane service-request identities, Tracking Area
+Update and Detach; Diameter EPC covers AIR/AIA and ULR/ULA; GTPv2-C covers Echo,
+Create/Modify/Delete Session, Release Access Bearers, Create/Update/Delete Bearer
+and Downlink Data Notification/acknowledgement/standalone Failure Indication;
+GTP-U covers G-PDU, Echo, Error Indication, End Marker, extension headers and
+bounded inner metadata; and the EPC Domain composes Attach, session control,
+default bearer, S1-U observation, bearer lifecycle, session identity, release
+narrative, dedicated-bearer control, evidence audit and a bounded idle-mode,
+service-recovery and mobility analysis. S1/X2 handover, Path Switch, Reset,
+Error Indication procedure evidence, inter-MME transfer, SGW relocation and EPC
+CUPS remain unimplemented and are not advertised as such. A Paging observation,
+a DDN acknowledgement and an access-context release never independently prove UE
+response, recovery, bearer deletion or user-plane delivery.
 
 EPS bearer identity follows the corrected four-bit domain: 0 unassigned, 1-4
 extended and requiring applicable UE/MME capability evidence, 5-15 conventional,

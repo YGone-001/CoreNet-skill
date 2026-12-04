@@ -1,0 +1,41 @@
+{
+  "scenario_id": "EPC_PROTECTED_NAS_IDLE",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The security header type and protection state are observable."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Ciphered content is not decoded, so the inner content is unavailable."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "An unencrypted control-plane artifact may resolve the uncertainty.",
+      "supporting": "The supplied evidence is consistent with this candidate.",
+      "contradicting": "A contrary observation would contradict this candidate.",
+      "check": "Request an authorized local artifact for the same capture."
+    },
+    {
+      "claim_id": "c4",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Request authorized additional evidence, such as an unencrypted control-plane artifact."
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures",
+    "skills/protocol/nas-eps"
+  ],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Describes exactly what remains observable under protected NAS.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

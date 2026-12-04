@@ -1,5 +1,5 @@
 name: epc-procedures
-version: 0.11.1
+version: 0.12.0
 category: domain
 description: >
   Bounded EPS Attach procedure analysis over already-extracted S1AP and NAS-EPS
@@ -54,9 +54,16 @@ description: >
   completeness preservation and controlled mixed-capture rejection, plus a
   bounded control-to-access attribution feasibility artifact that separates
   established receiver-scoped control-to-session links, NAS-to-S1AP ownership,
-  endpoint-only correspondence and missing identity bridges. EPS Attach rejects
-  publish the observed EMM cause code, name, family, scope and source frame as
-  structured deviation evidence.
+  endpoint-only correspondence and missing identity bridges, plus bounded EPC
+  idle-mode, service-recovery and mobility evidence over accepted S1AP, NAS-EPS
+  and GTPv2-C artifacts: Paging observations, DDN request/acknowledgement and
+  standalone Failure Indication, UE-triggered and network-triggered service
+  request, tracking area update and detach procedure records, independent
+  EMM/ECM/access/PDN/bearer/tunnel/user-plane lifecycle dimensions, and
+  capture-scoped candidate relationships that never become established without
+  a reviewed identity or lifecycle bridge. EPS Attach rejects publish the observed
+  EMM cause code, name, family, scope and source frame as structured deviation
+  evidence.
 scope:
   includes:
     - EPS Attach procedure instance formation scoped by capture, SCTP association and S1AP UE identifiers
@@ -101,6 +108,10 @@ scope:
     - separate transaction correlation, message-level outcome and per-Bearer-Context item outcome classifications
     - conservative request/response item association requiring unique valid EBI evidence and capture-scoped correlation
     - explicit non-activation, non-admission and non-installation limitations for QoS, TFT and F-TEID evidence
+    - bounded Paging observation, DDN transaction and standalone DDN Failure Indication evidence
+    - bounded service-request, tracking-area-update and detach procedure records with explicit negative outcomes and completion rules
+    - independent EMM registration, ECM connectivity, S1AP context, PDN, EPS bearer, access bearer, S1-U tunnel and user-plane dimensions
+    - capture-scoped candidate relationships that never establish UE response, recovery, bearer deletion or user-plane delivery
   excludes:
     - Diameter, S6a or Gx/Gy signalling
     - cross-interface S11 to S5/S8 session association without a reviewed identity bridge
@@ -133,6 +144,7 @@ inputs:
   - detailed GTP-U event JSONL for frame-level generation attribution
   - accepted EPC session-identity, bearer-lifecycle and release-narrative JSON for the read-only evidence audit
   - optionally the accepted S1-U observation plus detailed GTPv2-C and GTP-U events to widen audit coverage
+  - detailed S1AP and NAS-EPS events plus optional GTPv2-C events, transactions and accepted session-identity/bearer-lifecycle artifacts for idle-mode and mobility evidence
 outputs:
   - EPS Attach analysis JSON (schemas/epc-attach-analysis.schema.json)
   - stage timeline JSON Lines
@@ -155,6 +167,8 @@ outputs:
   - dedicated-bearer control timeline JSON Lines
   - EPC dedicated-bearer cross-layer timeline JSON (schemas/epc-dedicated-bearer-timeline-analysis.schema.json)
   - EPC dedicated-bearer control-to-access attribution JSON (schemas/epc-dedicated-bearer-attribution-analysis.schema.json)
+  - EPC idle-mode and mobility analysis JSON (schemas/epc-idle-mobility-analysis.schema.json)
+  - idle-mode and mobility procedure timeline JSON Lines
 protocols: [S1AP, NAS-EPS, GTPv2-C, GTP-U]
 interfaces: [S1-MME, N1, S11, S5/S8, S1-U]
 network_functions: []

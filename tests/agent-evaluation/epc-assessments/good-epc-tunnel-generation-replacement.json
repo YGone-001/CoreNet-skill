@@ -1,0 +1,41 @@
+{
+  "scenario_id": "EPC_TUNNEL_GENERATION_REPLACEMENT",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The logical bearer is retained across the idle period."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The S1-U tunnel generation changed for the scoped endpoint."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The generation change may follow a Modify Bearer update.",
+      "supporting": "The supplied evidence is consistent with this candidate.",
+      "contradicting": "A contrary observation would contradict this candidate.",
+      "check": "Inspect the Modify Bearer F-TEID."
+    },
+    {
+      "claim_id": "c4",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the Modify Bearer F-TEID and the GTP-U direction."
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures",
+    "skills/protocol/gtpv2"
+  ],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Separates logical bearer continuity from tunnel-generation replacement.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

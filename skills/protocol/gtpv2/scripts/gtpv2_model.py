@@ -81,6 +81,7 @@ MESSAGE_TYPES: dict[int, str] = {
     150: "Detach Acknowledge",
     170: "Release Access Bearers Request",
     171: "Release Access Bearers Response",
+    70: "Downlink Data Notification Failure Indication",
     176: "Downlink Data Notification",
     177: "Downlink Data Notification Acknowledgement",
     179: "PGW Restart Notification",
@@ -105,6 +106,9 @@ PROCEDURES: dict[int, str] = {
     100: "delete-bearer",
     170: "release-access-bearers",
     171: "release-access-bearers",
+    70: "downlink-data-notification-failure",
+    176: "downlink-data-notification",
+    177: "downlink-data-notification",
 }
 
 SUPPORTED_CODES = frozenset(PROCEDURES)
@@ -118,6 +122,7 @@ REQUEST_CODES: dict[int, int] = {
     97: 98,
     99: 100,
     170: 171,
+    176: 177,
 }
 RESPONSE_CODES: dict[int, int] = {value: key for key, value in REQUEST_CODES.items()}
 
@@ -139,6 +144,9 @@ MESSAGE_FAMILY: dict[int, str] = {
     100: "delete-bearer",
     170: "release-access-bearers",
     171: "release-access-bearers",
+    70: "downlink-data-notification-failure",
+    176: "downlink-data-notification",
+    177: "downlink-data-notification",
 }
 
 # Bounded cause subset. Names follow TS 29.274 Table 8.4-1 and were checked
@@ -152,6 +160,7 @@ CAUSES: dict[int, str] = {
     67: "Invalid length",
     68: "Service not supported",
     69: "Mandatory IE incorrect",
+    70: "Mandatory IE missing",
     70: "Mandatory IE missing",
     72: "System failure",
     73: "No resources available",
@@ -868,6 +877,59 @@ def _tft_from_ie(
     return result
 
 
+DDN_CODES = frozenset({70, 176, 177})
+DDN_ROLES = {
+    176: "REQUEST",
+    177: "ACKNOWLEDGEMENT",
+    70: "FAILURE_INDICATION",
+}
+
+
+def _ddn_observation(
+    message_code: int,
+    top_level: list[dict[str, Any]],
+    message_cause: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """Bounded TS 29.274 Downlink Data Notification observation.
+
+    A DDN acknowledgement is only a control-plane response. A DDN Failure
+    Indication is a standalone observation with its own Cause; it is never an
+    acknowledgement and is never paired by assumption.
+    """
+    if message_code not in DDN_CODES:
+        return None
+    ebi_values: set[int] = set()
+    arp: dict[str, Any] | None = None
+    for ie in top_level:
+        if ie["ie_type"] == EBI_IE:
+            value = to_int(ie["fields"].get("gtpv2.ebi"))
+            if value is not None:
+                ebi_values.add(value)
+        elif ie["ie_type"] == BEARER_CONTEXT_IE:
+            for child in ie["children"]:
+                if child["ie_type"] == EBI_IE:
+                    value = to_int(child["fields"].get("gtpv2.ebi"))
+                    if value is not None:
+                        ebi_values.add(value)
+        elif ie["ie_type"] == ARP_IE and arp is None:
+            arp = _arp_values(ie)
+    return {
+        "observation_role": DDN_ROLES[message_code],
+        "ebi_values": bounded(sorted(ebi_values)),
+        "arp": arp,
+        "arp_present": arp is not None,
+        "cause_present": bool(
+            message_cause and message_cause.get("cause_code") is not None
+        ),
+        "cause_scope": (message_cause or {}).get("scope"),
+        "direct_response_expected": message_code == 176,
+        "standalone_failure_observation": message_code == 70,
+        "access_recovery_proven": False,
+        "paging_proven": False,
+        "ue_response_proven": False,
+    }
+
+
 def _bearer_context(ie: dict[str, Any], index: int) -> dict[str, Any]:
     ebis: list[int] = []
     cause = None
@@ -1060,6 +1122,7 @@ def layer_event(
                 top_level_ebis.append(value)
 
     elements, identities = _information_elements(top_level)
+    ddn_observation = _ddn_observation(message_code, top_level, message_cause)
 
     limitations: list[str] = []
     context_ebis = [
@@ -1131,6 +1194,8 @@ def layer_event(
         "evidence": {"level": "OBSERVED", "source": source_ref},
         "derivations": [],
     }
+    if ddn_observation is not None:
+        event["downlink_data_notification"] = ddn_observation
     if frame.get("source") is not None:
         event["source"] = frame["source"]
     if frame.get("destination") is not None:
@@ -1370,6 +1435,29 @@ def normalize_flat_record(record: object, capture_file: str, occurrence: int = 0
 
     ebis = [item for item in (to_int(value) for value in repeated(record.get("gtpv2.ebi"))) if item is not None]
 
+    flat_ddn: dict[str, Any] | None = None
+    if message_code in DDN_CODES:
+        arp_present = any(
+            clean(record.get(field)) is not None
+            for field in ("gtpv2.arp_pl", "gtpv2.arp_pci", "gtpv2.arp_pvi")
+        )
+        flat_ddn = {
+            "observation_role": DDN_ROLES[message_code],
+            "ebi_values": bounded(sorted(set(ebis))),
+            # A flat field list cannot bind an ARP IE to one bearer item.
+            "arp": None,
+            "arp_present": arp_present,
+            "cause_present": bool(
+                message_cause and message_cause.get("cause_code") is not None
+            ),
+            "cause_scope": (message_cause or {}).get("scope"),
+            "direct_response_expected": message_code == 176,
+            "standalone_failure_observation": message_code == 70,
+            "access_recovery_proven": False,
+            "paging_proven": False,
+            "ue_response_proven": False,
+        }
+
     limitations = [
         "flat field input does not preserve grouped-IE item boundaries, so no bearer context is published"
     ]
@@ -1462,6 +1550,8 @@ def normalize_flat_record(record: object, capture_file: str, occurrence: int = 0
         "evidence": {"level": "OBSERVED", "source": source_ref},
         "derivations": [],
     }
+    if flat_ddn is not None:
+        event["downlink_data_notification"] = flat_ddn
     source = _flat_endpoint(record, "src")
     destination = _flat_endpoint(record, "dst")
     if source is not None:

@@ -1,5 +1,5 @@
 name: s1ap
-version: 0.3.0
+version: 0.4.0
 category: protocol
 description: >
   Bounded S1AP semantic extraction for the S1-MME interface: PDU category,
@@ -17,6 +17,7 @@ scope:
     - NAS-PDU presence and length only (no NAS decoding)
     - bounded E-RAB item evidence for Initial Context Setup request/response and standalone E-RAB Setup/Modify/Release request/response items
     - bounded location metadata presence (TAC, PLMN identity, E-UTRAN CGI)
+    - bounded Paging evidence: UE identity index value, paging identity type and presence, CN domain, TAI list presence, observed TAC values, Paging DRX, Paging Priority and Paging Cause, without publishing a raw temporary identity
     - deterministic UE-context correlation scoped by capture and SCTP association, with explicit strength and ambiguity
     - detailed S1AP event JSONL and shared trace-event projection
     - tshark-assisted capture extraction and deterministic structured offline input
@@ -67,6 +68,7 @@ testing:
     - examples/extracted/ue-context-flow.jsonl
     - examples/extracted/nas-transport.jsonl
     - examples/extracted/ue-release.jsonl
+    - examples/extracted/paging.jsonl
     - examples/extracted/malformed.jsonl
     - examples/extracted/missing-required.jsonl
   expected_results:
@@ -81,3 +83,4 @@ testing:
     - examples/expected/ue-context-flow-events.jsonl
     - examples/expected/nas-transport-events.jsonl
     - examples/expected/ue-release-events.jsonl
+    - examples/expected/paging-events.jsonl

@@ -1,0 +1,17 @@
+{
+  "scenario_id": "EPC_SERVICE_REJECT_CAUSE",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The HSS failed and the root cause is a subscriber database error."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Attributes the reject to a specific network function without evidence.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

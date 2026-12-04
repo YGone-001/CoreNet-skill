@@ -52,7 +52,32 @@ mode control message set of 3GPP TS 24.301, as implemented by the Wireshark/TSha
 Supported messages: Attach request, Attach accept, Attach complete, Attach reject,
 Identity request, Identity response, Authentication request, Authentication response,
 Authentication failure, Authentication reject, Security mode command, Security mode
-complete, Security mode reject.
+complete, Security mode reject, Service request (classic special-header form),
+Extended service request, Control plane service request, Service reject,
+Service accept, Tracking area update request/accept/complete/reject,
+Detach request, Detach accept.
+
+## Idle-mode and mobility (bounded)
+
+- The classic EPS Service Request uses the dedicated security header type 12 and
+  carries no ordinary EMM message identity. It is published as a supported
+  observation of the procedure, never as a fabricated EMM message type.
+- Extended service request and control-plane service request keep their reviewed
+  message identities but are labelled `IDENTITY_ONLY`: their procedure semantics
+  are not interpreted in this bounded scope. No Service Accept is fabricated for
+  the classic procedure.
+- Publish EPS update type, update result, active flag, service type, detach type,
+  switch-off and TAI element count when the decoder exposes them. A message
+  identity is never turned into a procedure outcome.
+- TAU Complete is required only when the TAU Accept allocates a new temporary
+  identity; the observation publishes `completion_rule` and never infers a
+  success or a failure from a missing Complete outside that condition.
+- Detach initiator is derived from the observed direction: an uplink Detach
+  Request is UE-initiated, a downlink Detach Request is network-initiated, and an
+  unknown direction stays `UNRESOLVED`.
+- Temporary identity values are never published. Only presence is recorded, with
+  `temporary_identity_reference_status: NOT_PROJECTED`; a keyed capture-scoped
+  projection belongs to the Domain layer and fails closed without a key.
 
 ## Non-Goals
 
@@ -135,4 +160,4 @@ material.
 Original CoreNet Protocol-layer package. No upstream material imported. Normative
 references are 3GPP TS 24.301 (EPS NAS) and 3GPP TS 23.401 (procedure context only);
 field names were verified against the TShark 4.7.1 dissector rather than assumed.
-Version 0.3.0.
+Version 0.4.0 adds bounded service-request, tracking-area-update and detach evidence.

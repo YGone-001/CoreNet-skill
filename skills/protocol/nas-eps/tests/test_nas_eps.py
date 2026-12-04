@@ -159,6 +159,7 @@ class ExtractorTests(unittest.TestCase):
             "protected-inner.jsonl": "protected-inner-events.jsonl",
             "esm-container.jsonl": "esm-container-events.jsonl",
             "unsupported.jsonl": "unsupported-events.jsonl",
+            "mobility.jsonl": "mobility-events.jsonl",
         }
         for fixture, expected in cases.items():
             with self.subTest(fixture=fixture):
@@ -169,9 +170,77 @@ class ExtractorTests(unittest.TestCase):
     def test_unsupported_and_unknown_messages_are_explicit(self) -> None:
         events = read_events(self.extract("unsupported.jsonl"))
         self.assertEqual(events[0]["support_status"], "UNSUPPORTED")
-        self.assertEqual(events[0]["message_type"], "Tracking area update request")
+        self.assertEqual(events[0]["message_type"], "GUTI reallocation command")
         self.assertEqual(events[1]["support_status"], "UNKNOWN")
         self.assertIsNone(events[1]["message_type"])
+
+    def test_classic_service_request_uses_the_special_security_header(self) -> None:
+        events = read_events(self.extract("mobility.jsonl"))
+        classic = events[0]
+        self.assertEqual(classic["message_type"], "Service request")
+        self.assertEqual(classic["support_status"], "SUPPORTED")
+        self.assertEqual(classic["protection"], "SERVICE_REQUEST")
+        self.assertIsNone(classic["message_type_code"])
+        self.assertEqual(classic["mobility"]["variant"], "CLASSIC")
+
+    def test_extended_and_control_plane_variants_are_identity_only(self) -> None:
+        events = read_events(self.extract("mobility.jsonl"))
+        extended, control_plane = events[1], events[2]
+        self.assertEqual(extended["mobility"]["variant"], "EXTENDED")
+        self.assertEqual(control_plane["mobility"]["variant"], "CONTROL_PLANE")
+        for event in (extended, control_plane):
+            self.assertEqual(event["mobility"]["variant_support"], "IDENTITY_ONLY")
+
+    def test_service_reject_is_an_explicit_negative_outcome(self) -> None:
+        events = read_events(self.extract("mobility.jsonl"))
+        reject = events[3]
+        self.assertEqual(reject["message_type"], "Service reject")
+        self.assertEqual(reject["result"], "REJECT")
+        self.assertEqual(reject["emm_cause"], {"value": 40, "name": "No EPS bearer context activated"})
+        self.assertEqual(reject["mobility"]["variant"], "REJECT")
+
+    def test_tau_completion_rules_depend_on_new_identity(self) -> None:
+        events = read_events(self.extract("mobility.jsonl"))
+        request, accept_with_guti, complete, reject, accept_without_guti = events[4:9]
+        self.assertEqual(request["mobility"]["update_type"]["value"], 3)
+        self.assertTrue(request["mobility"]["periodic_update"])
+        self.assertFalse(request["mobility"]["active_flag"])
+        self.assertEqual(
+            accept_with_guti["mobility"]["completion_rule"],
+            "TAU_COMPLETE_REQUIRED_AFTER_NEW_GUTI",
+        )
+        self.assertEqual(complete["message_type"], "Tracking area update complete")
+        self.assertEqual(reject["result"], "REJECT")
+        self.assertEqual(reject["emm_cause"]["value"], 12)
+        self.assertEqual(
+            accept_without_guti["mobility"]["completion_rule"],
+            "TAU_COMPLETE_NOT_REQUIRED_WITHOUT_NEW_GUTI",
+        )
+
+    def test_detach_direction_and_switch_off_are_preserved(self) -> None:
+        events = read_events(self.extract("mobility.jsonl"))
+        ue_detach, network_detach, accept = events[9:12]
+        self.assertEqual(ue_detach["mobility"]["detach_initiator"], "UE_INITIATED")
+        self.assertTrue(ue_detach["mobility"]["switch_off"])
+        self.assertEqual(network_detach["mobility"]["detach_initiator"], "NETWORK_INITIATED")
+        self.assertEqual(accept["message_type"], "Detach accept")
+
+    def test_protected_nas_stays_unavailable(self) -> None:
+        events = read_events(self.extract("mobility.jsonl"))
+        protected = events[12]
+        self.assertEqual(protected["support_status"], "PROTECTED_INNER_MESSAGE_UNAVAILABLE")
+        self.assertIsNone(protected["message_type"])
+        self.assertNotIn("mobility", protected)
+
+    def test_no_raw_temporary_identity_is_published(self) -> None:
+        events = read_events(self.extract("mobility.jsonl"))
+        serialised = json.dumps(events)
+        self.assertNotIn("11223344", serialised)
+        self.assertNotIn("55667788", serialised)
+        for event in events:
+            mobility = event.get("mobility")
+            if mobility:
+                self.assertEqual(mobility["temporary_identity_reference_status"], "NOT_PROJECTED")
 
     def test_deterministic_output(self) -> None:
         first = self.base / "a.jsonl"
@@ -262,10 +331,22 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(status, "UNKNOWN")
 
     def test_known_message_outside_scope_is_unsupported(self) -> None:
-        name, status, procedure = model.resolve_message(72, "PLAIN")
-        self.assertEqual(name, "Tracking area update request")
+        name, status, procedure = model.resolve_message(80, "PLAIN")
+        self.assertEqual(name, "GUTI reallocation command")
         self.assertEqual(status, "UNSUPPORTED")
         self.assertIsNone(procedure)
+
+    def test_tracking_area_update_is_now_supported(self) -> None:
+        name, status, procedure = model.resolve_message(72, "PLAIN")
+        self.assertEqual(name, "Tracking area update request")
+        self.assertEqual(status, "SUPPORTED")
+        self.assertEqual(procedure, "tracking-area-update")
+
+    def test_classic_service_request_has_no_message_identity(self) -> None:
+        name, status, procedure = model.resolve_message(None, "SERVICE_REQUEST")
+        self.assertEqual(name, "Service request")
+        self.assertEqual(status, "SUPPORTED")
+        self.assertEqual(procedure, "service-request")
 
     def test_dedicated_bearer_esm_activation_is_supported(self) -> None:
         messages = nas_eps_esm.flat_esm_messages(

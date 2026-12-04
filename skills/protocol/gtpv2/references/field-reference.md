@@ -101,3 +101,17 @@ declared in `scripts/gtpv2_model.py`. They are bounded subsets of the TS 29.274
 tables and were checked against the decoder value tables; a code outside the
 subset keeps its numeric value and is published with a `null` name rather than
 an invented one.
+
+## Downlink Data Notification
+
+| Message type | Role | Reviewed fields |
+| --- | --- | --- |
+| 176 | `REQUEST` | Header TEID and sequence, EBI, ARP, message-scope Cause |
+| 177 | `ACKNOWLEDGEMENT` | Header TEID and sequence, EBI, message-scope Cause |
+| 70 | `FAILURE_INDICATION` | Header TEID and sequence, EBI, message-scope Cause |
+
+A flat field list cannot prove which Bearer Context owns an ARP or EBI value, so
+flat input publishes `arp: null` with `arp_present` only. The DDN observation
+always publishes `access_recovery_proven`, `paging_proven` and
+`ue_response_proven` as `false`; no acknowledgement or failure indication
+establishes UE behaviour, access recovery or user-plane delivery.

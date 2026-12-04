@@ -381,6 +381,69 @@
     },
     "nas_pdu_embedded_basis": {
       "type": "string"
+    },
+    "paging": {
+      "description": "Bounded Paging evidence, present only for a supported Paging message. Paging creates no UE-associated S1AP context and publishes no raw temporary identity.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ue_identity_index_value",
+        "ue_paging_id_type",
+        "paging_identity_present",
+        "cn_domain",
+        "tai_list_present",
+        "tac_values",
+        "paging_drx",
+        "paging_priority",
+        "paging_cause",
+        "temporary_identity_reference_status",
+        "temporary_identity_reference_basis",
+        "creates_ue_associated_context",
+        "has_direct_success_response"
+      ],
+      "properties": {
+        "ue_identity_index_value": {
+          "type": ["integer", "null"]
+        },
+        "ue_paging_id_type": {
+          "type": ["integer", "null"]
+        },
+        "paging_identity_present": {
+          "type": "boolean"
+        },
+        "cn_domain": {
+          "type": ["integer", "null"]
+        },
+        "tai_list_present": {
+          "type": "boolean"
+        },
+        "tac_values": {
+          "type": "array",
+          "items": {"type": "integer"}
+        },
+        "paging_drx": {
+          "type": ["integer", "null"]
+        },
+        "paging_priority": {
+          "type": ["integer", "null"]
+        },
+        "paging_cause": {
+          "type": ["integer", "null"]
+        },
+        "temporary_identity_reference_status": {
+          "type": "string",
+          "enum": ["NOT_PROJECTED"]
+        },
+        "temporary_identity_reference_basis": {
+          "type": "string"
+        },
+        "creates_ue_associated_context": {
+          "type": "boolean"
+        },
+        "has_direct_success_response": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

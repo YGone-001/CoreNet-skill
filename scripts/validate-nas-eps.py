@@ -51,6 +51,7 @@ FIXTURES = {
     "examples/extracted/protected-inner.jsonl": "examples/expected/protected-inner-events.jsonl",
     "examples/extracted/esm-container.jsonl": "examples/expected/esm-container-events.jsonl",
     "examples/extracted/unsupported.jsonl": "examples/expected/unsupported-events.jsonl",
+    "examples/extracted/mobility.jsonl": "examples/expected/mobility-events.jsonl",
 }
 
 ERROR_FIXTURES = (
@@ -303,6 +304,42 @@ def validate(root: Path = ROOT) -> list[str]:
     attach = read_jsonl(skill / "examples/expected/attach-flow-events.jsonl")
     if attach[1]["emm_cause"]["value"] != 19:
         fail("attach reject must preserve the observed EMM cause value")
+
+    mobility = read_jsonl(skill / "examples/expected/mobility-events.jsonl")
+    by_frame = {event["frame_number"]: event for event in mobility}
+    classic = by_frame[200]
+    if classic["support_status"] != "SUPPORTED" or classic["message_type"] != "Service request":
+        fail("the classic Service Request must be supported through its dedicated security header")
+    if classic["message_type_code"] is not None:
+        fail("the classic Service Request must not invent an ordinary EMM message identity")
+    if by_frame[201]["mobility"]["variant_support"] != "IDENTITY_ONLY":
+        fail("the Extended Service Request must stay identity-only")
+    if by_frame[202]["mobility"]["variant_support"] != "IDENTITY_ONLY":
+        fail("the Control plane Service Request must stay identity-only")
+    if by_frame[203]["result"] != "REJECT" or by_frame[203]["emm_cause"]["value"] != 40:
+        fail("Service Reject must preserve its reviewed negative outcome and EMM cause")
+    if by_frame[204]["mobility"]["update_type"]["value"] != 3:
+        fail("a periodic TAU request must preserve its update type")
+    if by_frame[205]["mobility"]["completion_rule"] != "TAU_COMPLETE_REQUIRED_AFTER_NEW_GUTI":
+        fail("a TAU Accept that allocates a new identity must require TAU Complete")
+    if by_frame[208]["mobility"]["completion_rule"] != "TAU_COMPLETE_NOT_REQUIRED_WITHOUT_NEW_GUTI":
+        fail("a TAU Accept without a new identity must not require TAU Complete")
+    if by_frame[207]["result"] != "REJECT" or by_frame[207]["emm_cause"]["value"] != 12:
+        fail("TAU Reject must preserve its reviewed negative outcome and EMM cause")
+    if by_frame[209]["mobility"]["detach_initiator"] != "UE_INITIATED":
+        fail("an uplink Detach Request must stay UE-initiated")
+    if by_frame[210]["mobility"]["detach_initiator"] != "NETWORK_INITIATED":
+        fail("a downlink Detach Request must stay network-initiated")
+    if by_frame[212]["support_status"] != "PROTECTED_INNER_MESSAGE_UNAVAILABLE":
+        fail("a protected NAS envelope without a readable identity must stay unavailable")
+    serialised = json.dumps(mobility)
+    for forbidden in ("11223344", "55667788"):
+        if forbidden in serialised:
+            fail("a mobility event republishes a raw temporary identity")
+    for event in mobility:
+        info = event.get("mobility")
+        if info and info.get("temporary_identity_reference_status") != "NOT_PROJECTED":
+            fail("a mobility event must not project a temporary identity at the protocol layer")
 
     return errors
 

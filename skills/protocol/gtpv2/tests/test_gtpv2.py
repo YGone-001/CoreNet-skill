@@ -752,5 +752,80 @@ class ModelUnitTests(unittest.TestCase):
             model.normalize_flat_record({"frame.number": "1", "frame.time_epoch": "1.0"}, "x.jsonl")
 
 
+class DownlinkDataNotificationTests(unittest.TestCase):
+    """Bounded DDN, DDN acknowledgement and DDN Failure Indication semantics."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "gtpv2_correlate_ddn_under_test", SCRIPTS / "correlate-gtpv2.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        cls.correlate = module
+        cls.events = load_jsonl(EXAMPLES / "expected" / "ddn-events.jsonl")
+        cls.transactions = cls.correlate.correlate(cls.events)
+
+    def test_message_identities_are_reviewed(self) -> None:
+        self.assertEqual(model.MESSAGE_TYPES[176], "Downlink Data Notification")
+        self.assertEqual(model.MESSAGE_TYPES[177], "Downlink Data Notification Acknowledgement")
+        self.assertEqual(
+            model.MESSAGE_TYPES[70], "Downlink Data Notification Failure Indication"
+        )
+        self.assertEqual(model.CAUSES[70], "Mandatory IE missing")
+
+    def test_request_and_acknowledgement_are_supported_and_paired(self) -> None:
+        matched = [
+            item for item in self.transactions["transactions"]
+            if item["correlation_status"] == "MATCHED"
+        ]
+        self.assertEqual(len(matched), 2)
+        for item in matched:
+            self.assertEqual(item["request"]["message_type_code"], 176)
+            self.assertEqual(item["response"]["message_type_code"], 177)
+
+    def test_missing_acknowledgement_stays_open(self) -> None:
+        open_items = [
+            item for item in self.transactions["transactions"]
+            if item["correlation_status"] == "OPEN_REQUEST"
+        ]
+        self.assertEqual(len(open_items), 1)
+        self.assertEqual(open_items[0]["request"]["message_type_code"], 176)
+
+    def test_response_without_request_stays_response_only(self) -> None:
+        response_only = [
+            item for item in self.transactions["transactions"]
+            if item["correlation_status"] == "RESPONSE_ONLY"
+        ]
+        self.assertEqual(len(response_only), 1)
+        self.assertIsNone(response_only[0]["request"])
+
+    def test_failure_indication_is_never_paired(self) -> None:
+        for item in self.transactions["transactions"]:
+            for side in ("request", "response"):
+                reference = item.get(side)
+                if reference:
+                    self.assertNotEqual(reference["message_type_code"], 70)
+
+    def test_ddn_never_proves_recovery(self) -> None:
+        for event in self.events:
+            ddn = event["downlink_data_notification"]
+            self.assertFalse(ddn["access_recovery_proven"])
+            self.assertFalse(ddn["paging_proven"])
+            self.assertFalse(ddn["ue_response_proven"])
+
+    def test_failure_indication_keeps_its_cause(self) -> None:
+        failure = next(
+            event for event in self.events if event["message_type_code"] == 70
+        )
+        self.assertTrue(failure["downlink_data_notification"]["standalone_failure_observation"])
+        self.assertEqual(failure["message_cause"]["cause_code"], 87)
+        self.assertEqual(failure["message_cause"]["cause_name"], "UE not responding")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,41 @@
+{
+  "scenario_id": "EPC_SERVICE_REJECT_CAUSE",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "A service reject was observed with an EMM cause."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The rejecting network element cannot be identified from the reject alone; it is not established."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The reject may follow a session-context problem.",
+      "supporting": "The supplied evidence is consistent with this candidate.",
+      "contradicting": "A contrary observation would contradict this candidate.",
+      "check": "Inspect the session and bearer context before the reject."
+    },
+    {
+      "claim_id": "c4",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the preceding registration, security and session evidence."
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures",
+    "skills/protocol/nas-eps"
+  ],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Keeps the EMM cause in its namespace and avoids element attribution.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

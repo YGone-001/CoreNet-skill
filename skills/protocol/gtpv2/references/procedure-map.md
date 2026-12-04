@@ -23,6 +23,12 @@ the TShark 4.7.1 `gtpv2.message_type` value table.
 | 100 | Delete Bearer Response | `delete-bearer` | PGW-C → SGW-C, SGW-C → MME |
 | 170 | Release Access Bearers Request | `release-access-bearers` | MME → SGW-C |
 | 171 | Release Access Bearers Response | `release-access-bearers` | SGW-C → MME |
+| 176 | Downlink Data Notification | `downlink-data-notification` | SGW-C → MME |
+| 177 | Downlink Data Notification Acknowledgement | `downlink-data-notification` | MME → SGW-C |
+| 70 | Downlink Data Notification Failure Indication | `downlink-data-notification-failure` | SGW-C → MME |
+
+Message type 70 is a message identity, not Cause 70. A DDN Failure Indication is a
+standalone observation and is never correlated as an acknowledgement.
 
 ## Known but unsupported
 
@@ -36,7 +42,6 @@ analysis is claimed for them.
 | 128 / 129 | Identification Request / Response |
 | 130 / 131 / 132 | Context Request / Response / Acknowledge |
 | 149 / 150 | Detach Notification / Detach Acknowledge |
-| 176 / 177 | Downlink Data Notification / Acknowledgement |
 | 179 / 180 | PGW Restart Notification / Acknowledge |
 
 Any other code is reported as `UNKNOWN` with `message_type: null`. The numeric

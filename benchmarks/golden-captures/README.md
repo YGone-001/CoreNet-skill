@@ -681,3 +681,29 @@ current repository, not asserted defects.
 
 Further work beyond this baseline revision and its required synchronization requires separate
 authorization.
+
+## EPC regression cases and their assurance scope
+
+This benchmark currently holds raw-wire Golden Capture cases for 5GC only. No
+authorized real EPC capture containing Paging, Downlink Data Notification,
+Service Request, Tracking Area Update or Detach is available, so no raw-wire EPC
+Golden Capture case is claimed.
+
+The bounded EPC regression foundation instead uses the accepted Skill fixture
+formats, which are deterministic, offline and cross-platform:
+
+- `skills/protocol/s1ap/examples/` — Paging fixture and expected events.
+- `skills/protocol/gtpv2/examples/` — DDN request/acknowledgement/failure fixture,
+  expected events and expected transactions.
+- `skills/protocol/nas-eps/examples/` — service-request, TAU and detach fixture
+  and expected events.
+- `skills/domain/epc-procedures/tests/test_epc_idle_mobility.py` — positive,
+  negative and adversarial Domain cases over those events.
+
+Assurance scope: these are **hand-authored semantic fixtures and decoder-level
+fixtures**, not raw-wire PCAP captures and not real-capture acceptance. They prove
+deterministic extraction and Domain reasoning from normalized decoder output; they
+do **not** prove that TShark dissects a real EPC capture into these fields. A
+synthetic wire-level EPC PCAP is intentionally not fabricated here, and real EPC
+procedure acceptance remains tracked as `NOT_OBSERVED` in
+`docs/EPC-ACCEPTANCE-DEBT.md`.

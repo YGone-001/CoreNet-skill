@@ -82,6 +82,17 @@ FIELDS = (
     "s1ap.E_RABToBeSetupListCtxtSUReq",
     "s1ap.E_RABSetupListCtxtSURes",
     "s1ap.e_RAB_ID",
+    # Bounded Paging evidence. The raw M-TMSI value is read only to record its
+    # presence; it is never published, and no temporary identity is projected
+    # without an explicit capture/key domain.
+    "s1ap.UEIdentityIndexValue",
+    "s1ap.UEPagingID",
+    "s1ap.m_TMSI",
+    "s1ap.CNDomain",
+    "s1ap.TAIList",
+    "s1ap.PagingDRX",
+    "s1ap.PagingPriority",
+    "s1ap.PagingCause",
 )
 
 FIELD_SPECS: tuple[FieldSpec, ...] = tuple(
@@ -197,6 +208,7 @@ SUPPORTED_PROCEDURES = {
         PDU_SUCCESSFUL: "InitialContextSetupResponse",
         PDU_UNSUCCESSFUL: "InitialContextSetupFailure",
     }),
+    10: ("Paging", {PDU_INITIATING: "Paging"}),
     11: ("downlinkNASTransport", {PDU_INITIATING: "DownlinkNASTransport"}),
     12: ("initialUEMessage", {PDU_INITIATING: "InitialUEMessage"}),
     13: ("uplinkNASTransport", {PDU_INITIATING: "UplinkNASTransport"}),
@@ -224,6 +236,7 @@ MESSAGE_RESULTS = {
     "InitialContextSetupRequest": "REQUEST",
     "InitialContextSetupResponse": "SUCCESS",
     "InitialContextSetupFailure": "FAILURE",
+    "Paging": "INDICATION",
     "UEContextReleaseRequest": "REQUEST",
     "UEContextReleaseCommand": "COMMAND",
     "UEContextReleaseComplete": "COMPLETE",
@@ -248,6 +261,7 @@ MESSAGE_SENDER_ROLES = {
     "InitialContextSetupRequest": "mme",
     "InitialContextSetupResponse": "enodeb",
     "InitialContextSetupFailure": "enodeb",
+    "Paging": "mme",
     "UEContextReleaseRequest": "enodeb",
     "UEContextReleaseCommand": "mme",
     "UEContextReleaseComplete": "enodeb",
@@ -571,6 +585,37 @@ def association_key(event: dict[str, object]) -> tuple[str, str]:
     return capture, f"endpoint-pair-{pair}"
 
 
+def paging_evidence(record: dict[str, object]) -> dict[str, object]:
+    """Bounded TS 36.413 Paging evidence.
+
+    Paging creates no UE-associated S1AP context. The UE Identity Index Value is
+    a paging index, not a subscriber identity. The M-TMSI value is read only to
+    record its presence; no raw temporary identity and no reversible projection
+    are published here.
+    """
+    paging_identity_present = first_token(record.get("s1ap.UEPagingID")) is not None or first_token(
+        record.get("s1ap.m_TMSI")
+    ) is not None
+    payload: dict[str, object] = {
+        "ue_identity_index_value": optional_int(record.get("s1ap.UEIdentityIndexValue")),
+        "ue_paging_id_type": optional_int(record.get("s1ap.UEPagingID")),
+        "paging_identity_present": paging_identity_present,
+        "cn_domain": optional_int(record.get("s1ap.CNDomain")),
+        "tai_list_present": first_token(record.get("s1ap.TAIList")) is not None,
+        "tac_values": repeated_ints(record.get("s1ap.TAC")),
+        "paging_drx": optional_int(record.get("s1ap.PagingDRX")),
+        "paging_priority": optional_int(record.get("s1ap.PagingPriority")),
+        "paging_cause": optional_int(record.get("s1ap.PagingCause")),
+        "temporary_identity_reference_status": "NOT_PROJECTED",
+        "temporary_identity_reference_basis": (
+            "bounded_protocol_layer_publishes_presence_only"
+        ),
+        "creates_ue_associated_context": False,
+        "has_direct_success_response": False,
+    }
+    return payload
+
+
 def normalize_record(
     record: object,
     capture_file: str,
@@ -653,6 +698,11 @@ def normalize_record(
         "evidence": {"level": "OBSERVED", "source": source_ref},
         "derivations": list(identity["derivations"]),
     }
+    if identity["message_type"] == "Paging":
+        event["paging"] = paging_evidence(record)
+        event["derivations"].append(
+            "Paging carries no UE-associated S1AP context and no direct success response"
+        )
     if erab_index is not None:
         items = [dict(item) for item in erab_index.get(frame_number, [])]
         if items:

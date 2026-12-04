@@ -46,3 +46,21 @@ or `PROTECTED_INNER_MESSAGE_UNAVAILABLE`.
   published, because decoder naming and TS 24.301 numbering must not be conflated.
 - A ciphered frame with no visible message type is `PROTECTED_INNER_MESSAGE_UNAVAILABLE`,
   never `UNKNOWN`-as-missing.
+
+## Idle-mode and mobility fields
+
+| Field | Meaning |
+| --- | --- |
+| `nas-eps.emm.update_type_value` | EPS update type (TA, combined, periodic) |
+| `nas-eps.emm.eps_update_result_value` | EPS update result |
+| `nas-eps.emm.active_flg` | Active flag |
+| `nas-eps.emm.service_type` | Service type |
+| `nas-eps.emm.detach_type_ul` / `_dl` | Detach type in the observed direction |
+| `nas-eps.emm.switch_off` | Switch-off indication |
+| `nas-eps.emm.m_tmsi` | Presence only; the value is never published |
+| `nas-eps.emm.tai_n_elem` | TAI list element count |
+
+The `mobility` object is published only for a supported service-request,
+tracking-area-update or detach identity. It always carries
+`temporary_identity_reference_status: NOT_PROJECTED` and
+`procedure_outcome: NOT_ASSERTED`.

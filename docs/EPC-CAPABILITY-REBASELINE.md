@@ -41,18 +41,20 @@ arbitrary completion percentages.
 | Default bearer | `epc-procedures` default bearer | `REVIEWED_LOCAL` | `IMPLEMENTED` | `VERIFIED` (59) | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
 | Dedicated bearer | `epc-procedures` control/attribution/timeline | `REVIEWED_LOCAL` | `IMPLEMENTED` | `VERIFIED` (70) | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
 | QoS/TFT | `gtpv2` + `epc-procedures` | `REVIEWED_LOCAL` | `PARTIALLY_IMPLEMENTED` | `VERIFIED` | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
-| Paging | `s1ap` known-unsupported; knowledge only | `PARTIAL_LOCAL` | `NOT_IMPLEMENTED` | `NOT_VERIFIED` | `NOT_OBSERVED` | `NOT_OBSERVED` | Knowledge-only | Knowledge-only | EPC pilot | Critical |
-| Service Request | No evidence producer | `PARTIAL_LOCAL` | `NOT_IMPLEMENTED` | `NOT_VERIFIED` | `NOT_OBSERVED` | `NOT_OBSERVED` | Knowledge-only | Knowledge-only | EPC pilot | Critical |
-| TAU | No evidence producer | `PARTIAL_LOCAL` | `NOT_IMPLEMENTED` | `NOT_VERIFIED` | `NOT_OBSERVED` | `NOT_OBSERVED` | Knowledge-only | Knowledge-only | EPC pilot | Critical |
+| Paging | `s1ap` Paging + `epc-procedures` idle-mobility | `REVIEWED_LOCAL` | `IMPLEMENTED` (bounded) | `VERIFIED` | `NOT_OBSERVED` | `OBSERVED` (3 in `volte_call.pcap`) | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
+| DDN | `gtpv2` DDN/DDA/DDN Failure Indication + `epc-procedures` | `REVIEWED_LOCAL` | `IMPLEMENTED` (bounded) | `VERIFIED` | `NOT_OBSERVED` | `OBSERVED` (request/ack; no Failure Indication) | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
+| Service Request | `nas-eps` service request/reject + `epc-procedures` | `REVIEWED_LOCAL` | `IMPLEMENTED` (classic; extended/control-plane identity-only) | `VERIFIED` | `NOT_OBSERVED` | `OBSERVED` (extended request + reject) | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
+| TAU | `nas-eps` TAU + `epc-procedures` | `REVIEWED_LOCAL` | `IMPLEMENTED` (bounded) | `VERIFIED` | `NOT_OBSERVED` | `OBSERVED` (16 in `volte_8apr_100.pcap`) | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
+| Detach | `nas-eps` detach + `epc-procedures` | `REVIEWED_LOCAL` | `IMPLEMENTED` (bounded) | `VERIFIED` | `NOT_OBSERVED` | `OBSERVED` (3 across two captures) | `VERIFIED` | Evidence-assisted | EPC pilot | High |
 | Context release | `epc-procedures` release narrative | `REVIEWED_LOCAL` | `IMPLEMENTED` | `VERIFIED` (138) | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
-| Mobility | Release narrative + session identity only | `PARTIAL_LOCAL` | `PARTIALLY_IMPLEMENTED` | `PARTIALLY_VERIFIED` | `PARTIAL` | `PARTIAL` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
+| Mobility | `epc-procedures` idle-mobility + release narrative + session identity | `REVIEWED_LOCAL` | `PARTIALLY_IMPLEMENTED` (idle recovery, TAU, detach; no handover/inter-MME) | `PARTIALLY_VERIFIED` | `PARTIAL` | `PARTIAL` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
 | Tunnel generations | `epc-procedures` lifecycle | `REVIEWED_LOCAL` | `IMPLEMENTED` | `VERIFIED` (97) | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
 | Cross-protocol correlation | `ims_epc_correlation.py`, EPC domain links | `REVIEWED_LOCAL` | `IMPLEMENTED` | `VERIFIED` (78) | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
 | Failure-boundary analysis | `skills/orchestration/epc-failure-boundary` | `REVIEWED_LOCAL` | `PARTIALLY_IMPLEMENTED` | `VERIFIED` (60) | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
 | Evidence review | `scripts/epc-evidence-review.py` | `REVIEWED_LOCAL` | `IMPLEMENTED` | `VERIFIED` | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
-| Offline routing | `docs/offline-routing.json` | `REVIEWED_LOCAL` | `IMPLEMENTED` (34 tasks) | `VERIFIED` (8) | N/A | N/A | `VERIFIED` | All modes | EPC pilot | High |
+| Offline routing | `docs/offline-routing.json` | `REVIEWED_LOCAL` | `IMPLEMENTED` (40 tasks) | `VERIFIED` (8) | N/A | N/A | `VERIFIED` | All modes | EPC pilot | High |
 | Performance investigation | Foundation Linux references only | `PARTIAL_LOCAL` | `NOT_IMPLEMENTED` | `NOT_VERIFIED` | `NONE_RECORDED` | `NOT_OBSERVED` | Knowledge-only | Knowledge-only | Not covered | Medium |
-| Agent evaluation | `tests/agent-evaluation` | `REVIEWED_LOCAL` | `IMPLEMENTED` Level B | `VERIFIED` | N/A | N/A | `VERIFIED` | N/A | EPC pilot (6) | High |
+| Agent evaluation | `tests/agent-evaluation` | `REVIEWED_LOCAL` | `IMPLEMENTED` Level B | `VERIFIED` | N/A | N/A | `VERIFIED` | N/A | EPC pilot (12) | High |
 | CUPS/PFCP | `skills/protocol/pfcp` | `REVIEWED_LOCAL` (N4/5GC) | `PARTIALLY_IMPLEMENTED` (generic PFCP) | `VERIFIED` (66) | `NONE_RECORDED` | `NOT_OBSERVED` | `VERIFIED` | Evidence-assisted (5GC) | Not covered | Medium |
 
 ## EPC architecture knowledge
@@ -76,25 +78,32 @@ Key local references:
 Implemented bounded subset: S1 Setup request/response/failure, Initial UE
 Message, Uplink/Downlink NAS Transport, Initial Context Setup
 request/response/failure, UE Context Release request/command/complete, E-RAB
-Setup/Modify/Release request/response, E-RAB Release Indication.
+Setup/Modify/Release request/response, E-RAB Release Indication and Paging.
+
+Paging semantics: Paging is a non-UE-associated procedure with no direct success
+response. The UE Identity Index Value and paging identity type are published; the
+raw M-TMSI is never published. Repeated Paging observations stay separate.
 
 Identity semantics: eNB-UE-S1AP-ID and MME-UE-S1AP-ID are distinct;
 UE-context correlation is scoped by capture and SCTP association; E-RAB ID is
 never a UE identity; NAS-PDU presence is preserved without NAS decoding.
 
-Known unsupported: Paging, Handover preparation/resource allocation/notification,
+Known unsupported: Handover preparation/resource allocation/notification,
 Path Switch, Handover Cancel/Success, Reset and Error Indication are emitted
 with the reviewed procedure name and `support_status: UNSUPPORTED`, with no
-message identity. No mobility procedure coverage is claimed from decoding alone.
+message identity. No handover or inter-MME mobility coverage is claimed.
 
 Reference: `skills/protocol/s1ap/SKILL.md`; tests:
-`skills/protocol/s1ap/tests/test_s1ap.py` (41).
+`skills/protocol/s1ap/tests/test_s1ap.py` (46).
 
 ## NAS-EPS
 
 Implemented EMM subset: Attach request/accept/complete/reject, Identity
 request/response, Authentication request/response/failure/reject, Security mode
-command/complete/reject. Implemented ESM subset: PDN Connectivity
+command/complete/reject, EPS Service Request (classic special-header form),
+Extended and Control plane service-request identities, Service Reject/Accept,
+Tracking Area Update request/accept/complete/reject and Detach request/accept.
+Implemented ESM subset: PDN Connectivity
 request/reject, Activate Default EPS Bearer Context request/accept/reject,
 Activate/Modify/Deactivate Dedicated EPS Bearer Context request/accept/reject,
 ESM Information request/response and ESM Status.
@@ -103,13 +112,18 @@ Protection semantics: security header type and protection state are published;
 ciphered inner messages stay `PROTECTED_INNER_MESSAGE_UNAVAILABLE`; IMSI, GUTI,
 TMSI, RAND, AUTN, RES/XRES and keys are never read or published.
 
-Known gaps: TAU, TAU Reject, Service Request, Extended Service Request, Detach,
-EMM Status, a complete ESM state machine and dedicated-bearer lifecycle
-inference are not implemented. These message names appear only in the reference
-map, not as executable procedure evidence.
+Bounded mobility semantics: EPS update type, active flag, service type, detach
+type, switch-off, update result and TAI element count are published. TAU Complete
+is required only when the Accept allocates a new temporary identity. Extended and
+control-plane service-request variants are `IDENTITY_ONLY`; their procedure
+semantics are not interpreted.
+
+Known gaps: EMM Status, a complete ESM state machine, dedicated-bearer lifecycle
+inference, inter-MME context transfer, SGW relocation and inter-RAT mobility are
+not implemented.
 
 Reference: `skills/protocol/nas-eps/SKILL.md`; tests:
-`skills/protocol/nas-eps/tests/test_nas_eps.py` (42).
+`skills/protocol/nas-eps/tests/test_nas_eps.py` (51).
 
 ## Diameter S6a/S6d
 
@@ -131,19 +145,25 @@ Reference: `skills/protocol/diameter-epc/SKILL.md` and
 ## GTPv2-C
 
 Implemented: Echo, Create Session, Modify Bearer, Delete Session, Release Access
-Bearers, Create Bearer, Update Bearer and Delete Bearer request/response, with
-GTPv2-C transaction correlation (`MATCHED`, `OPEN_REQUEST`, `RESPONSE_ONLY`,
-`AMBIGUOUS`). Message-scope and bearer-scope Cause are separate; header TEID
-states `ABSENT`/`ZERO`/`PRESENT` stay distinct; F-TEID, EBI, APN presence,
-PDN type, PAA family, Bearer QoS, TFT presence and AMBR are bounded.
+Bearers, Create Bearer, Update Bearer and Delete Bearer request/response, plus
+Downlink Data Notification, DDN Acknowledgement and standalone DDN Failure
+Indication, with GTPv2-C transaction correlation (`MATCHED`, `OPEN_REQUEST`,
+`RESPONSE_ONLY`, `AMBIGUOUS`). Message-scope and bearer-scope Cause are separate;
+header TEID states `ABSENT`/`ZERO`/`PRESENT` stay distinct; F-TEID, EBI, APN
+presence, PDN type, PAA family, Bearer QoS, TFT presence and AMBR are bounded.
 
-Known unsupported: Downlink Data Notification, Bearer Resource Command,
-indirect forwarding, Version Not Supported Indication, Delete PDN Connection
-Set, Identification, Context, Detach Notification, PGW Restart Notification.
-An accepted response is not bearer activation, TFT installation or delivery.
+DDN semantics: a DDN acknowledgement is a control-plane response and never proves
+Paging, UE response, access recovery or packet delivery. Message type 70 is
+distinct from Cause 70; a DDN Failure Indication is standalone and is never
+paired as an acknowledgement.
+
+Known unsupported: Bearer Resource Command, indirect forwarding, Version Not
+Supported Indication, Delete PDN Connection Set, Identification, Context, Detach
+Notification, PGW Restart Notification. An accepted response is not bearer
+activation, TFT installation or delivery.
 
 Reference: `skills/protocol/gtpv2/SKILL.md`; tests:
-`test_gtpv2.py` (72) and `test_gtpv2_dedicated_bearer.py` (67).
+`test_gtpv2.py` (79) and `test_gtpv2_dedicated_bearer.py` (67).
 
 ## EPS bearer and QoS
 
@@ -178,19 +198,38 @@ Eight independently executable `epc-procedures` capabilities exist:
 7. Release narrative (`analyze_epc_release_narrative.py`).
 8. Evidence audit (`analyze_epc_evidence_audit.py`).
 
-Additional producers: dedicated-bearer control, dedicated-bearer attribution,
-dedicated-bearer timeline and the Attach/S6a joint companion. A procedure event
-is not a persistent lifecycle state; release completion is not inferred from
-packet absence; a reused TEID never merges generations without a proved
-release boundary.
+A ninth capability, `analyze_epc_idle_mobility.py`, publishes bounded Paging, DDN,
+service-request, TAU, detach and access-release procedure records plus independent
+lifecycle dimensions. Additional producers: dedicated-bearer control,
+dedicated-bearer attribution, dedicated-bearer timeline and the Attach/S6a joint
+companion. A procedure event is not a persistent lifecycle state; release
+completion is not inferred from packet absence; a reused TEID never merges
+generations without a proved release boundary.
 
 ## Mobility and idle mode
 
-Implemented: UE Context Release observations, release narrative, session
-identity and tunnel replacement evidence. Not implemented: Paging, Service
-Request, TAU, S1-based handover, X2-based handover, Path Switch, SGW relocation
-and multi-epoch mobility. ECM-IDLE/ECM-CONNECTED and EMM state are not
-reconstructed; missing X2AP/radio evidence remains explicit.
+Implemented: Paging observations, DDN request/acknowledgement and standalone
+Failure Indication, UE-triggered and network-triggered service-request evidence,
+Tracking Area Update request/accept/complete/reject, Detach request/accept,
+UE Context Release observations, release narrative, session identity and tunnel
+replacement evidence. Independent dimensions cover EMM registration, ECM
+connectivity, S1AP context, PDN connection, EPS bearer, access bearer, S1-U tunnel
+generation and observed user-plane traffic.
+
+A Paging, DDN or access-release observation never independently proves UE
+response, recovery, bearer deletion or delivery. Cross-procedure relationships
+(DDN→Paging, Paging→Service Request, Service Request→release) stay `CANDIDATE`
+without a reviewed identity or lifecycle bridge; EBI, TAI, TEID and timestamp
+proximity are never join keys.
+
+Not implemented: S1-based handover, X2-based handover, X2AP, Path Switch, inter-MME
+context transfer, SGW relocation, inter-RAT and multi-epoch mobility, implicit
+detach inference, and extended/control-plane service-request procedure semantics.
+ECM-IDLE/ECM-CONNECTED and EMM state are not reconstructed as a global UE state;
+missing X2AP/radio evidence remains explicit.
+
+References: `skills/domain/epc-procedures/references/idle-mobility.md` and
+`idle-mobility-playbooks.md`.
 
 ## GTP-U and user plane
 
@@ -270,14 +309,23 @@ Available captures and current replay:
 
 | Capture | Size | Current EPC replay |
 | --- | ---: | --- |
-| `volte_call.pcap` | 369437 | 69 S1AP, 48 NAS-EPS, 84 GTPv2-C/38 transactions, 10 GTP-U/6 streams; 5 Attach instances; 20 session-control instances; 4 default-bearer instances; 8 dedicated-bearer items/8 transactions; 0 generation closures |
-| `volte_syntactical_error.pcapng` | 204396 | 59 S1AP, 41 NAS-EPS, 56 GTPv2-C/27 transactions, 6 GTP-U/4 streams; 3 Attach instances; 23 session-control instances; 3 default-bearer instances; 4 dedicated-bearer items all rejected; 0 generation closures |
-| `volte_8apr_100.pcap` | 7877489 | 89 S1AP, 41 NAS-EPS, 54 GTPv2-C/26 transactions, 1092 GTP-U/6 streams; 13 Attach instances; 11 session-control instances; 3 default-bearer instances; no dedicated-bearer control; 0 supported S1-U streams |
+| `volte_call.pcap` | 369437 | 69 S1AP, 48 NAS-EPS, 84 GTPv2-C/43 transactions; 3 Paging, 5 DDN/3 DDA, 3 extended service request + service reject, 9 access-release observations; 3 idle/mobility procedures and 28 relationships in the idle analysis |
+| `volte_syntactical_error.pcapng` | 204396 | 59 S1AP, 41 NAS-EPS, 56 GTPv2-C/29 transactions; 1 DDN/1 DDA, 2 detach and 1 service-request observation, 7 access-release observations |
+| `volte_8apr_100.pcap` | 7877489 | 89 S1AP, 41 NAS-EPS, 54 GTPv2-C/27 transactions; 16 TAU observations (8 accepted), 1 detach, 2 service-request, 1 DDN/1 DDA, 30 access-release observations |
 | `registerissue.pcap` | 4691 | SIP-only; no EPC protocol evidence |
 
-No EPC-specific Golden Capture cases exist; the current Golden Capture corpus is
-5GC. No accepted real positive bearer generation, qualified nonzero EBI,
-S11↔S5/S8 bridge or tunnel-to-user-plane ownership was observed.
+Real procedure observations are established: Paging (3), DDN request/acknowledgement
+(7 requests, 5 acknowledgements), extended Service Request with Service Reject (3),
+TAU (16) and Detach (3). No DDN Failure Indication was observed. No Paging-to-response
+ownership, DDN-to-Paging causal attribution, access-bearer recovery, logical-bearer
+continuity across idle, tunnel-generation replacement or post-recovery user-plane
+delivery is established; those relationships stay `CANDIDATE` or `NOT_ESTABLISHED`.
+
+No EPC-specific raw-wire Golden Capture case exists; the current Golden Capture
+corpus is 5GC. EPC regression uses the accepted deterministic fixture formats, as
+documented in `benchmarks/golden-captures/README.md`. No accepted real positive
+bearer generation, qualified nonzero EBI, S11↔S5/S8 bridge or tunnel-to-user-plane
+ownership was observed.
 
 ## Agent evaluation
 

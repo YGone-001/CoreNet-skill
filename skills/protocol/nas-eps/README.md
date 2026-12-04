@@ -80,4 +80,4 @@ python3 -m unittest discover -s tests -p 'test_*.py' -v
 
 ## Version
 
-0.3.0
+0.4.0

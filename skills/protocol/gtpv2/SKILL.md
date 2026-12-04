@@ -53,12 +53,28 @@ Create Session Response, Modify Bearer Request, Modify Bearer Response,
 Delete Session Request, Delete Session Response, Release Access Bearers
 Request, Release Access Bearers Response, Create Bearer Request, Create Bearer
 Response, Update Bearer Request, Update Bearer Response, Delete Bearer Request
-and Delete Bearer Response.
+and Delete Bearer Response, Downlink Data Notification, Downlink Data
+Notification Acknowledgement and Downlink Data Notification Failure Indication.
+
+### Downlink Data Notification evidence (bounded)
+
+- A DDN request (message type 176) and a DDN acknowledgement (177) form one
+  transaction only through the accepted protocol-local correlation keys. The
+  acknowledgement is a control-plane response; it never proves that Paging was
+  transmitted, that the UE responded, that a Service Request succeeded, that an
+  access bearer was restored or that a packet was delivered.
+- A DDN Failure Indication (message type 70) is a standalone observation with
+  its own Cause. It is never an acknowledgement, is never automatically paired
+  with a request and is never paired by timestamp or assumed sequence number.
+  Its Cause is preserved separately from independently verified UE behaviour.
+- Message type 70 is not Cause 70. The reviewed message table and the reviewed
+  Cause table stay namespace-separate.
+- Publish observed EBI values, ARP values and the message-scope Cause. Never
+  publish a session, PDN-connection or bearer-lifecycle verdict.
 
 Known but out of the bounded analysis scope (reported as `UNSUPPORTED` with
 their reviewed name): Version Not Supported Indication, Delete PDN Connection
-Set, Identification, Context, Detach Notification, Downlink Data Notification,
-PGW Restart Notification.
+Set, Identification, Context, Detach Notification, PGW Restart Notification.
 
 ## Non-Goals
 
@@ -157,4 +173,4 @@ Normative references are 3GPP TS 29.274 (GTPv2-C) and 3GPP TS 23.401 (EPC
 architecture context only). Message type codes, IE types, cause values and
 F-TEID interface types, Bearer QoS fields and TFT IE presence were verified
 against the installed TShark 4.2.2 value tables rather than assumed. Version
-0.2.1.
+0.3.0 adds bounded Downlink Data Notification evidence.

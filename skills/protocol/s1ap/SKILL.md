@@ -39,7 +39,25 @@ InitialUEMessage, UplinkNASTransport, DownlinkNASTransport,
 InitialContextSetupRequest, InitialContextSetupResponse, InitialContextSetupFailure,
 UEContextReleaseRequest, UEContextReleaseCommand, UEContextReleaseComplete,
 E-RABSetupRequest, E-RABSetupResponse, E-RABModifyRequest, E-RABModifyResponse,
-E-RABReleaseCommand, E-RABReleaseResponse, E-RABReleaseIndication.
+E-RABReleaseCommand, E-RABReleaseResponse, E-RABReleaseIndication, Paging.
+
+### Paging evidence (bounded)
+
+- Paging is a supported non-UE-associated procedure. It creates no
+  UE-associated S1AP context, exposes no eNB/MME UE S1AP identifiers and has no
+  direct success response. A later Initial UE Message is never published as its
+  response.
+- Publish the UE Identity Index Value and paging identity type only. The UE
+  Identity Index Value is a paging index, not a subscriber identity, and the
+  paging identity stays separate from established eNB/MME UE S1AP identifiers.
+- Publish the raw M-TMSI value never. Only its presence is recorded, with
+  `temporary_identity_reference_status: NOT_PROJECTED`; a capture-scoped keyed
+  projection belongs to the Domain layer and fails closed without a key.
+- Preserve CN Domain, TAI List presence, observed TAC values, Paging DRX, Paging
+  Priority and Paging Cause as bounded observations.
+- Repeated Paging observations stay separate. They may be retransmissions,
+  multiple eNodeB targets or distinct attempts; the protocol layer never merges
+  them and never infers a response.
 
 ### E-RAB item evidence (bounded)
 
@@ -137,4 +155,4 @@ zero-filled at their original length, so fixtures carry no NAS content.
 Original CoreNet Protocol-layer package. No upstream material imported. Normative
 references are 3GPP TS 36.413 (S1AP) and 3GPP TS 23.401 (EPC architecture context
 only); field names were verified against the TShark 4.7.1 dissector rather than
-assumed. Version 0.3.0.
+assumed. Version 0.4.0 adds bounded Paging evidence.

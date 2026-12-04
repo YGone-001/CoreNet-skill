@@ -44,6 +44,7 @@ FIXTURES = {
     "examples/extracted/ue-context-flow.jsonl": "examples/expected/ue-context-flow-events.jsonl",
     "examples/extracted/nas-transport.jsonl": "examples/expected/nas-transport-events.jsonl",
     "examples/extracted/ue-release.jsonl": "examples/expected/ue-release-events.jsonl",
+    "examples/extracted/paging.jsonl": "examples/expected/paging-events.jsonl",
 }
 
 ERROR_FIXTURES = (
@@ -274,6 +275,33 @@ def validate(root: Path = ROOT) -> list[str]:
     statuses = {event["support_status"] for event in unsupported}
     if "UNSUPPORTED" not in statuses or "UNKNOWN" not in statuses:
         fail("unsupported and unknown procedures must both be reported explicitly")
+
+    paging = read_jsonl(skill / "examples/expected/paging-events.jsonl")
+    if len(paging) != 5:
+        fail("the paging fixture must publish five bounded Paging observations")
+    for event in paging:
+        if event["support_status"] != "SUPPORTED" or event["message_type"] != "Paging":
+            fail("Paging must be a supported bounded S1AP procedure")
+        info = event.get("paging") or {}
+        if info.get("creates_ue_associated_context") is not False:
+            fail("Paging must never claim a UE-associated S1AP context")
+        if info.get("has_direct_success_response") is not False:
+            fail("Paging must not claim a direct success response")
+        if info.get("temporary_identity_reference_status") != "NOT_PROJECTED":
+            fail("a raw temporary identity must not be projected at the protocol layer")
+        serialised = json.dumps(event)
+        if "11223344" in serialised or "55667788" in serialised:
+            fail("a Paging event republishes a raw M-TMSI value")
+    if paging[0]["paging"]["ue_paging_id_type"] != 0 or not paging[0]["paging"]["paging_identity_present"]:
+        fail("the S-TMSI Paging fixture lost its reviewed identity metadata")
+    if paging[2]["paging"]["ue_paging_id_type"] != 1:
+        fail("the IMSI-based Paging fixture lost its paging identity type")
+    if paging[3]["paging"]["paging_identity_present"] is not False:
+        fail("a Paging observation without identity must stay explicitly identity-free")
+    if paging[4]["paging"]["tac_values"] != [1, 2, 3]:
+        fail("multiple TAI items must stay separately visible")
+    if paging[0]["sctp"]["association_id"] == paging[1]["sctp"]["association_id"]:
+        fail("two eNodeB Paging observations must stay association-scoped")
 
     return errors
 

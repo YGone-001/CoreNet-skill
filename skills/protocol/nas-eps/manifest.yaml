@@ -1,9 +1,10 @@
 name: nas-eps
-version: 0.3.0
+version: 0.4.0
 category: protocol
 description: >
   Bounded EPS NAS semantic extraction: message identity for the EPS attach,
-  identity, authentication and NAS security mode control subset, security header
+  identity, authentication and NAS security mode control subset, EPS service
+  request/reject, tracking area update and detach, security header
   type and protection state, EMM cause preservation, bounded attach and identity
   type metadata, ESM container presence and length, bounded ESM message evidence
   for PDN connectivity, default bearer activation, dedicated bearer
@@ -18,6 +19,8 @@ scope:
     - bounded attach type and identity type value metadata (never the identity value)
     - ESM container presence and length
     - bounded ESM message identity for PDN connectivity request/reject, activate default EPS bearer context request/accept/reject, activate/modify/deactivate dedicated EPS bearer context request/accept/reject, ESM information request/response and ESM status
+    - bounded EPS Service Request (classic special-header form plus extended and control-plane identities), Service Reject, Tracking Area Update request/accept/complete/reject and Detach request/accept, with update type, active flag, service type, detach type, switch-off and update-result metadata
+    - bounded temporary-identity presence only; no raw GUTI, S-TMSI, M-TMSI or IMSI value is ever published
     - EPS bearer identity and procedure transaction identity kept as separate fields
     - reviewed ESM cause value and name preservation
     - APN presence and length only, PDN address presence and family only, QoS and PCO presence only
@@ -77,6 +80,7 @@ testing:
     - examples/extracted/security-reject.jsonl
     - examples/extracted/protected-inner.jsonl
     - examples/extracted/esm-container.jsonl
+    - examples/extracted/mobility.jsonl
     - examples/extracted/unsupported.jsonl
     - examples/extracted/malformed.jsonl
     - examples/extracted/missing-required.jsonl
@@ -90,4 +94,5 @@ testing:
     - examples/expected/security-reject-events.jsonl
     - examples/expected/protected-inner-events.jsonl
     - examples/expected/esm-container-events.jsonl
+    - examples/expected/mobility-events.jsonl
     - examples/expected/unsupported-events.jsonl

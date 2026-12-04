@@ -37,6 +37,8 @@ jobs:
         run: python scripts/validate-nas-eps.py
       - name: Validate gtpv2
         run: python scripts/validate-gtpv2.py
+      - name: Validate EPC idle-mode and mobility
+        run: python scripts/validate-epc-idle-mobility.py
       - name: Validate diameter-core
         run: python scripts/validate-diameter-core.py
       - name: Validate diameter-epc

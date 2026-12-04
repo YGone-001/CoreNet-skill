@@ -55,6 +55,7 @@ to which E-RAB.
 | NAS transport | NAS-PDU presence and length only; the payload is never read |
 | E-RAB items | Operation, list role and observed E-RAB identifier for Initial Context Setup |
 | Location metadata | TAC, PLMN identity presence, E-UTRAN CGI presence |
+| Paging | UE identity index value, paging identity type and presence, CN domain, TAC values, DRX, priority and cause (no raw temporary identity) |
 
 ## What it does not do
 
@@ -80,4 +81,4 @@ python3 -m unittest discover -s tests -p 'test_*.py' -v
 
 ## Version
 
-0.3.0
+0.4.0

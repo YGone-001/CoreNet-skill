@@ -169,10 +169,44 @@ class ExtractorTests(unittest.TestCase):
     def test_unsupported_and_unknown_messages_are_explicit(self) -> None:
         events = read_events(self.extract("unsupported.jsonl"))
         self.assertEqual(events[0]["support_status"], "UNSUPPORTED")
-        self.assertEqual(events[0]["procedure_name"], "id-Paging")
+        self.assertEqual(events[0]["procedure_name"], "id-HandoverPreparation")
         self.assertIsNone(events[0]["message_type"])
         self.assertEqual(events[1]["support_status"], "UNKNOWN")
         self.assertIsNone(events[1]["procedure_name"])
+
+    # S11 ------------------------------------------------------------------
+    def test_paging_evidence_is_bounded(self) -> None:
+        events = read_events(self.extract("paging.jsonl"))
+        self.assertEqual(len(events), 5)
+        for event in events:
+            self.assertEqual(event["message_type"], "Paging")
+            self.assertEqual(event["support_status"], "SUPPORTED")
+            self.assertEqual(event["result"], "INDICATION")
+            self.assertEqual(event["sender_role"], "mme")
+            self.assertIsNone(event["enb_ue_s1ap_id"])
+            self.assertIsNone(event["mme_ue_s1ap_id"])
+            paging = event["paging"]
+            self.assertFalse(paging["creates_ue_associated_context"])
+            self.assertFalse(paging["has_direct_success_response"])
+            self.assertEqual(paging["temporary_identity_reference_status"], "NOT_PROJECTED")
+
+    def test_paging_never_republishes_a_temporary_identity(self) -> None:
+        events = read_events(self.extract("paging.jsonl"))
+        serialised = json.dumps(events)
+        self.assertNotIn("11223344", serialised)
+        self.assertNotIn("55667788", serialised)
+
+    def test_paging_identity_variants_stay_distinct(self) -> None:
+        events = read_events(self.extract("paging.jsonl"))
+        self.assertEqual(events[0]["paging"]["ue_paging_id_type"], 0)
+        self.assertTrue(events[0]["paging"]["paging_identity_present"])
+        self.assertEqual(events[2]["paging"]["ue_paging_id_type"], 1)
+        self.assertFalse(events[3]["paging"]["paging_identity_present"])
+
+    def test_multiple_paging_targets_and_tai_items_are_visible(self) -> None:
+        events = read_events(self.extract("paging.jsonl"))
+        self.assertNotEqual(events[0]["sctp"]["association_id"], events[1]["sctp"]["association_id"])
+        self.assertEqual(events[4]["paging"]["tac_values"], [1, 2, 3])
 
     # Shared behaviour ------------------------------------------------------
     def test_expected_events_match_committed_golden_files(self) -> None:
@@ -186,6 +220,7 @@ class ExtractorTests(unittest.TestCase):
             "ue-context-flow.jsonl": "ue-context-flow-events.jsonl",
             "nas-transport.jsonl": "nas-transport-events.jsonl",
             "ue-release.jsonl": "ue-release-events.jsonl",
+            "paging.jsonl": "paging-events.jsonl",
         }
         for fixture, expected in cases.items():
             with self.subTest(fixture=fixture):
@@ -363,9 +398,16 @@ class ModelTests(unittest.TestCase):
         self.assertIsNone(item["endpoint_role"])
 
     def test_known_procedure_without_message_identity(self) -> None:
-        identity = model.resolve_procedure(10, None, "initiatingMessage", "presence_field")
+        identity = model.resolve_procedure(0, None, "initiatingMessage", "presence_field")
         self.assertEqual(identity["support_status"], "UNSUPPORTED")
-        self.assertEqual(identity["procedure_name"], "id-Paging")
+        self.assertEqual(identity["procedure_name"], "id-HandoverPreparation")
+
+    def test_paging_is_a_supported_bounded_procedure(self) -> None:
+        identity = model.resolve_procedure(10, "Paging", "initiatingMessage", "presence_field")
+        self.assertEqual(identity["support_status"], "SUPPORTED")
+        self.assertEqual(identity["message_type"], "Paging")
+        self.assertEqual(identity["result"], "INDICATION")
+        self.assertEqual(identity["sender_role"], "mme")
 
     def test_context_key_is_scoped_and_explicit(self) -> None:
         key = model.context_key("capture.pcap", "sctp-assoc-1", 5, None)

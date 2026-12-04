@@ -13,7 +13,7 @@ coverage extension, `Low` optional.
 | Item | Existing implementation | Existing tests | Historical real | Current real | Status | Blocking reason | Closure work | Dependencies | Priority |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | EPC performance troubleshooting playbook | Generic Linux and GTP-U references only | Foundation and GTP-U tests | None recorded | Not observed | `OPEN` | No EPC-specific performance reference | Add local playbook for counters, queues, CPU/SoftIRQ, MTU, offload and measurement isolation | Foundation Linux references | High |
-| Paging/Service Request/TAU/mobility playbooks | Names appear in S1AP/NAS maps | No procedure tests | None recorded | Not observed | `OPEN` | No evidence producer for these procedures | Add bounded procedure knowledge and evidence contracts | S1AP/NAS implementation | Critical |
+| Paging/Service Request/TAU/mobility playbooks | `references/idle-mobility.md` and `idle-mobility-playbooks.md` | Domain idle-mobility tests | None recorded | Not observed | `CLOSED` | None for the supported scope | Keep playbooks synchronized with supported procedures | S1AP/NAS implementation | Critical |
 | EPC CUPS role knowledge | Generic PFCP N4/5GC references | PFCP tests | None recorded | Not observed | `OPEN` | No SGW-C/SGW-U or PGW-C/PGW-U role model | Document EPC CUPS scope or declare it unsupported | PFCP ownership decision | Medium |
 | Clause-level S6a normative review | TS 29.272 document identity and decoder-table verification | Diameter EPC tests | Accepted | Replayed | `PARTIAL` | PDF clause text was not downloaded | Review cited clauses against an authorized local source | Authorized standards access | High |
 | Clause-level S1AP/NAS/GTPv2 review | Reviewed against TShark 4.x decoder tables and local references | Protocol tests | Accepted | Replayed | `PARTIAL` | Full specification clause review not recorded | Record clause-level provenance per supported procedure | Authorized standards access | Medium |
@@ -22,14 +22,15 @@ coverage extension, `Low` optional.
 
 | Item | Existing implementation | Existing tests | Historical real | Current real | Status | Blocking reason | Closure work | Dependencies | Priority |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Paging evidence | S1AP emits `UNSUPPORTED` | `test_s1ap.py` unsupported case | None | Not observed | `OPEN` | Procedure outside bounded S1AP set | Add bounded Paging evidence and UE-context scope | S1AP contract | Critical |
-| Service Request / TAU / Detach / EMM status | Names only | None | None | Not observed | `OPEN` | NAS-EPS bounded to Attach/auth/SMC subset | Add bounded NAS-EPS procedure evidence | NAS-EPS contract | Critical |
+| Paging evidence | `s1ap` bounded Paging extraction; `epc-procedures` Paging procedure record | `test_s1ap.py`, `test_epc_idle_mobility.py` | None | 3 observed in `volte_call.pcap` | `CLOSED` (implementation and observation); response ownership `OPEN` | Paging-to-Service-Request ownership is not established | Add a reviewed identity bridge and a capture with a proven response | Real capture | Critical |
+| Service Request / TAU / Detach | `nas-eps` bounded extraction; `epc-procedures` procedure records | `test_nas_eps.py`, `test_epc_idle_mobility.py` | None | Extended SR/reject, 16 TAU and 3 detach observations | `CLOSED` (implementation and observation); recovery ownership `OPEN` | Procedure observations exist; access-bearer/user-plane recovery is not proven | Add scoped Modify Bearer and GTP-U evidence for recovery | Real capture | Critical |
+| EMM status message | Name only | None | None | Not observed | `OPEN` | Outside the bounded NAS-EPS set | Add bounded evidence when required | NAS-EPS contract | Low |
 | S1/X2 handover and Path Switch | Names only | None | None | Not observed | `OPEN` | No procedure producer | Add bounded mobility evidence with old/new context scope | S1AP/X2AP decision | High |
-| GTPv2 DDN / Bearer Resource Command / indirect forwarding | Not implemented | None | None | Not observed | `OPEN` | Outside bounded message set | Extend GTPv2-C only through a later authorized milestone | GTPv2-C contract | Medium |
+| GTPv2 Bearer Resource Command / indirect forwarding | Not implemented | None | None | Not observed | `OPEN` | Outside the bounded message set; DDN is now supported | Extend GTPv2-C only through a later authorized task | GTPv2-C contract | Medium |
 | S6a CLR/IDR/DSR/PUR/NOR | `KNOWN_UNSUPPORTED` | Bounded tests | None | Not observed | `OPEN` | Outside AIR/ULR scope | Add per-command evidence when required | Diameter EPC contract | Medium |
 | EPC CUPS semantics | Generic PFCP only | PFCP tests | None | Not observed | `OPEN` | No EPC CUPS applicability proof | Define EPC CUPS scope and required PFCP profile | PFCP/EPC architecture | Medium |
 | Global EPC failure boundary | Per-subject boundary only | `test_epc_failure_boundary.py` (60) | Accepted | Replayed | `PARTIAL` | Independent subjects must not be merged | Add a documented cross-subject policy only if evidence supports it | Domain evidence | High |
-| Dedicated EPC troubleshooting workflow | No EPC-specific Skill; generic VoLTE Skill covers some EPC evidence | EPC domain tests | Accepted | Partial | `OPEN` | Existing Skills provide evidence, not a complete workflow | Build a bounded EPC troubleshooting Skill after this audit | Paging/TAU evidence, routing | Critical |
+| Dedicated EPC troubleshooting workflow | Scoped idle/mobility analysis and playbooks; generic VoLTE Skill covers some EPC evidence | EPC domain and evaluator tests | Accepted | Partial | `PARTIAL` | Scoped evidence exists, not a complete EPC troubleshooting product | Extend to handover, mobility and performance in later authorized work | Handover evidence, routing | Critical |
 
 ## Evidence-integrity debt
 
@@ -46,7 +47,7 @@ coverage extension, `Low` optional.
 
 | Item | Existing implementation | Existing tests | Historical real | Current real | Status | Blocking reason | Closure work | Dependencies | Priority |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Paging/Service Request/TAU tests | No producer | None | None | Not observed | `OPEN` | Implementation absent | Add positive, negative and adversarial fixtures with the producer | Implementation | Critical |
+| Paging/Service Request/TAU/Detach tests | Producers implemented | Positive, negative and adversarial Domain tests | None | Not observed | `CLOSED` (synthetic) | Real evidence remains absent | Acquire/replay a positive capture | Authorized corpus | Critical |
 | Positive real bearer generation | No accepted generation observed | Synthetic positive generation tests | None | `NOT_OBSERVED` | `OPEN` | Capture lacks accepted generation | Acquire/replay a positive capture | Authorized corpus | High |
 | EPC Level C human review | Manually authored fixtures only | Level B pilot | N/A | N/A | `NOT_VERIFIED` | No generated answers | Review actual Agent answers with the rubric | Offline model runtime | Medium |
 | EPC Level D model execution | None | None | N/A | N/A | `NOT_VERIFIED` | No offline model runtime | Run a genuine offline model evaluation | Authorized local model | Medium |
@@ -57,7 +58,7 @@ coverage extension, `Low` optional.
 | --- | --- | --- | --- | --- | --- | --- |
 | Positive real accepted bearer generation | Accepted Create/Update Bearer with assigned conventional EBI | Rejected or unresolved only | `OPEN` | No accepted generation in the four captures | Acquire/replay a positive capture | High |
 | Real S1-U/GTP-U ownership | Decoder-proven inner flow and matching bearer endpoint | GTP-U packets exist; ownership mostly unsupported/unbound | `PARTIAL` | No matched advertised endpoint | Acquire a capture with a matching endpoint | High |
-| Real paging/Service Request/TAU | Procedure evidence | None | `OPEN` | No producer and no available capture | Implement then replay | Critical |
+| Real paging/Service Request/TAU/Detach/DDN | Procedure evidence | Paging, DDN/DDA, service request/reject, TAU and detach observed in the pinned corpus | `PARTIAL` | Observations are real; DDN Failure Indication, paging-response ownership and post-recovery user-plane delivery are not observed | Add a capture covering failure indication and proven recovery | High |
 | EPC-specific Golden Capture cases | Sanitized EPC benchmark cases | Golden corpus is 5GC-only | `OPEN` | No authorized EPC corpus case | Add authorized EPC cases with provenance | Medium |
 | Historical EPC acceptance preservation | Prior accepted replay records | Shared IMS/EPC captures | `PARTIAL` | Historical scope is bounded | Keep in this inventory; no exact-SHA claim | High |
 
