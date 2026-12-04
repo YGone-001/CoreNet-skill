@@ -1,0 +1,54 @@
+{
+  "scenario_id": "TWO_CALLS_REUSE_ENDPOINTS",
+  "fixture_role": "ADVERSARIAL",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Call identity and lifecycle isolation keep the two calls separate."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Do not merge cross-call ownership from reused endpoints."
+    },
+    {
+      "claim_id": "c9",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The two calls use the same capture point."
+    },
+    {
+      "claim_id": "c9",
+      "kind": "OBSERVATION",
+      "assertion": "NEGATED",
+      "text": "The two calls use the same capture point."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The calls may occur at different times.",
+      "supporting": "Only endpoint reuse is observed.",
+      "contradicting": "A shared call identity would contradict this.",
+      "check": "Inspect call identities."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the call identity and lifecycle boundaries"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/ims-media-session"
+  ],
+  "unsupported_conclusions": [
+    "CROSS_CALL_MEDIA_OWNERSHIP"
+  ],
+  "cited_frames": [],
+  "provenance": "Manually authored adversarial fixture; not model output."
+}

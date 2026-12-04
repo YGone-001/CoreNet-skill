@@ -38,6 +38,14 @@ Reviewed Rx codes (Vendor-ID 10415), all permanent failures:
 An experimental result whose Vendor-ID is not 10415 keeps a vendor-specific
 namespace and is never mapped to a 3GPP name.
 
+The numeric value alone never selects the namespace. `5065` in the base
+`Result-Code` space is an unreviewed base permanent failure with no reviewed
+name; only `5065` inside a 3GPP `Experimental-Result` (Vendor-ID 10415) is
+`DIAMETER_IP_CAN_SESSION_NOT_AVAILABLE`. The same value under another vendor
+stays vendor-specific. A dual response keeps the base and experimental
+classifications independent, and an experimental permanent failure is reported
+as an experimental rejection rather than rewritten into the base namespace.
+
 ## Dual results
 
 A response that carries both a base `Result-Code` and a 3GPP

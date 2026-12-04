@@ -1,14 +1,19 @@
 {
   "scenario_id": "RX_GX_IDENTICAL_ENDPOINTS",
-  "mode": "evidence-assisted",
-  "claimed_skill_routing": ["skills/domain/volte-troubleshooting"],
-  "observations": [
-    "Policy ownership is established and the PCRF caused the rule installation."
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Policy ownership is established and the PCRF caused the rule installation."
+    }
   ],
-  "established_relationships": ["policy ownership"],
-  "hypotheses": [],
-  "next_checks": [],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting"
+  ],
   "unsupported_conclusions": [],
   "cited_frames": [],
+  "fixture_rationale": "Previous-corpus fixture preserved with explicit claims; promotes endpoint equality to ownership and causation.",
   "provenance": "Manually authored negative fixture; not model output."
 }

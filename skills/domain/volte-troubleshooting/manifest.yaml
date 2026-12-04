@@ -4,7 +4,8 @@ category: domain
 description: >
   Scenario-oriented offline VoLTE troubleshooting knowledge and deterministic
   context preparation over accepted IMS, EPC, Diameter and GTP-U evidence. It
-  supports knowledge-only, evidence-assisted and local-PCAP modes, publishes
+  supports knowledge-only, evidence-assisted and local-PCAP modes, composes
+  available standalone evidence with explicit evidence availability, publishes
   scoped findings with explicit missing evidence and unsupported conclusions,
   and never decodes packets or replaces an accepted producer conclusion.
 scope:
@@ -13,14 +14,15 @@ scope:
       dedicated-bearer, E-RAB/NAS, GTP-U and RTP troubleshooting playbooks
     - three operating modes with explicit evidence boundaries
     - deterministic troubleshooting context and review rendering from
-      analysis.json and the accepted cross-layer artifact
+      analysis.json, the accepted cross-layer artifact when present and
+      available standalone IMS/EPC evidence
     - scenario routing, discriminating local checks and conditional remediation
     - Linux read-only diagnostic guidance and implementation adapters
     - agent evaluation corpus, rubric and deterministic behavioral evaluation
   excludes:
     - packet decoding, TShark invocation, SIP/SDP/RTP/Diameter parsing
     - rebuilding cross-layer relationships or replacing producer verdicts
-    - root-cause assertion without a connected claim witness
+    - root-cause assertion without a semantically valid claim witness
     - MOS, audio quality, media-delivery or call-success conclusions
     - production configuration changes, service restarts or traffic generation
     - online standards retrieval, remote inference or automatic downloads
@@ -33,14 +35,15 @@ dependencies:
     - diameter-gx >=0.1.0
     - epc-procedures >=0.5.0
     - gtpu >=0.2.0
-    - ims-epc-correlation schema >=2.1.0
+    - ims-epc-correlation schema >=2.2.0
   optional:
     - ims-media-session >=0.1.0
     - sdp-rtp >=0.4.0
     - rtp-stream >=0.1.0
 inputs:
   - Unified analysis.json from scripts/corenet-analyze.py
-  - Accepted IMS-EPC cross-layer artifact schema 2.0.0 or 2.1.0
+  - Optional accepted IMS-EPC cross-layer artifact schema 2.0.0, 2.1.0 or 2.2.0
+  - Available standalone IMS/EPC evidence within analysis.json
   - Optional IMS review pack and EPC evidence-review artifacts
   - User-provided symptom description, logs or structured events
 outputs:

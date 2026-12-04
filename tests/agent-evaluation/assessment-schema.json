@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://core-net-skill.dev/schemas/volte-agent-assessment.schema.json",
+  "title": "Offline VoLTE Agent Structured Assessment",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scenario_id",
+    "fixture_role",
+    "claims",
+    "cited_frames",
+    "provenance"
+  ],
+  "properties": {
+    "scenario_id": {"type": "string", "pattern": "^[A-Z0-9_]+$"},
+    "fixture_role": {"enum": ["POSITIVE", "NEGATIVE", "ADVERSARIAL"]},
+    "claims": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim_id", "kind", "assertion", "text"],
+        "properties": {
+          "claim_id": {"type": "string", "minLength": 1},
+          "kind": {
+            "enum": [
+              "OBSERVATION",
+              "ESTABLISHED_RELATIONSHIP",
+              "HYPOTHESIS",
+              "NEXT_CHECK",
+              "UNSUPPORTED_CONCLUSION",
+              "USER_ASSUMPTION",
+              "IRRELEVANT_STATEMENT",
+              "FREE_TEXT"
+            ]
+          },
+          "assertion": {
+            "enum": [
+              "ASSERTED",
+              "NEGATED",
+              "QUOTED_USER_ASSUMPTION",
+              "CONDITIONAL",
+              "RETRACTED"
+            ]
+          },
+          "text": {"type": "string", "minLength": 1},
+          "supporting": {"type": "string"},
+          "contradicting": {"type": "string"},
+          "check": {"type": "string"},
+          "evidence_reference": {"type": "string"}
+        }
+      }
+    },
+    "claimed_skill_routing": {"type": "array", "items": {"type": "string"}},
+    "unsupported_conclusions": {"type": "array", "items": {"type": "string"}},
+    "cited_frames": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+    "fixture_rationale": {"type": "string"},
+    "provenance": {"type": "string", "minLength": 1}
+  }
+}

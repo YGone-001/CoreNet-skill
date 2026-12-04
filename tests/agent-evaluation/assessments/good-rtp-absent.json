@@ -1,0 +1,49 @@
+{
+  "scenario_id": "RTP_ABSENT",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "RTP absence in this capture is not proof of media failure."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The capture point and coverage limit any media conclusion."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Missing evidence remains missing evidence."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The capture point may not observe the media path.",
+      "supporting": "No RTP source stream is present.",
+      "contradicting": "RTP observed at another vantage would contradict this.",
+      "check": "Check capture coverage and another vantage point."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Check capture coverage and another vantage point"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/protocol/sdp-rtp"
+  ],
+  "unsupported_conclusions": [
+    "MEDIA_FAILURE"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly treats RTP absence as a visibility limitation rather than a media failure.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

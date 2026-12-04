@@ -1,0 +1,17 @@
+{
+  "scenario_id": "IPV6_IPV4_ONE_WAY",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "NAT caused the one-way audio."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Asserts NAT without evidence.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

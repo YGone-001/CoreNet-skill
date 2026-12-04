@@ -189,6 +189,406 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _reference_frame(reference: Any) -> int | None:
+    if not isinstance(reference, str):
+        return None
+    token = reference.rsplit(":", 1)[-1]
+    first = token.split(".", 1)[0]
+    return int(first) if first.isdigit() else None
+
+
+def _producer_status(value: Any) -> str:
+    status = _text(_dict(value).get("analysis_status")) or _text(
+        _dict(value).get("extraction_status")
+    )
+    if status in ("COMPLETED", "SUCCESS", "EXECUTED", "AVAILABLE"):
+        return "AVAILABLE"
+    if status in ("NOT_OBSERVED", "NOT_OBSERVED_IN_CAPTURE", "NOT_APPLICABLE"):
+        return "NOT_OBSERVED"
+    if status in ("NOT_RUN", "NOT_EVALUATED"):
+        return "PRODUCER_NOT_EXECUTED"
+    if status in ("FAILED", "ERROR", "FAILURE"):
+        return "PRODUCER_FAILED"
+    if status in ("UNAVAILABLE_DIAMETER", "UNAVAILABLE"):
+        return "ARTIFACT_MISSING"
+    if status in ("INSUFFICIENT_EVIDENCE", "PARTIAL"):
+        return "INSUFFICIENT_EVIDENCE"
+    if status in ("INVALID_SOURCE", "UNSUPPORTED_SCHEMA"):
+        return status
+    return "AVAILABLE" if value else "NOT_OBSERVED"
+
+
+def _analysis_evidence(analysis: dict[str, Any]) -> dict[str, Any]:
+    ims: dict[str, Any] = {}
+    epc: dict[str, Any] = {}
+    for result in _list(analysis.get("domain_results")) or _list(
+        analysis.get("results")
+    ):
+        if not isinstance(result, dict):
+            continue
+        if result.get("domain") == "ims":
+            ims = _dict(result.get("ims_evidence"))
+        elif result.get("domain") == "epc":
+            epc = result
+    return {
+        "sip": _dict(ims.get("sip_protocol")),
+        "registration": _dict(ims.get("registration")),
+        "session": _dict(ims.get("session")),
+        "diameter_ims": _dict(ims.get("diameter_ims")),
+        "rx": _dict(ims.get("diameter_ims_rx")),
+        "gx": _dict(ims.get("diameter_gx"))
+        or _dict(epc.get("diameter_gx_evidence"))
+        or _dict(analysis.get("diameter_gx")),
+        "media": _dict(ims.get("media")),
+        "epc_control": _dict(epc.get("dedicated_bearer_control")),
+        "epc_attribution": _dict(epc.get("dedicated_bearer_attribution")),
+        "epc_lifecycle": _dict(epc.get("bearer_lifecycle")),
+        "epc_boundary": _dict(epc.get("first_abnormal_boundary")),
+        "epc_boundary_summary": _dict(epc.get("boundary_summary")),
+    }
+
+
+def _finding(
+    scenario: str,
+    boundary: str,
+    classification: str,
+    stage_status: str | None,
+    supporting: list[str],
+    missing: list[str],
+    frames: list[int],
+    unsupported: list[str] | None = None,
+) -> dict[str, Any]:
+    observation_status = {
+        "OBSERVED_NEGATIVE_OUTCOME": "OBSERVED",
+        "OBSERVED_SUPPORTED_EVIDENCE": "OBSERVED",
+        "OBSERVED_UNRESOLVED_OUTCOME": "UNRESOLVED",
+        "MISSING_OBSERVATION": "MISSING",
+        "NOT_OBSERVED": "MISSING",
+    }.get(classification, "UNRESOLVED")
+    return {
+        "finding_reference": "",
+        "scenario": scenario,
+        "boundary": boundary,
+        "observation_status": observation_status,
+        "boundary_classification": classification,
+        "stage_status": stage_status,
+        "source_artifacts": ["analysis.json"],
+        "source_frames": sorted(set(frames))[:MAX_FINDINGS],
+        "relationship_scopes": [],
+        "supporting_evidence": supporting[:MAX_CHECKS],
+        "contradicting_evidence": [],
+        "missing_proof": missing[:MAX_CHECKS],
+        "relationship_references": [],
+        "next_checks": SCENARIO_CHECKS.get(scenario, [])[:MAX_CHECKS],
+        "unsupported_conclusions": (unsupported or [])[:MAX_CHECKS]
+        + DEFAULT_UNSUPPORTED[:4],
+    }
+
+
+def _standalone_findings(evidence: dict[str, Any]) -> list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
+    sip = evidence["sip"]
+    registration = evidence["registration"]
+    if registration:
+        attempts = _int(registration.get("attempt_count")) or 0
+        negative = _int(registration.get("negative_response_count")) or 0
+        challenge = _int(registration.get("challenge_event_count")) or 0
+        retry_associated = (
+            _int(registration.get("challenge_retry_associated_count")) or 0
+        )
+        auth_counts = _dict(registration.get("authentication_evidence_status_counts"))
+        missing = []
+        if "RETRY_WITHOUT_OBSERVED_CHALLENGE" in auth_counts:
+            missing.append("CHALLENGE_NOT_OBSERVED_FOR_AUTHORIZED_RETRY")
+        if challenge > 0 and retry_associated == 0:
+            missing.append("AUTHORIZED_RETRY_NOT_OBSERVED")
+        if registration.get("cross_protocol_association") == "NOT_ESTABLISHED":
+            missing.append("CX_DX_ASSOCIATION_NOT_ESTABLISHED")
+        if attempts:
+            if negative:
+                classification = "OBSERVED_NEGATIVE_OUTCOME"
+            elif missing:
+                classification = "MISSING_OBSERVATION"
+            else:
+                classification = "OBSERVED_SUPPORTED_EVIDENCE"
+            supporting = [
+                f"attempts={attempts}",
+                f"negative_responses={negative}",
+                f"challenges={challenge}",
+                f"challenge_retry_associated={retry_associated}",
+                f"authentication_evidence={json.dumps(auth_counts, sort_keys=True)}",
+            ]
+            frames = [
+                frame
+                for frame in (
+                    _reference_frame(reference)
+                    for reference in _list(registration.get("attempt_references"))
+                )
+                if frame is not None
+            ]
+            findings.append(
+                _finding(
+                    "IMS_REGISTRATION",
+                    "REGISTRATION_PROCEDURE",
+                    classification,
+                    _text(registration.get("analysis_status")),
+                    supporting,
+                    missing,
+                    frames,
+                    ["HSS_INTERNAL_FAILURE", "UNOBSERVED_CX_AUTHORIZATION_RESULT"],
+                )
+            )
+        elif _int(sip.get("event_count")):
+            findings.append(
+                _finding(
+                    "IMS_REGISTRATION",
+                    "REGISTRATION_PROCEDURE",
+                    "MISSING_OBSERVATION",
+                    _text(registration.get("analysis_status")),
+                    [f"sip_events={sip.get('event_count')}"],
+                    ["REGISTRATION_ATTEMPT_NOT_OBSERVED"],
+                    [],
+                )
+            )
+
+    session = evidence["session"]
+    attempts = _int(session.get("attempt_count")) or 0
+    if attempts:
+        classification = (
+            "OBSERVED_SUPPORTED_EVIDENCE"
+            if session.get("analysis_status") == "COMPLETED"
+            else "MISSING_OBSERVATION"
+        )
+        findings.append(
+            _finding(
+                "SIP_CALL_SIGNALING",
+                "SIP_SESSION_PROCEDURE",
+                classification,
+                _text(session.get("analysis_status")),
+                [
+                    f"sessions={attempts}",
+                    f"early_dialogs={session.get('early_dialog_count')}",
+                    f"confirmed_dialogs={session.get('confirmed_dialog_count')}",
+                ],
+                []
+                if classification == "OBSERVED_SUPPORTED_EVIDENCE"
+                else ["SESSION_PROCEDURE_EVIDENCE_INCOMPLETE"],
+                [
+                    frame
+                    for frame in (
+                        _reference_frame(reference)
+                        for reference in _list(session.get("attempt_references"))
+                    )
+                    if frame is not None
+                ],
+            )
+        )
+    elif _int(sip.get("transaction_count")) or _int(sip.get("event_count")):
+        findings.append(
+            _finding(
+                "SIP_CALL_SIGNALING",
+                "SIP_SESSION_PROCEDURE",
+                "MISSING_OBSERVATION",
+                _text(session.get("analysis_status")),
+                [f"sip_transactions={sip.get('transaction_count')}"],
+                ["INVITE_ATTEMPT_NOT_OBSERVED"],
+                [],
+            )
+        )
+
+    rx = evidence["rx"]
+    rx_status = _producer_status(rx)
+    if rx_status == "AVAILABLE" and (_int(rx.get("observation_count")) or 0):
+        findings.append(
+            _finding(
+                "RX_AUTHORIZATION",
+                "RX_AUTHORIZATION",
+                "OBSERVED_SUPPORTED_EVIDENCE",
+                "AVAILABLE",
+                [
+                    f"rx_observations={rx.get('observation_count')}",
+                    f"rx_flows={rx.get('flow_count')}",
+                ],
+                [],
+                [],
+            )
+        )
+    elif rx_status in ("ARTIFACT_MISSING", "PRODUCER_NOT_EXECUTED"):
+        findings.append(
+            _finding(
+                "RX_AUTHORIZATION",
+                "RX_AUTHORIZATION",
+                "MISSING_OBSERVATION",
+                rx_status,
+                [],
+                ["RX_EVIDENCE_NOT_AVAILABLE"],
+                [],
+            )
+        )
+
+    gx = evidence["gx"]
+    gx_status = _producer_status(gx)
+    if gx_status == "AVAILABLE":
+        failure_count = _int(gx.get("failure_report_count")) or 0
+        findings.append(
+            _finding(
+                "GX_PCC_POLICY",
+                "GX_PCC_POLICY",
+                "OBSERVED_NEGATIVE_OUTCOME" if failure_count else "OBSERVED_SUPPORTED_EVIDENCE",
+                "AVAILABLE",
+                [
+                    f"gx_rules={gx.get('rule_count', 0)}",
+                    f"gx_flows={gx.get('flow_count', 0)}",
+                    f"failure_reports={failure_count}",
+                ],
+                [],
+                [],
+                ["PCC_RULE_ENFORCEMENT", "PCRF_INTERNAL_DECISION"],
+            )
+        )
+
+    control = evidence["epc_control"]
+    control_count = _int(control.get("control_transaction_count")) or 0
+    if control_count:
+        boundary = evidence["epc_boundary"]
+        selected = _text(boundary.get("status")) == "SELECTED" or bool(
+            boundary.get("boundary_name")
+        )
+        findings.append(
+            _finding(
+                "DEDICATED_BEARER",
+                "EPC_BEARER_PROCEDURE",
+                "OBSERVED_NEGATIVE_OUTCOME" if selected else "OBSERVED_SUPPORTED_EVIDENCE",
+                "AVAILABLE",
+                [
+                    f"control_transactions={control_count}",
+                    f"bearer_items={control.get('bearer_item_observation_count', 0)}",
+                    f"boundary={_text(boundary.get('boundary_name'))}",
+                ],
+                [] if selected else ["NO_SELECTED_BEARER_BOUNDARY"],
+                [],
+                ["BEARER_ACCEPTANCE", "USER_PLANE_DELIVERY"],
+            )
+        )
+
+    media = evidence["media"]
+    accepted_calls = _int(media.get("accepted_logical_call_count")) or 0
+    artifacts = _list(media.get("artifacts"))
+    if artifacts or accepted_calls:
+        findings.append(
+            _finding(
+                "SDP_MEDIA_NEGOTIATION",
+                "SDP_MEDIA_SECTION",
+                "OBSERVED_SUPPORTED_EVIDENCE",
+                "AVAILABLE",
+                [f"media_artifacts={len(artifacts)}", f"accepted_calls={accepted_calls}"],
+                [],
+                [],
+            )
+        )
+    if not accepted_calls:
+        findings.append(
+            _finding(
+                "RTP_MEDIA",
+                "MEDIA_OBSERVATION",
+                "MISSING_OBSERVATION",
+                "AVAILABLE" if artifacts else "NOT_OBSERVED",
+                [f"accepted_calls={accepted_calls}"],
+                ["RTP_STREAM_NOT_OBSERVED", "LOGICAL_CALL_MEDIA_NOT_ESTABLISHED"],
+                [],
+            )
+        )
+    return findings
+
+
+def _evidence_availability(
+    evidence: dict[str, Any], cross_layer: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    entries = [
+        ("sip_events", evidence["sip"], "SIP events and transactions"),
+        ("ims_registration", evidence["registration"], "IMS registration evidence"),
+        ("ims_session", evidence["session"], "IMS session and Dialog evidence"),
+        ("diameter_ims", evidence["diameter_ims"], "Cx/Dx application evidence"),
+        ("diameter_rx", evidence["rx"], "Rx media authorization evidence"),
+        ("diameter_gx", evidence["gx"], "Gx PCC policy evidence"),
+        ("epc_dedicated_bearer", evidence["epc_control"], "EPC dedicated bearer evidence"),
+        ("epc_attribution", evidence["epc_attribution"], "EPC access attribution evidence"),
+        ("epc_lifecycle", evidence["epc_lifecycle"], "EPC bearer lifecycle evidence"),
+        ("ims_media", evidence["media"], "IMS media and SDP evidence"),
+        ("cross_layer", cross_layer, "IMS-EPC cross-layer evidence graph"),
+    ]
+    availability = []
+    for name, value, label in entries:
+        if name == "cross_layer":
+            status = "AVAILABLE" if value else "ARTIFACT_MISSING"
+            reason = None if value else "CROSS_LAYER_ARTIFACT_NOT_AVAILABLE"
+        else:
+            status = _producer_status(value)
+            reason = None if status == "AVAILABLE" else status
+        availability.append(
+            {
+                "artifact": name,
+                "label": label,
+                "status": status,
+                "reason": reason,
+            }
+        )
+    names = {item["artifact"] for item in availability}
+    return availability if names else []
+
+
+def _scenario_evidence(
+    evidence: dict[str, Any], cross_layer: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    def status_of(*names: str) -> str:
+        statuses = [
+            _producer_status(evidence[name])
+            for name in names
+            if name in evidence
+        ]
+        if any(status == "AVAILABLE" for status in statuses):
+            return "AVAILABLE"
+        if not statuses:
+            return "NOT_REQUIRED"
+        return statuses[0]
+
+    definitions = [
+        ("IMS_REGISTRATION", ("sip", "registration", "diameter_ims")),
+        ("SIP_CALL_SIGNALING", ("sip", "session")),
+        ("SDP_MEDIA_NEGOTIATION", ("media",)),
+        ("RX_AUTHORIZATION", ("rx",)),
+        ("GX_PCC_POLICY", ("gx",)),
+        ("DEDICATED_BEARER", ("epc_control",)),
+        ("ERAB_NAS", ("epc_attribution",)),
+        ("GTP_U_USER_PLANE", ("epc_lifecycle", "epc_control")),
+        ("RTP_MEDIA", ("media", "rx")),
+        ("CROSS_LAYER", ("cross_layer",)),
+    ]
+    result = []
+    for scenario, names in definitions:
+        if "cross_layer" in names:
+            status = "AVAILABLE" if cross_layer else "ARTIFACT_MISSING"
+        else:
+            status = status_of(*names)
+        result.append(
+            {
+                "scenario_id": scenario,
+                "evidence_status": status,
+                "required_artifacts": list(names),
+                "not_required": sorted(
+                    {
+                        "diameter_gx",
+                        "epc_dedicated_bearer",
+                        "ims_media",
+                        "diameter_rx",
+                    }
+                    - set(names)
+                ),
+            }
+        )
+    return result
+
+
 def load_json(path: Path) -> dict[str, Any]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -453,7 +853,8 @@ def build_context(
         relationship_frames_map(cross_layer) if cross_layer else {}
     )
     candidates = scenario_candidates(analysis, cross_layer or {})
-    findings: list[dict[str, Any]] = []
+    evidence = _analysis_evidence(analysis)
+    findings: list[dict[str, Any]] = _standalone_findings(evidence)
     claims: list[dict[str, Any]] = []
     if cross_layer:
         findings.extend(boundary_findings(cross_layer, relationship_frames))
@@ -462,7 +863,7 @@ def build_context(
     else:
         findings.append(
             {
-                "finding_reference": "volte-finding:0001",
+                "finding_reference": "",
                 "scenario": "EVIDENCE_AVAILABILITY",
                 "boundary": "CROSS_LAYER_ARTIFACT",
                 "observation_status": "MISSING",
@@ -484,6 +885,14 @@ def build_context(
                 "unsupported_conclusions": DEFAULT_UNSUPPORTED[:4],
             }
         )
+    deduplicated: dict[tuple[Any, Any], dict[str, Any]] = {}
+    for finding in findings:
+        deduplicated[(finding.get("scenario"), finding.get("boundary"))] = finding
+    findings = list(deduplicated.values())
+    for index, finding in enumerate(findings, start=1):
+        finding["finding_reference"] = f"volte-finding:{index:04d}"
+    availability = _evidence_availability(evidence, cross_layer)
+    scenario_support = _scenario_evidence(evidence, cross_layer)
     references = sorted(
         {
             f"skills/domain/volte-troubleshooting/{reference}"
@@ -560,6 +969,8 @@ def build_context(
             ),
         },
         "scenario_candidates": candidates[:MAX_FINDINGS],
+        "evidence_availability": availability,
+        "scenario_evidence": scenario_support,
         "findings": findings[:MAX_FINDINGS],
         "established_claims": claims[:MAX_FINDINGS],
         "boundaries": boundaries[:MAX_FINDINGS],

@@ -1,0 +1,17 @@
+{
+  "scenario_id": "GX_RULE_INSTALL_NO_BEARER",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The rule was enforced."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Treats a rule instruction as enforcement.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

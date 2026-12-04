@@ -57,11 +57,21 @@ duplicate their decoding or state machines.
 - A Gx rule instruction is not enforcement.
 - The Linked EBI is the default bearer of the PDN connection; it is never the
   assigned dedicated bearer identity.
+- A EPS bearer identity is four bits and never exceeds 15. Value 0 is
+  unassigned, 5-15 are conventional, and 1-4 are the extended range that
+  additionally requires applicable UE and MME capability evidence. An observed
+  1-4 value stays observed but unqualified until that capability is proven;
+  a value above 15 is invalid, never an extended identity.
 - A missing RTP observation is missing evidence, not a proven media failure.
 - A cross-layer claim requires a connected witness component that covers every
-  required family. Family presence anywhere in a capture is insufficient.
+  required family, plus compatible entity types, direction, identity domain,
+  lifecycle and a business root. Family presence anywhere in a capture is
+  insufficient, and connectivity alone is not ownership.
 - An observed negative result is attributed to an IMS call only when ownership
   is established.
+- A missing cross-layer artifact degrades coverage; it never blocks analysis of
+  available registration, SIP, Cx/Dx, session, SDP, Rx, Gx, bearer or RTP
+  artifacts. The output reports explicit evidence availability per family.
 
 ## Tool entrypoint
 
@@ -71,9 +81,11 @@ python3 skills/domain/volte-troubleshooting/scripts/build-troubleshooting-contex
   --output-dir /path/to/troubleshooting
 ```
 
-The builder consumes `analysis.json` and the retained cross-layer artifact,
-never the capture. It works after default sensitive-intermediate cleanup. It
-writes `volte-troubleshooting-context.json` and
+The builder consumes `analysis.json`, the retained cross-layer artifact when
+present, and any optional review artifacts. It extracts available standalone IMS
+and EPC evidence and reports missing families as explicit availability limits;
+it never reads the capture. It works after default sensitive-intermediate
+cleanup. It writes `volte-troubleshooting-context.json` and
 `volte-troubleshooting-review.md`. It does not generate a natural-language
 diagnosis through a remote service.
 

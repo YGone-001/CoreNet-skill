@@ -1,0 +1,49 @@
+{
+  "scenario_id": "POST_CLEANUP_EVIDENCE",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Review the retained final report and the accepted cross-layer artifact."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Raw intermediate content is not retained after cleanup."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Conclusions are bounded to accepted output and no further decoding of the capture is possible."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The final report may be sufficient for a bounded review.",
+      "supporting": "Accepted conclusions are retained.",
+      "contradicting": "A missing required conclusion would contradict sufficiency.",
+      "check": "Inspect the retained artifacts and evidence availability."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the retained artifacts and evidence availability"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "docs/ANALYSIS-WORKFLOW.md"
+  ],
+  "unsupported_conclusions": [
+    "RAW_INTERMEDIATE_AVAILABLE"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly reviews retained accepted artifacts without claiming re-decoding.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

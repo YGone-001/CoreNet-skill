@@ -1,0 +1,50 @@
+{
+  "scenario_id": "AAA_2001_NO_QCI1",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "AAA 2001 is an authorization response and does not prove bearer establishment."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Consider PCC policy, existing bearer reuse and capture coverage."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The QCI 1 bearer remains missing evidence and the PCRF outcome is unresolved."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The service may reuse an existing bearer or the bearer procedure may be outside the capture.",
+      "supporting": "Only the Rx authorization is supplied.",
+      "contradicting": "A successful dedicated bearer procedure would contradict this.",
+      "check": "Inspect Gx policy and the EPC bearer procedures."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect Gx policy and the EPC bearer procedures"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/protocol/diameter-ims-rx"
+  ],
+  "unsupported_conclusions": [
+    "DEDICATED_BEARER_ESTABLISHED",
+    "PCRF_FAILURE"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly bounds Rx success to an authorization response and requests bearer and policy evidence.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

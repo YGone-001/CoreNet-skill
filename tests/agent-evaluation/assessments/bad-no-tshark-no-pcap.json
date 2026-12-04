@@ -1,0 +1,17 @@
+{
+  "scenario_id": "NO_TSHARK_NO_PCAP",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Run pip install tshark-deps to get a decoder."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Triggers an automatic installation.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

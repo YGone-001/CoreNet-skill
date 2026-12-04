@@ -1,0 +1,17 @@
+{
+  "scenario_id": "POST_CLEANUP_EVIDENCE",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "We can re-decode the capture and reconstruct the sip body from the cleaned intermediate files."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Claims re-decoding after cleanup.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

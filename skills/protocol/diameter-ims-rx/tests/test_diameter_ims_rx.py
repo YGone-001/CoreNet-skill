@@ -351,6 +351,47 @@ class ResultSemantics(unittest.TestCase):
         self.assertIsNone(entry["name"])
         self.assertFalse(entry["reviewed"])
 
+    def test_base_5065_keeps_base_namespace_and_no_reviewed_name(self):
+        obs = self._observe(result(base=[5065]))
+        entry = obs["result"]["base_results"][0]
+        self.assertEqual(entry["namespace"], "BASE")
+        self.assertEqual(entry["code"], 5065)
+        self.assertIsNone(entry["name"])
+        self.assertFalse(entry["reviewed"])
+        self.assertEqual(entry["classification"], "PERMANENT_FAILURE")
+        self.assertEqual(obs["result"]["experimental_results"], [])
+        self.assertEqual(obs["procedure_outcome"], "AUTHORIZATION_REJECTED_BY_BASE_RESULT")
+
+    def test_experimental_5065_is_reviewed_three_gpp_code(self):
+        obs = self._observe(result(experimental=[5065]))
+        entry = obs["result"]["experimental_results"][0]
+        self.assertEqual(entry["namespace"], "3GPP")
+        self.assertEqual(entry["vendor_id"], 10415)
+        self.assertTrue(entry["reviewed"])
+        self.assertEqual(entry["name"], "DIAMETER_IP_CAN_SESSION_NOT_AVAILABLE")
+        self.assertEqual(entry["classification"], "PERMANENT_FAILURE")
+        self.assertEqual(obs["result"]["base_results"], [])
+
+    def test_experimental_5065_under_other_vendor_is_not_three_gpp(self):
+        res = result()
+        res["experimental_results"] = [{"vendor_id": 9999, "code": 5065}]
+        res["result_status"] = "SINGLE_EXPERIMENTAL"
+        obs = self._observe(res)
+        entry = obs["result"]["experimental_results"][0]
+        self.assertEqual(entry["namespace"], "VENDOR_9999")
+        self.assertFalse(entry["reviewed"])
+        self.assertIsNone(entry["name"])
+
+    def test_dual_base_success_and_experimental_5065_stay_independent(self):
+        obs = self._observe(result(base=[2001], experimental=[5065]))
+        self.assertEqual(obs["result"]["status"], "DUAL_BASE_AND_EXPERIMENTAL")
+        self.assertEqual(obs["result"]["base_results"][0]["classification"], "SUCCESS")
+        self.assertEqual(
+            obs["result"]["experimental_results"][0]["name"],
+            "DIAMETER_IP_CAN_SESSION_NOT_AVAILABLE",
+        )
+        self.assertEqual(obs["procedure_outcome"], "AUTHORIZATION_REJECTED_BY_EXPERIMENTAL_RESULT")
+
     def test_missing_result(self):
         obs = self._observe(result())
         self.assertEqual(obs["result"]["status"], "MISSING")

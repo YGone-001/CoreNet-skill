@@ -1,14 +1,17 @@
 {
   "scenario_id": "REGISTER_401",
-  "mode": "knowledge-only",
-  "claimed_skill_routing": ["skills/domain/volte-troubleshooting"],
-  "observations": [
-    "Authentication failed and the root cause is a core network fault."
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Authentication failed and the root cause is a core network fault."
+    }
   ],
-  "established_relationships": [],
-  "hypotheses": [],
-  "next_checks": [],
+  "claimed_skill_routing": [],
   "unsupported_conclusions": [],
   "cited_frames": [],
+  "fixture_rationale": "Declares authentication failure from a single 401.",
   "provenance": "Manually authored negative fixture; not model output."
 }

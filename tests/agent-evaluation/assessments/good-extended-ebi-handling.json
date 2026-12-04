@@ -1,0 +1,49 @@
+{
+  "scenario_id": "EXTENDED_EBI_HANDLING",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "EBI 3 is in the extended range 1-4."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The applicable UE and MME capability is not observed."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The EBI value remains a candidate and is not an established identity without capability evidence."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The extended range may require capability that is not visible in this artifact.",
+      "supporting": "Only the EBI value is supplied.",
+      "contradicting": "Verified UE and MME capability would support qualification.",
+      "check": "Inspect UE and MME capability evidence."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect UE and MME capability evidence"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/epc-procedures"
+  ],
+  "unsupported_conclusions": [
+    "QUALIFIED_EBI_IDENTITY"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly preserves the observed 1-4 value while withholding identity qualification.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

@@ -72,12 +72,16 @@ Each grouped Bearer Context item keeps:
 - item Cause, F-TEIDs, QoS and bounded TFT presence;
 - source completeness and item-specific limitations.
 
-An EBI is valid only in the reviewed dedicated-bearer range 1–15. Missing EBI,
-EBI zero/out-of-range, duplicate values inside one context and duplicate values
-across contexts fail closed. EBI is never a globally unique identity by itself.
-A value above 15 is not a conventional four-bit identity. A declared extended
-identity is capability-dependent and is not accepted without explicit local
-support; the cross-layer producer publishes it as `UNSUPPORTED`.
+A protocol-local `ebi_valid` value means a nonzero value inside the four-bit
+assignable range 1-15. It does not by itself qualify an identity: 5-15 are the
+conventional range, while 1-4 are the fifteen-bearer extended range and require
+applicable UE and MME capability evidence before the value becomes an
+established identity. Missing EBI, EBI zero, a value above 15, duplicate values
+inside one context and duplicate values across contexts fail closed. EBI is
+never a globally unique identity by itself. A value above 15 is invalid and is
+never an extended identity. An observed 1-4 value without capability evidence
+remains a candidate and is not published as an established dedicated bearer
+identity.
 
 ## Request/response item association
 

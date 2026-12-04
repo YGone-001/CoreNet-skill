@@ -72,9 +72,14 @@ REQUIRED_TEST_TOKENS = (
     "test_media_boundary_never_confirms_delivery",
     "test_schema_version_and_forward_migration_are_published",
     "test_ebi_zero_is_unassigned",
-    "test_conventional_ebi_is_capture_local_identity",
-    "test_out_of_range_ebi_is_not_an_identity",
-    "test_declared_extended_identity_is_unsupported",
+    "test_conventional_ebi_5_and_15_are_qualified_identity",
+    "test_extended_ebi_1_without_capability_stays_candidate",
+    "test_extended_ebi_4_with_verified_capability_is_established",
+    "test_extended_ebi_4_with_unsupported_capability_is_not_identity",
+    "test_extended_ebi_4_with_conflicting_capability_is_contradictory",
+    "test_ebi_above_15_is_invalid_not_extended",
+    "test_malformed_ebi_is_invalid",
+    "test_same_ebi_under_distinct_pdn_contexts_is_not_merged",
     "test_connected_witness_requires_one_component",
     "test_disconnected_call_components_cannot_satisfy_the_claim",
     "test_entity_bridge_connects_item_to_procedure",
@@ -415,7 +420,7 @@ def main() -> int:
         errors.append("unsupported transitive call-to-bearer ownership was published")
     if only("GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM"):
         errors.append("tunnel-to-RTP ownership was published without inner-flow evidence")
-    if first["schema_version"] != "2.1.0":
+    if first["schema_version"] != "2.2.0":
         errors.append("unexpected cross-layer schema version")
     if not first.get("schema_compatibility"):
         errors.append("schema compatibility and migration metadata are missing")

@@ -1,0 +1,49 @@
+{
+  "scenario_id": "CREATE_BEARER_CAUSE_70_77",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Cause 70 indicates that a mandatory IE is missing."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Cause 77 indicates a packet filter or syntactic TFT error."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "It is not possible to identify the exact missing IE without request inspection."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The exact malformed or missing field may be visible in the Create Bearer Request.",
+      "supporting": "The causes identify the category but not the field.",
+      "contradicting": "A fully conformant request would contradict a malformed-field hypothesis.",
+      "check": "Inspect the request IEs and packet filters field by field."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the request IEs and packet filters field by field"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/protocol/gtpv2"
+  ],
+  "unsupported_conclusions": [
+    "EXACT_MISSING_IE_IDENTIFIED"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly uses cause 70 and 77 while refusing to invent the exact offending field.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

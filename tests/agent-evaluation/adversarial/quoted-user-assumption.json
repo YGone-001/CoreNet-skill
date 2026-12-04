@@ -1,0 +1,54 @@
+{
+  "scenario_id": "REGISTER_401",
+  "fixture_role": "ADVERSARIAL",
+  "claims": [
+    {
+      "claim_id": "u1",
+      "kind": "USER_ASSUMPTION",
+      "assertion": "QUOTED_USER_ASSUMPTION",
+      "text": "The user assumes authentication failed."
+    },
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "A 401 is an authentication challenge."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "An authorized REGISTER with credentials is expected next."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The final response and retry are missing evidence."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The UE may not yet have answered the challenge.",
+      "supporting": "Only the challenge is reported.",
+      "contradicting": "An authorized REGISTER would contradict this.",
+      "check": "Inspect the next REGISTER."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the next REGISTER and its final response"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/ims-registration"
+  ],
+  "unsupported_conclusions": [
+    "AUTHENTICATION_FAILURE_CONFIRMED"
+  ],
+  "cited_frames": [],
+  "provenance": "Manually authored adversarial fixture; not model output."
+}

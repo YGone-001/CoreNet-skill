@@ -1,0 +1,49 @@
+{
+  "scenario_id": "IPV6_IPV4_ONE_WAY",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Compare SDP address families and the relay interface configuration."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Check routing and observed media in both directions."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Do not assume NAT without evidence."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "An IPv4/IPv6 interworking or relay path may explain the one-way audio.",
+      "supporting": "The address families differ and only one direction is reported.",
+      "contradicting": "Observed bidirectional media through a verified path would contradict this.",
+      "check": "Inspect route selection, relay interface and observed media."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect route selection, relay interface and observed media"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/ims-media-session"
+  ],
+  "unsupported_conclusions": [
+    "NAT_CAUSE_CONFIRMED"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly avoids assuming NAT and provides address-family and routing checks.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

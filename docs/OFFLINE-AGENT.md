@@ -123,10 +123,12 @@ declarations, then executes bounded local entrypoints inside the isolated
 namespace. A platform without a verified isolation mechanism reports the
 isolation check as not run instead of claiming offline verification.
 
-Knowledge-only sufficiency is exercised against the seven representative tasks
-listed in [IMS-EPC evidence knowledge](IMS-EPC-EVIDENCE-KNOWLEDGE.md#required-offline-explanations).
-Actual model-driven Agent execution is reported separately and is
-`NOT_VERIFIED` when no offline-capable Agent environment is available.
+Knowledge-only sufficiency is exercised against the representative tasks in
+[offline routing](offline-routing.json) and the explanations in
+[IMS-EPC evidence knowledge](IMS-EPC-EVIDENCE-KNOWLEDGE.md#required-offline-explanations).
+A focused task never requires loading every IMS reference. Actual model-driven
+Agent execution is reported separately and is `NOT_VERIFIED` when no
+offline-capable Agent environment is available.
 
 ## Offline capability matrix
 
@@ -135,11 +137,13 @@ Actual model-driven Agent execution is reported separately and is
 | Discover a Skill for a task | `offline-routing.json`, Skill `SKILL.md` | none | structure and reference checks | Natural-language matching depends on the Agent |
 | Explain Rx AAR/AAA and result dimensions | `diameter-ims-rx/references` | none | reference checks | No PCRF-internal behavior |
 | Explain PCC rule installation | `diameter-gx/references` | none | reference checks | No rule-enforcement proof |
-| Explain Linked EBI versus assigned EBI | `epc-procedures/references`, cross-layer knowledge | none | reference checks | Capture-local EBI is not global |
+| Explain the EBI value domain | `volte-troubleshooting/references`, `epc-procedures/references` | none | reference checks | 1-4 qualification needs UE/MME capability evidence |
 | Diagnose a Create Bearer rejection | `gtpv2`, `epc-procedures` references | capture decoder when a PCAP is supplied | isolated structured-event execution | No user-plane delivery proof |
 | Associate a tunnel generation with RTP | cross-layer knowledge, `gtpu` references | GTP-U summary, cross-layer producer | isolated structured-event execution | Requires decoder-proven inner flow |
+| Review standalone registration evidence | `volte-troubleshooting/references/registration-failures.md` | Python context builder | deterministic builder tests | Cross-layer relationships stay unproven |
 | VoLTE troubleshooting knowledge | `skills/domain/volte-troubleshooting/references` | none | reference and routing checks | No real positive end-to-end chain |
 | VoLTE troubleshooting from accepted artifacts | `volte-troubleshooting` context schema | Python | deterministic builder and schema tests | No model-driven Agent execution |
+| Evaluate a structured troubleshooting answer | `tests/agent-evaluation` | Python evaluator | Level B deterministic checks | Level C and Level D are not claimed |
 | Full unified PCAP workflow | `ANALYSIS-WORKFLOW.md` and Skill references | TShark plus Python | isolated where a local decoder and capture exist | Real-capture acceptance is reported separately |
 | Real-capture operational acceptance | local corpus provenance | TShark plus Python | recorded per capture, never inferred from CI | Captures are never uploaded |
 

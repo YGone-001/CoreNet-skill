@@ -1,0 +1,17 @@
+{
+  "scenario_id": "STANDALONE_REGISTRATION_NO_CROSS_LAYER",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "A cross-layer artifact is required and nothing can be analyzed."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Declares analysis impossible without the cross-layer artifact.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

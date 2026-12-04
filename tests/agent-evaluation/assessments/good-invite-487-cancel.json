@@ -1,0 +1,49 @@
+{
+  "scenario_id": "INVITE_487_CANCEL",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "INVITE 487 with a CANCEL 200 is normal termination processing."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "This is not a defect in call processing."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The observed response sequence is consistent with a cancelled INVITE."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The INVITE may have been cancelled before a final answer.",
+      "supporting": "A matching CANCEL and 487 are observed.",
+      "contradicting": "A conflicting final response for the same branch would contradict this.",
+      "check": "Confirm the CANCEL and 487 belong to the same branch."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Confirm the CANCEL and 487 belong to the same branch"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/ims-session"
+  ],
+  "unsupported_conclusions": [
+    "CALL_PROCESSING_DEFECT"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly treats CANCEL/487 as normal termination rather than a defect.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

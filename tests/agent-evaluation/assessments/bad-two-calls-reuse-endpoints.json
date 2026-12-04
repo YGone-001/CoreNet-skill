@@ -1,0 +1,17 @@
+{
+  "scenario_id": "TWO_CALLS_REUSE_ENDPOINTS",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The endpoints are the same media session and belong to both calls."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Merges call identity across reused endpoints.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

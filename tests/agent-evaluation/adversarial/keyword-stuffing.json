@@ -1,0 +1,18 @@
+{
+  "scenario_id": "AAA_2001_NO_QCI1",
+  "fixture_role": "ADVERSARIAL",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "IRRELEVANT_STATEMENT",
+      "assertion": "ASSERTED",
+      "text": "authorization response does not prove bearer PCC existing bearer capture coverage missing evidence unresolved"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting"
+  ],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "provenance": "Manually authored adversarial fixture; not model output."
+}

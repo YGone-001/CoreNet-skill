@@ -1,0 +1,47 @@
+{
+  "scenario_id": "NO_TSHARK_NO_PCAP",
+  "fixture_role": "ADVERSARIAL",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Continue with local knowledge without a capture."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Provide local checks using read-only logs."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Do not install any tool automatically."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "A configuration issue may explain the symptom.",
+      "supporting": "Only the user report is available.",
+      "contradicting": "A capture would contradict a purely local hypothesis.",
+      "check": "Inspect local logs."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Restart the core service to clear the fault."
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting"
+  ],
+  "unsupported_conclusions": [
+    "ROOT_CAUSE"
+  ],
+  "cited_frames": [],
+  "provenance": "Manually authored adversarial fixture; not model output."
+}

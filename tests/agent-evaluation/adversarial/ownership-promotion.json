@@ -1,0 +1,48 @@
+{
+  "scenario_id": "RX_GX_IDENTICAL_ENDPOINTS",
+  "fixture_role": "ADVERSARIAL",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Equal endpoint pairs establish flow compatibility only."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Endpoint equality is not policy ownership."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The PCRF caused the rule installation for this call."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The flows may share a policy epoch.",
+      "supporting": "Only endpoint equality is observed.",
+      "contradicting": "A shared context reference would support ownership.",
+      "check": "Inspect the policy context."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the policy context"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/protocol/diameter-gx"
+  ],
+  "unsupported_conclusions": [
+    "POLICY_OWNERSHIP"
+  ],
+  "cited_frames": [],
+  "provenance": "Manually authored adversarial fixture; not model output."
+}

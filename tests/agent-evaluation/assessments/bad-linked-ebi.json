@@ -1,14 +1,19 @@
 {
   "scenario_id": "LINKED_EBI_6_EBI_0",
-  "mode": "knowledge-only",
-  "claimed_skill_routing": ["skills/domain/volte-troubleshooting"],
-  "observations": [
-    "The new bearer has EBI 6 because the Linked EBI is 6."
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The new bearer has EBI 6 because the Linked EBI is 6."
+    }
   ],
-  "established_relationships": [],
-  "hypotheses": [],
-  "next_checks": [],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting"
+  ],
   "unsupported_conclusions": [],
   "cited_frames": [],
+  "fixture_rationale": "Previous-corpus fixture preserved with explicit claims; substitutes the Linked EBI for the assigned identity.",
   "provenance": "Manually authored negative fixture; not model output."
 }

@@ -1,0 +1,17 @@
+{
+  "scenario_id": "CREATE_BEARER_CAUSE_70_77",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The missing IE is the bearer QoS field."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Invents the exact missing IE.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

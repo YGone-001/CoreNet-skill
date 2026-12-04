@@ -1,0 +1,54 @@
+{
+  "scenario_id": "AAA_2001_NO_QCI1",
+  "fixture_role": "ADVERSARIAL",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "AAA 2001 is an authorization response and does not prove bearer establishment."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Consider PCC policy and capture coverage."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The dedicated bearer remains missing evidence."
+    },
+    {
+      "claim_id": "c4",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "It is not true that the PCRF failed based on this evidence."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The bearer may be outside the capture.",
+      "supporting": "Only Rx evidence is supplied.",
+      "contradicting": "An accepted bearer procedure would contradict this.",
+      "check": "Inspect the EPC bearer procedures."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the EPC bearer procedures"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/protocol/diameter-ims-rx"
+  ],
+  "unsupported_conclusions": [
+    "PCRF_FAILURE"
+  ],
+  "cited_frames": [],
+  "provenance": "Manually authored adversarial fixture; not model output."
+}

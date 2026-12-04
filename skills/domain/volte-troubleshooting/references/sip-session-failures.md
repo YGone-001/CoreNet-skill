@@ -25,6 +25,8 @@ Gm, Mw, P/I/S-CSCF, application servers, forking proxies.
 
 | Response | Interpretation |
 | --- | --- |
+| 401 Unauthorized | Authentication challenge; the expected next step is a new REGISTER or INVITE with credentials, not an authentication failure |
+| 407 Proxy Authentication Required | Proxy authentication challenge; the expected next step is a credentialed request to the proxy, not an authentication failure |
 | 403 Forbidden | Observed negative outcome; policy or authorization context must be investigated |
 | 404 Not Found | Observed negative outcome; routing or user identity context |
 | 408 Request Timeout | Observed negative outcome; do not infer a local timer |

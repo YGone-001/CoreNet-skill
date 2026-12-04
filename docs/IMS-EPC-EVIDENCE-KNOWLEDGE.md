@@ -37,11 +37,13 @@ one for the other is an identity error. A transaction whose top-level EBI is 6
 and whose request bearer item EBI is 0 produces a `PDN_CONTEXT` candidate and a
 `NOT_OBSERVED` dedicated-bearer identity, never an established dedicated bearer.
 
-The EPS bearer identity is a four-bit field: 0 means unassigned and 1–15 is the
-conventional allocated space. A value outside that space is not a conventional
-identity. A larger declared extended identity is capability-dependent and is
-`UNSUPPORTED` in this producer; it is never accepted solely because the numeric
-value fits a field.
+The EPS bearer identity is a four-bit field: 0 means unassigned, 5-15 is the
+conventional assignable range, and 1-4 is the fifteen-bearer extended range.
+Values 1-4 are assignable only when the applicable UE and MME capability is
+supported; the capability never creates a value above 15. An observed 1-4 value
+without that capability evidence stays observed but unqualified, and is never
+promoted to an established identity. A value above 15, or a malformed value, is
+invalid and is never an extended identity.
 
 EBI reuse across transactions is expected. Every identity relationship carries
 `identity_scope = CAPTURE_LOCAL_TRANSACTION_AND_F_TEID`, and an EBI is never
@@ -79,9 +81,9 @@ The other three scopes are evaluated independently:
 - `PCC_RULE_TO_PDN_CONTEXT` is `CANDIDATE` when a Linked EBI is observed, because
   the default-bearer context of that EBI is not proven by the bearer procedure
   alone.
-- `PCC_RULE_TO_EPS_BEARER_IDENTITY` establishes only when a valid Bearer Context
-  EBI (1-15, explicitly marked valid) is present and the procedure item is
-  established.
+- `PCC_RULE_TO_EPS_BEARER_IDENTITY` establishes only when a qualified Bearer
+  Context EBI is present and the procedure item is established. Qualification
+  means 5-15, or 1-4 with verified UE/MME capability.
 - `PCC_RULE_TO_EPS_BEARER_GENERATION` additionally requires an accepted
   transaction, a RESPONSE-side interface-1 F-TEID and a matching lifecycle
   generation.

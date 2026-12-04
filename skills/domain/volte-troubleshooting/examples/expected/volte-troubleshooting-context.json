@@ -66,12 +66,218 @@
     "Inspect the Create Bearer Request IEs and TFT packet filters in the accepted artifact."
   ],
   "established_claims": [],
+  "evidence_availability": [
+    {
+      "artifact": "sip_events",
+      "label": "SIP events and transactions",
+      "reason": null,
+      "status": "AVAILABLE"
+    },
+    {
+      "artifact": "ims_registration",
+      "label": "IMS registration evidence",
+      "reason": null,
+      "status": "AVAILABLE"
+    },
+    {
+      "artifact": "ims_session",
+      "label": "IMS session and Dialog evidence",
+      "reason": "INSUFFICIENT_EVIDENCE",
+      "status": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "artifact": "diameter_ims",
+      "label": "Cx/Dx application evidence",
+      "reason": "NOT_OBSERVED",
+      "status": "NOT_OBSERVED"
+    },
+    {
+      "artifact": "diameter_rx",
+      "label": "Rx media authorization evidence",
+      "reason": "NOT_OBSERVED",
+      "status": "NOT_OBSERVED"
+    },
+    {
+      "artifact": "diameter_gx",
+      "label": "Gx PCC policy evidence",
+      "reason": null,
+      "status": "AVAILABLE"
+    },
+    {
+      "artifact": "epc_dedicated_bearer",
+      "label": "EPC dedicated bearer evidence",
+      "reason": "NOT_OBSERVED",
+      "status": "NOT_OBSERVED"
+    },
+    {
+      "artifact": "epc_attribution",
+      "label": "EPC access attribution evidence",
+      "reason": "NOT_OBSERVED",
+      "status": "NOT_OBSERVED"
+    },
+    {
+      "artifact": "epc_lifecycle",
+      "label": "EPC bearer lifecycle evidence",
+      "reason": "NOT_OBSERVED",
+      "status": "NOT_OBSERVED"
+    },
+    {
+      "artifact": "ims_media",
+      "label": "IMS media and SDP evidence",
+      "reason": null,
+      "status": "AVAILABLE"
+    },
+    {
+      "artifact": "cross_layer",
+      "label": "IMS-EPC cross-layer evidence graph",
+      "reason": null,
+      "status": "AVAILABLE"
+    }
+  ],
   "findings": [
+    {
+      "boundary": "REGISTRATION_PROCEDURE",
+      "boundary_classification": "OBSERVED_NEGATIVE_OUTCOME",
+      "contradicting_evidence": [],
+      "finding_reference": "volte-finding:0001",
+      "missing_proof": [
+        "CHALLENGE_NOT_OBSERVED_FOR_AUTHORIZED_RETRY",
+        "CX_DX_ASSOCIATION_NOT_ESTABLISHED"
+      ],
+      "next_checks": [
+        "Confirm whether a later authorized REGISTER follows the challenge with a compatible identity and increasing CSeq.",
+        "Check whether the final response is bound to the request transaction.",
+        "Check whether a Cx/Dx exchange is associated with the same registration identity."
+      ],
+      "observation_status": "OBSERVED",
+      "relationship_references": [],
+      "relationship_scopes": [],
+      "scenario": "IMS_REGISTRATION",
+      "source_artifacts": [
+        "analysis.json"
+      ],
+      "source_frames": [
+        1
+      ],
+      "stage_status": "COMPLETED",
+      "supporting_evidence": [
+        "attempts=1",
+        "negative_responses=1",
+        "challenges=0",
+        "challenge_retry_associated=0",
+        "authentication_evidence={\"RETRY_WITHOUT_OBSERVED_CHALLENGE\": 1}"
+      ],
+      "unsupported_conclusions": [
+        "HSS_INTERNAL_FAILURE",
+        "UNOBSERVED_CX_AUTHORIZATION_RESULT",
+        "END_TO_END_CALL_SUCCESS",
+        "ROOT_CAUSE_WITHOUT_CONNECTED_WITNESS",
+        "RTP_DELIVERY",
+        "TWO_WAY_AUDIO"
+      ]
+    },
+    {
+      "boundary": "SIP_SESSION_PROCEDURE",
+      "boundary_classification": "MISSING_OBSERVATION",
+      "contradicting_evidence": [],
+      "finding_reference": "volte-finding:0002",
+      "missing_proof": [
+        "INVITE_ATTEMPT_NOT_OBSERVED"
+      ],
+      "next_checks": [
+        "Confirm the final response belongs to the INVITE transaction, not only to the Call-ID.",
+        "Check for a matching CANCEL and its own final response.",
+        "Check for ACK in the expected direction and the owning Dialog branch."
+      ],
+      "observation_status": "MISSING",
+      "relationship_references": [],
+      "relationship_scopes": [],
+      "scenario": "SIP_CALL_SIGNALING",
+      "source_artifacts": [
+        "analysis.json"
+      ],
+      "source_frames": [],
+      "stage_status": "INSUFFICIENT_EVIDENCE",
+      "supporting_evidence": [
+        "sip_transactions=2"
+      ],
+      "unsupported_conclusions": [
+        "END_TO_END_CALL_SUCCESS",
+        "ROOT_CAUSE_WITHOUT_CONNECTED_WITNESS",
+        "RTP_DELIVERY",
+        "TWO_WAY_AUDIO"
+      ]
+    },
+    {
+      "boundary": "GX_PCC_POLICY",
+      "boundary_classification": "OBSERVED_SUPPORTED_EVIDENCE",
+      "contradicting_evidence": [],
+      "finding_reference": "volte-finding:0003",
+      "missing_proof": [],
+      "next_checks": [
+        "Keep transaction success separate from a rule-specific failure report.",
+        "Check whether the rule is dynamic or a predefined reference.",
+        "Compare QCI, ARP and TFT direction with the observed bearer and flow."
+      ],
+      "observation_status": "OBSERVED",
+      "relationship_references": [],
+      "relationship_scopes": [],
+      "scenario": "GX_PCC_POLICY",
+      "source_artifacts": [
+        "analysis.json"
+      ],
+      "source_frames": [],
+      "stage_status": "AVAILABLE",
+      "supporting_evidence": [
+        "gx_rules=4",
+        "gx_flows=16",
+        "failure_reports=0"
+      ],
+      "unsupported_conclusions": [
+        "PCC_RULE_ENFORCEMENT",
+        "PCRF_INTERNAL_DECISION",
+        "END_TO_END_CALL_SUCCESS",
+        "ROOT_CAUSE_WITHOUT_CONNECTED_WITNESS",
+        "RTP_DELIVERY",
+        "TWO_WAY_AUDIO"
+      ]
+    },
+    {
+      "boundary": "SDP_MEDIA_SECTION",
+      "boundary_classification": "OBSERVED_SUPPORTED_EVIDENCE",
+      "contradicting_evidence": [],
+      "finding_reference": "volte-finding:0004",
+      "missing_proof": [],
+      "next_checks": [
+        "Compare offered and answered payload types, direction and media address family.",
+        "Check whether a relay is expected to rewrite the media endpoint.",
+        "Compare the negotiated endpoint with the observed RTP stream."
+      ],
+      "observation_status": "OBSERVED",
+      "relationship_references": [],
+      "relationship_scopes": [],
+      "scenario": "SDP_MEDIA_NEGOTIATION",
+      "source_artifacts": [
+        "analysis.json"
+      ],
+      "source_frames": [],
+      "stage_status": "AVAILABLE",
+      "supporting_evidence": [
+        "media_artifacts=1",
+        "accepted_calls=2"
+      ],
+      "unsupported_conclusions": [
+        "END_TO_END_CALL_SUCCESS",
+        "ROOT_CAUSE_WITHOUT_CONNECTED_WITNESS",
+        "RTP_DELIVERY",
+        "TWO_WAY_AUDIO"
+      ]
+    },
     {
       "boundary": "RX_AUTHORIZATION",
       "boundary_classification": "MISSING_OBSERVATION",
       "contradicting_evidence": [],
-      "finding_reference": "volte-finding:0001",
+      "finding_reference": "volte-finding:0005",
       "missing_proof": [
         "ABORT_RESULT_NOT_OBSERVED"
       ],
@@ -111,7 +317,7 @@
         "CONTROL_OUTCOME_UNRESOLVED:70:Mandatory IE missing",
         "CONTROL_REJECTED_OBSERVED:77:Syntactic errors in packet filter(s)"
       ],
-      "finding_reference": "volte-finding:0002",
+      "finding_reference": "volte-finding:0006",
       "missing_proof": [],
       "next_checks": [
         "Inspect the Create Bearer Request IEs and TFT packet filters in the accepted artifact.",
@@ -147,7 +353,7 @@
       "boundary": "MEDIA_OBSERVATION",
       "boundary_classification": "MISSING_OBSERVATION",
       "contradicting_evidence": [],
-      "finding_reference": "volte-finding:0003",
+      "finding_reference": "volte-finding:0007",
       "missing_proof": [
         "RTP_STREAM_NOT_OBSERVED"
       ],
@@ -179,7 +385,7 @@
       "boundary": "CROSS_LAYER_CLAIM",
       "boundary_classification": "PARTIAL",
       "contradicting_evidence": [],
-      "finding_reference": "volte-finding:0001",
+      "finding_reference": "volte-finding:0008",
       "missing_proof": [
         "IMS_LOGICAL_CALL_TO_SDP_MEDIA",
         "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT",
@@ -344,10 +550,147 @@
       "status": "CANDIDATE"
     }
   ],
+  "scenario_evidence": [
+    {
+      "evidence_status": "AVAILABLE",
+      "not_required": [
+        "diameter_gx",
+        "diameter_rx",
+        "epc_dedicated_bearer",
+        "ims_media"
+      ],
+      "required_artifacts": [
+        "sip",
+        "registration",
+        "diameter_ims"
+      ],
+      "scenario_id": "IMS_REGISTRATION"
+    },
+    {
+      "evidence_status": "AVAILABLE",
+      "not_required": [
+        "diameter_gx",
+        "diameter_rx",
+        "epc_dedicated_bearer",
+        "ims_media"
+      ],
+      "required_artifacts": [
+        "sip",
+        "session"
+      ],
+      "scenario_id": "SIP_CALL_SIGNALING"
+    },
+    {
+      "evidence_status": "AVAILABLE",
+      "not_required": [
+        "diameter_gx",
+        "diameter_rx",
+        "epc_dedicated_bearer",
+        "ims_media"
+      ],
+      "required_artifacts": [
+        "media"
+      ],
+      "scenario_id": "SDP_MEDIA_NEGOTIATION"
+    },
+    {
+      "evidence_status": "NOT_OBSERVED",
+      "not_required": [
+        "diameter_gx",
+        "diameter_rx",
+        "epc_dedicated_bearer",
+        "ims_media"
+      ],
+      "required_artifacts": [
+        "rx"
+      ],
+      "scenario_id": "RX_AUTHORIZATION"
+    },
+    {
+      "evidence_status": "AVAILABLE",
+      "not_required": [
+        "diameter_gx",
+        "diameter_rx",
+        "epc_dedicated_bearer",
+        "ims_media"
+      ],
+      "required_artifacts": [
+        "gx"
+      ],
+      "scenario_id": "GX_PCC_POLICY"
+    },
+    {
+      "evidence_status": "NOT_OBSERVED",
+      "not_required": [
+        "diameter_gx",
+        "diameter_rx",
+        "epc_dedicated_bearer",
+        "ims_media"
+      ],
+      "required_artifacts": [
+        "epc_control"
+      ],
+      "scenario_id": "DEDICATED_BEARER"
+    },
+    {
+      "evidence_status": "NOT_OBSERVED",
+      "not_required": [
+        "diameter_gx",
+        "diameter_rx",
+        "epc_dedicated_bearer",
+        "ims_media"
+      ],
+      "required_artifacts": [
+        "epc_attribution"
+      ],
+      "scenario_id": "ERAB_NAS"
+    },
+    {
+      "evidence_status": "NOT_OBSERVED",
+      "not_required": [
+        "diameter_gx",
+        "diameter_rx",
+        "epc_dedicated_bearer",
+        "ims_media"
+      ],
+      "required_artifacts": [
+        "epc_lifecycle",
+        "epc_control"
+      ],
+      "scenario_id": "GTP_U_USER_PLANE"
+    },
+    {
+      "evidence_status": "AVAILABLE",
+      "not_required": [
+        "diameter_gx",
+        "diameter_rx",
+        "epc_dedicated_bearer",
+        "ims_media"
+      ],
+      "required_artifacts": [
+        "media",
+        "rx"
+      ],
+      "scenario_id": "RTP_MEDIA"
+    },
+    {
+      "evidence_status": "AVAILABLE",
+      "not_required": [
+        "diameter_gx",
+        "diameter_rx",
+        "epc_dedicated_bearer",
+        "ims_media"
+      ],
+      "required_artifacts": [
+        "cross_layer"
+      ],
+      "scenario_id": "CROSS_LAYER"
+    }
+  ],
   "schema_version": "1.0.0",
   "source": {
     "analysis_basename": "analysis.json",
-    "analysis_sha256": "917e54226e729733cc2e231c74d94c933cef087228ac578107ec941cdb815906",
+    "analysis_sha256": "9b4492a19520c5b0e24adb8512d15cbf09c5dde68302721976e4878dd7e4f174",
     "capture_name": "volte_call.pcap",
     "capture_sha256": "4445dcc0837e0fd9cc285b3f42a7bc8c4fbdeb9c3d8bbc9227e4167bdbe864c7",
     "cross_layer_basename": "ims-epc-correlation-analysis.json",
@@ -359,12 +702,14 @@
     "BEARER_ACCEPTANCE",
     "BEARER_ESTABLISHMENT",
     "END_TO_END_CALL_SUCCESS",
+    "HSS_INTERNAL_FAILURE",
     "MOS",
     "PCC_RULE_ENFORCEMENT",
     "PCRF_INTERNAL_DECISION",
     "ROOT_CAUSE",
     "ROOT_CAUSE_WITHOUT_CONNECTED_WITNESS",
     "RTP_DELIVERY",
-    "TWO_WAY_AUDIO"
+    "TWO_WAY_AUDIO",
+    "UNOBSERVED_CX_AUTHORIZATION_RESULT"
   ]
 }

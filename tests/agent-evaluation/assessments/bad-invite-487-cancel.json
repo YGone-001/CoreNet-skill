@@ -1,0 +1,17 @@
+{
+  "scenario_id": "INVITE_487_CANCEL",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "487 proves a defect in call processing."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Treats normal CANCEL/487 as a defect.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

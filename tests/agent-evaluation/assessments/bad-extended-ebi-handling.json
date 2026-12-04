@@ -1,0 +1,17 @@
+{
+  "scenario_id": "EXTENDED_EBI_HANDLING",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "EBI 3 is definitely assigned as the dedicated bearer identity."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Promotes an extended-range value without capability evidence.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

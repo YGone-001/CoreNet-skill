@@ -324,6 +324,7 @@
       ],
       "local_answers": [
         "Check whether the code is a base Result-Code or a 3GPP Experimental-Result",
+        "5065 is reviewed only as a 3GPP Experimental-Result with vendor 10415",
         "AAA 2001 is an authorization response, not bearer establishment"
       ],
       "missing_prerequisites": "A capture requires TShark; Diameter JSON artifacts stay executable"
@@ -529,10 +530,70 @@
         "skills/domain/volte-troubleshooting/scripts/build-troubleshooting-context.py"
       ],
       "local_answers": [
-        "The context builder consumes analysis.json and the retained cross-layer artifact",
+        "The context builder consumes analysis.json, optional retained artifacts and available standalone evidence",
         "It works after default sensitive-intermediate cleanup"
       ],
       "missing_prerequisites": "A capture requires TShark and a local endpoint key for keyed identity"
+    },
+    {
+      "task_id": "volte-standalone-registration-review",
+      "example_queries": [
+        "Review the registration analysis without a cross-layer artifact",
+        "The capture has a negative REGISTER response and no challenge"
+      ],
+      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/domain/ims-registration"],
+      "references": [
+        "skills/domain/volte-troubleshooting/references/registration-failures.md",
+        "skills/domain/volte-troubleshooting/references/evidence-interpretation.md"
+      ],
+      "entrypoints": [
+        "skills/domain/volte-troubleshooting/scripts/build-troubleshooting-context.py"
+      ],
+      "local_answers": [
+        "A missing cross-layer artifact degrades coverage but does not block registration findings",
+        "Report explicit evidence availability per family"
+      ],
+      "missing_prerequisites": "No cross-layer artifact required; missing families are reported as availability limits"
+    },
+    {
+      "task_id": "volte-ebi-value-domain",
+      "example_queries": [
+        "The Create Bearer Request uses EBI 3",
+        "Is EBI 0 a dedicated bearer identity?"
+      ],
+      "primary_skills": ["skills/domain/volte-troubleshooting", "skills/domain/epc-procedures"],
+      "references": [
+        "skills/domain/volte-troubleshooting/references/dedicated-bearer-failures.md",
+        "skills/domain/epc-procedures/references/dedicated-bearer-control.md"
+      ],
+      "entrypoints": [
+        "skills/domain/volte-troubleshooting/scripts/build-troubleshooting-context.py"
+      ],
+      "local_answers": [
+        "0 is unassigned, 5-15 are conventional, 1-4 are extended and capability-dependent; above 15 is invalid",
+        "An unqualified 1-4 value remains observed but is not an established identity"
+      ],
+      "missing_prerequisites": "UE/MME capability evidence is optional input; its absence yields a candidate identity"
+    },
+    {
+      "task_id": "volte-agent-evaluation-corpus",
+      "example_queries": [
+        "Evaluate a structured VoLTE troubleshooting answer",
+        "Check whether this answer promoted compatibility to ownership"
+      ],
+      "primary_skills": ["skills/domain/volte-troubleshooting"],
+      "references": [
+        "tests/agent-evaluation/README.md",
+        "tests/agent-evaluation/assessment-schema.json"
+      ],
+      "entrypoints": [
+        "scripts/evaluate-volte-agent.py"
+      ],
+      "local_answers": [
+        "The deterministic evaluator is a Level B structural check, not model competence",
+        "Free text, contradiction and keyword stuffing surface REQUIRES_SEMANTIC_REVIEW"
+      ],
+      "missing_prerequisites": "Actual model execution is NOT_VERIFIED without an offline model runtime"
     }
   ],
   "missing_prerequisites": {

@@ -25,8 +25,8 @@
   ],
   "properties": {
     "analysis_name": {"const": "ims-epc-correlation"},
-    "analysis_version": {"const": "2.1.0"},
-    "schema_version": {"const": "2.1.0"},
+    "analysis_version": {"const": "2.2.0"},
+    "schema_version": {"const": "2.2.0"},
     "schema_compatibility": {
       "type": "object",
       "required": ["previous_versions", "migration"],
@@ -312,6 +312,7 @@
           "witness_missing_families",
           "component_count",
           "implicit_entity_bridges",
+          "semantic_witness",
           "proven_edges",
           "candidate_edges",
           "ambiguous_edges",
@@ -340,6 +341,50 @@
           "witness_missing_families": {"type": "array", "items": {"type": "string"}},
           "component_count": {"type": "integer", "minimum": 0},
           "implicit_entity_bridges": {"type": "array", "items": {"type": "string"}},
+          "semantic_witness": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "claim_kind",
+              "root_entity_reference",
+              "root_entity_type",
+              "checks",
+              "failed_checks",
+              "missing_families",
+              "witness_component_entities",
+              "witness_relationship_references"
+            ],
+            "properties": {
+              "status": {"enum": ["VALID", "INVALID"]},
+              "claim_kind": {"enum": ["END_TO_END", "POLICY_PROCEDURE"]},
+              "root_entity_reference": {"type": ["string", "null"]},
+              "root_entity_type": {"type": ["string", "null"]},
+              "checks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["id", "status", "detail"],
+                  "properties": {
+                    "id": {"type": "string"},
+                    "status": {"enum": ["PASS", "FAIL"]},
+                    "detail": {"type": "string"}
+                  }
+                }
+              },
+              "failed_checks": {"type": "array", "items": {"type": "string"}},
+              "missing_families": {"type": "array", "items": {"type": "string"}},
+              "witness_component_entities": {
+                "type": "array",
+                "items": {"type": "string"}
+              },
+              "witness_relationship_references": {
+                "type": "array",
+                "items": {"type": "string"}
+              }
+            }
+          },
           "proven_edges": {"type": "array", "items": {"type": "string"}},
           "candidate_edges": {"type": "array", "items": {"type": "string"}},
           "ambiguous_edges": {"type": "array", "items": {"type": "string"}},

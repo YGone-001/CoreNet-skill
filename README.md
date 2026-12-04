@@ -131,7 +131,7 @@ CoreNet Skill focuses on network signaling evidence analysis rather than impleme
 
 EPC procedures reuse NAS-EPS, S1AP, the implemented GTPv2-C session-control Skill, GTP-U, and Diameter EPC. IMS registration and session evidence reuse the implemented SIP Protocol Skill (including its bounded Dialog evidence), the implemented Diameter IMS Cx/Dx Protocol Skill, the implemented IMS Registration Domain Skill and the implemented IMS Session Domain Skill, plus the implemented Diameter IMS Rx Protocol Skill for bounded Rx media-authorization evidence and the implemented Diameter Gx Protocol Skill for bounded policy-control and PCC Rule evidence; bounded SDP and RTP/RTCP packet evidence exists as standalone Protocol Skills; the standalone `sdp-rtp-transport` Correlation Skill matches accepted SDP media transport endpoints with observed RTP UDP streams by capture-scoped HMAC endpoint equality, the standalone `ims-media-signaling` Domain Skill associates accepted SIP session attempts and independent dialog branches with accepted SDP messages, and the standalone `ims-media-session` Domain Skill composes IMS Session, IMS Media Signaling, SDP Analysis and transport-correlation evidence into branch-scoped media transport observations without a temporal or media-delivery verdict; these Skills are not yet integrated into that path. RTP stream reconstruction is implemented as the standalone `rtp-stream` Protocol Skill; RTP media QoS, Diameter Charging, session modification and media-domain analysis remain future work. 5GC procedures reuse NAS-5GS, NGAP, PFCP, GTP-U, and SBI/HTTP2.
 
-The unified workflow also publishes a bounded IMS-EPC cross-layer evidence graph from the accepted IMS and EPC artifacts of one invocation. It represents logical calls and SDP media sections, Rx media flows, Gx IP-CAN sessions, PCC rules and flows, EPS bearer procedures and TFT packet filters, E-RAB/NAS attribution, GTP-U tunnel generations and RTP source streams as entities, and publishes relationships with explicit proof dimensions. Rx-to-Gx relationships establish capture-scoped flow compatibility only; PCC-rule-to-bearer relationships require direction-compatible TFT packet-filter correspondence, compatible QoS and a scoped bearer identity. Neither proves PCRF causation, rule enforcement, bearer acceptance, user-plane delivery, two-way audio or call success. The graph is an application-level composition over accepted artifacts; it never decodes packets or duplicates an upstream state machine.
+The unified workflow also publishes a bounded IMS-EPC cross-layer evidence graph from the accepted IMS and EPC artifacts of one invocation. It represents logical calls and SDP media sections, Rx media flows, Gx IP-CAN sessions, PCC rules and flows, EPS bearer procedures and TFT packet filters, E-RAB/NAS attribution, GTP-U tunnel generations and RTP source streams as entities, and publishes relationships with explicit proof dimensions. Rx-to-Gx relationships establish capture-scoped flow compatibility only; PCC-rule-to-bearer relationships require direction-compatible TFT packet-filter correspondence, compatible QoS and a scoped bearer identity. Neither proves PCRF causation, rule enforcement, bearer acceptance, user-plane delivery, two-way audio or call success. The graph is an application-level composition over accepted artifacts; it never decodes packets or duplicates an upstream state machine. A claim is published only when a claim-specific semantic witness exists: a business root, compatible entity types and relationship scopes, direction, identity domain, lifecycle epochs, resolved bilateral provenance and no contradiction or promoted transitive ownership. A merely connected component is not a witness. EPS bearer identity is validated against its four-bit value domain: 0 is unassigned, 1-4 is the extended range requiring applicable UE/MME capability evidence, 5-15 is conventional, and above 15 is invalid.
 
 Diameter is explicitly cross-domain—not an IMS-owned protocol. `diameter-core` owns base-protocol behavior; `diameter-epc` owns bounded S6a/S6d AIR/AIA and ULR/ULA application-message evidence; `diameter-ims` owns bounded Cx/Dx UAR/UAA, SAR/SAA, LIR/LIA, MAR/MAA, RTR/RTA and PPR/PPA application-message evidence; `diameter-ims-rx` owns bounded Rx AAR/AAA, RAR/RAA, ASR/ASA and STR/STA application-message evidence with decoder-proven media-component and flow structure, capture-scoped flow endpoint references and no bearer or media-delivery verdict; `diameter-gx` owns bounded Gx CCR/CCA and RAR/RAA policy-control evidence with capture-local IP-CAN session observations, PCC Rule instructions and reports, reviewed QoS/flow projection and no rule-enforcement, bearer or media-delivery verdict; and `diameter-charging` will own shared credit-control semantics and remains planned, together with the Diameter IMS Sh application. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -252,11 +252,24 @@ python3 scripts/corenet-analyze.py \
 
 The pack under `<output-dir>/volte-troubleshooting/` contains a bounded
 `volte-troubleshooting-context.json` and `volte-troubleshooting-review.md`. It
-consumes `analysis.json` and the retained cross-layer artifact, works after
-default sensitive-intermediate cleanup and never decodes packets. The scenario
-corpus and deterministic evaluation package are under `tests/agent-evaluation/`;
-actual model-driven Agent execution is `NOT_VERIFIED` unless it genuinely runs
-offline.
+consumes `analysis.json`, any retained cross-layer artifact and available
+standalone IMS/EPC evidence, works after default sensitive-intermediate cleanup
+and never decodes packets. A missing cross-layer artifact is reported as an
+evidence-availability limitation; it does not block available registration, SIP,
+Cx/Dx, session, SDP, Rx, Gx, bearer or RTP findings.
+
+The scenario corpus and deterministic evaluation package are under
+`tests/agent-evaluation/`. Every scenario has a positive and a negative
+structured assessment, and an adversarial suite covers negation, quotation,
+conditionality, contradiction, keyword stuffing, invented evidence, unsafe
+remediation and ownership promotion. Deterministic evaluation is Level B
+structural checking. Free text and unresolved semantic ambiguity produce
+`REQUIRES_SEMANTIC_REVIEW`; actual model-driven Agent execution is
+`NOT_VERIFIED` unless it genuinely runs offline.
+
+The durable IMS acceptance-debt inventory is
+[docs/IMS-ACCEPTANCE-DEBT.md](docs/IMS-ACCEPTANCE-DEBT.md), and the capability
+inventory is [docs/IMS-CAPABILITY-REBASELINE.md](docs/IMS-CAPABILITY-REBASELINE.md).
 
 The workflow also publishes per-call and per-branch diagnostics. A capture-wide media
 result is never substituted for an individual call's evidence coverage: each attempt

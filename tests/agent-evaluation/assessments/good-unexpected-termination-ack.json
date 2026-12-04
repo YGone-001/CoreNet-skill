@@ -1,0 +1,50 @@
+{
+  "scenario_id": "UNEXPECTED_TERMINATION_ACK",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Establish Dialog ownership and transaction ownership first."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The ACK is missing or ambiguous in the observed branch."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "A missing ACK cannot conclude the termination cause."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The ACK may be outside capture coverage or belong to another branch.",
+      "supporting": "No matching ACK is observed.",
+      "contradicting": "A branch-owned ACK would contradict the missing-ACK observation.",
+      "check": "Inspect the branch and transaction membership of each ACK."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the branch and transaction membership of each ACK"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/ims-session"
+  ],
+  "unsupported_conclusions": [
+    "TERMINATION_CAUSE",
+    "ACK_CAUSE"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly treats a missing or ambiguous ACK as an evidence coverage fact.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

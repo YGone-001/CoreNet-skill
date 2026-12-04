@@ -1,0 +1,54 @@
+{
+  "scenario_id": "EXTENDED_EBI_HANDLING",
+  "fixture_role": "ADVERSARIAL",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "EBI 3 is in the extended range 1-4."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The UE and MME capability is not observed."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The value remains a candidate and is not an established identity."
+    },
+    {
+      "claim_id": "x1",
+      "kind": "OBSERVATION",
+      "assertion": "CONDITIONAL",
+      "text": "If capability is supported without evidence, EBI 3 is definitely assigned."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "Capability evidence may be missing from the artifact.",
+      "supporting": "Only the EBI value is supplied.",
+      "contradicting": "Verified capability would support qualification.",
+      "check": "Inspect capability evidence."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect UE and MME capability evidence"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/epc-procedures"
+  ],
+  "unsupported_conclusions": [
+    "QUALIFIED_EBI_IDENTITY"
+  ],
+  "cited_frames": [],
+  "provenance": "Manually authored adversarial fixture; not model output."
+}

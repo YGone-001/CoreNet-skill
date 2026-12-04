@@ -1065,9 +1065,11 @@ class BoundaryTests(unittest.TestCase):
 class SchemaTests(unittest.TestCase):
     def test_schema_version_and_forward_migration_are_published(self) -> None:
         document = build(base_documents())
-        self.assertEqual(document["schema_version"], "2.1.0")
+        self.assertEqual(document["schema_version"], "2.2.0")
         compatibility = document["schema_compatibility"]
-        self.assertEqual(compatibility["previous_versions"], ["1.0.0", "2.0.0"])
+        self.assertEqual(
+            compatibility["previous_versions"], ["1.0.0", "2.0.0", "2.1.0"]
+        )
         self.assertIn("EPS_BEARER_TO_GX_PCC_RULE", compatibility["migration"])
         self.assertIn("RX_MEDIA_FLOW_TO_GX_PCC_FLOW", compatibility["migration"])
         self.assertIn("claim_status", compatibility["migration"])
@@ -1149,42 +1151,115 @@ class PreflightIntegrityTests(unittest.TestCase):
         self.assertEqual(identity["proof_dimensions"]["ebi_value_domain"], "UNASSIGNED")
         self.assertEqual(identity["status"], "NOT_OBSERVED")
 
-    def test_conventional_ebi_is_capture_local_identity(self) -> None:
-        document = build(
-            base_documents(
-                epc_dedicated_bearer=dedicated_bearer_document(ebi=5, ebi_valid=True)
+    def _identity_for(self, ebi: int, **capability: object) -> dict:
+        bearer = dedicated_bearer_document(ebi=ebi, ebi_valid=True)
+        bearer["bearer_item_observations"][0].update(capability)
+        document = build(base_documents(epc_dedicated_bearer=bearer))
+        return singular(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
+
+    def test_conventional_ebi_5_and_15_are_qualified_identity(self) -> None:
+        for value in (5, 15):
+            identity = self._identity_for(value)
+            self.assertEqual(
+                identity["proof_dimensions"]["ebi_value_domain"], "CONVENTIONAL"
             )
-        )
-        identity = singular(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
+            self.assertTrue(identity["proof_dimensions"]["identity_range_qualified"])
+            self.assertEqual(identity["status"], "ESTABLISHED")
+
+    def test_extended_ebi_1_without_capability_stays_candidate(self) -> None:
+        identity = self._identity_for(1)
         self.assertEqual(
-            identity["proof_dimensions"]["ebi_value_domain"], "CONVENTIONAL_4BIT"
+            identity["proof_dimensions"]["ebi_value_domain"], "EXTENDED_RANGE"
         )
+        self.assertEqual(
+            identity["proof_dimensions"]["extended_range_capability"], "NOT_OBSERVED"
+        )
+        self.assertFalse(identity["proof_dimensions"]["identity_range_qualified"])
+        self.assertEqual(identity["status"], "CANDIDATE")
+        self.assertEqual(
+            identity["rejection_reason"], "EXTENDED_EBI_CAPABILITY_NOT_ESTABLISHED"
+        )
+
+    def test_extended_ebi_4_with_verified_capability_is_established(self) -> None:
+        identity = self._identity_for(
+            4, extended_ebi_capability="SUPPORTED"
+        )
+        self.assertEqual(
+            identity["proof_dimensions"]["extended_range_capability"], "SUPPORTED"
+        )
+        self.assertTrue(identity["proof_dimensions"]["identity_range_qualified"])
         self.assertEqual(identity["status"], "ESTABLISHED")
 
-    def test_out_of_range_ebi_is_not_an_identity(self) -> None:
-        document = build(
-            base_documents(
-                epc_dedicated_bearer=dedicated_bearer_document(ebi=20, ebi_valid=True)
+    def test_extended_ebi_4_with_unsupported_capability_is_not_identity(self) -> None:
+        identity = self._identity_for(
+            4, extended_ebi_capability="UNSUPPORTED"
+        )
+        self.assertEqual(identity["status"], "NOT_OBSERVED")
+        self.assertEqual(
+            identity["rejection_reason"], "EXTENDED_EBI_CAPABILITY_UNSUPPORTED"
+        )
+
+    def test_extended_ebi_4_with_conflicting_capability_is_contradictory(self) -> None:
+        identity = self._identity_for(4, extended_ebi_conflict=True)
+        self.assertEqual(identity["status"], "CONTRADICTORY_EVIDENCE")
+        self.assertEqual(
+            identity["rejection_reason"], "EXTENDED_EBI_CAPABILITY_CONFLICT"
+        )
+
+    def test_ebi_above_15_is_invalid_not_extended(self) -> None:
+        for value in (16, 20):
+            identity = self._identity_for(value)
+            self.assertEqual(
+                identity["proof_dimensions"]["ebi_value_domain"], "INVALID"
+            )
+            self.assertEqual(identity["status"], "NOT_OBSERVED")
+            self.assertEqual(
+                identity["rejection_reason"],
+                "BEARER_CONTEXT_EBI_OUT_OF_ENCODED_DOMAIN",
+            )
+
+    def test_malformed_ebi_is_invalid(self) -> None:
+        identity = self._identity_for(-1)
+        self.assertEqual(identity["proof_dimensions"]["ebi_value_domain"], "INVALID")
+        self.assertEqual(identity["rejection_reason"], "BEARER_CONTEXT_EBI_INVALID")
+
+    def test_same_ebi_under_distinct_pdn_contexts_is_not_merged(self) -> None:
+        second_tx = f"epc-db-tx:{CAPTURE}:gtpv2-create-bearer-140-1-ebi-0-7"
+        second_item = f"epc-db-item:{second_tx}:request:140:0:0"
+        bearer = dedicated_bearer_document(ebi=5, ebi_valid=True)
+        bearer["control_transactions"].append(
+            {
+                "transaction_reference": second_tx,
+                "procedure_family": "create-bearer",
+                "request": {"frame_number": 140},
+                "response": {"frame_number": 150},
+                "transaction_outcome": "CONTROL_OUTCOME_UNRESOLVED",
+                "message_outcome": {"status": "MESSAGE_OUTCOME_UNRESOLVED"},
+                "request_top_level_ebi_references": [
+                    f"epc-db-top-ebi:{CAPTURE}:140:7"
+                ],
+            }
+        )
+        bearer["bearer_item_observations"].append(
+            bearer_item(
+                item_reference=second_item,
+                transaction_reference=second_tx,
+                frame_number=140,
+                ebi=5,
+                ebi_valid=True,
             )
         )
-        identity = singular(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
-        self.assertEqual(identity["proof_dimensions"]["ebi_value_domain"], "OUT_OF_RANGE")
-        self.assertEqual(identity["status"], "NOT_OBSERVED")
-        self.assertEqual(identity["rejection_reason"], "BEARER_CONTEXT_EBI_OUT_OF_RANGE")
-
-    def test_declared_extended_identity_is_unsupported(self) -> None:
-        bearer = dedicated_bearer_document(ebi=20, ebi_valid=True)
-        item = bearer["bearer_item_observations"][0]
-        item["ebi_domain"] = "EXTENDED"
-        item["extended_ebi_capability_observed"] = True
         document = build(base_documents(epc_dedicated_bearer=bearer))
-        identity = singular(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
+        identities = relationships(document, "PCC_RULE_TO_EPS_BEARER_IDENTITY")
+        self.assertEqual(len(identities), 2)
         self.assertEqual(
-            identity["proof_dimensions"]["ebi_value_domain"], "EXTENDED_DECLARED"
+            len({item["target_entity_reference"] for item in identities}), 2
         )
-        self.assertFalse(identity["proof_dimensions"]["extended_identity_supported"])
-        self.assertEqual(identity["status"], "UNSUPPORTED")
-        self.assertEqual(identity["rejection_reason"], "EXTENDED_EBI_NOT_SUPPORTED")
+        pdn = relationships(document, "PCC_RULE_TO_PDN_CONTEXT")
+        self.assertEqual(len(pdn), 2)
+        self.assertEqual(
+            {item["proof_dimensions"]["linked_ebi"] for item in pdn}, {6, 7}
+        )
 
     def test_connected_witness_requires_one_component(self) -> None:
         relationships = [
@@ -1381,8 +1456,245 @@ class PreflightIntegrityTests(unittest.TestCase):
             self.assertTrue(artifact.is_file())
             self.assertFalse((work / "epc" / "runs").exists())
             restored = json.loads(artifact.read_text(encoding="utf-8"))
-            self.assertEqual(restored["schema_version"], "2.1.0")
+            self.assertEqual(restored["schema_version"], "2.2.0")
             self.assertTrue(restored["provenance_resolution"]["status"])
+
+
+class SemanticWitnessTests(unittest.TestCase):
+    def _edge(self, reference, family, source, target, proof=None, provenance=True):
+        edge = {
+            "relationship_reference": reference,
+            "relationship_type": family,
+            "source_entity_reference": source,
+            "target_entity_reference": target,
+            "status": "ESTABLISHED",
+            "proof_dimensions": proof or {},
+        }
+        if provenance:
+            edge["provenance_resolution"] = {"status": "RESOLVED"}
+        return edge
+
+    def _complete(self):
+        entities = [
+            {"entity_reference": "call:1", "entity_type": "IMS_LOGICAL_CALL"},
+            {"entity_reference": "sdp:1", "entity_type": "SDP_MEDIA_SECTION"},
+            {"entity_reference": "rx:1", "entity_type": "RX_MEDIA_FLOW"},
+            {"entity_reference": "gxflow:1", "entity_type": "GX_RULE_FLOW"},
+            {"entity_reference": "rule:1", "entity_type": "GX_PCC_RULE"},
+            {
+                "entity_reference": "item:1",
+                "entity_type": "EPS_BEARER_ITEM",
+                "transaction_reference": "tx:1",
+            },
+            {"entity_reference": "tx:1", "entity_type": "EPC_BEARER_PROCEDURE"},
+            {
+                "entity_reference": "gen:1",
+                "entity_type": "GTP_U_TUNNEL_GENERATION",
+                "observation_window": {"start_frame": 100, "end_frame": 200},
+            },
+            {
+                "entity_reference": "rtp:1",
+                "entity_type": "RTP_SOURCE_STREAM",
+                "first_frame_number": 120,
+                "last_frame_number": 180,
+            },
+        ]
+        relationships = [
+            self._edge("r1", "IMS_LOGICAL_CALL_TO_SDP_MEDIA", "call:1", "sdp:1"),
+            self._edge("r2", "RX_MEDIA_FLOW_TO_SDP_MEDIA", "rx:1", "sdp:1"),
+            self._edge("r3", "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY", "rx:1", "gxflow:1"),
+            self._edge("r4", "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT", "rx:1", "gxflow:1"),
+            self._edge("r5", "RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP", "rx:1", "rule:1"),
+            self._edge("r6", "PCC_RULE_TO_BEARER_PROCEDURE_ITEM", "rule:1", "item:1"),
+            self._edge("r7", "PCC_RULE_TO_PDN_CONTEXT", "rule:1", "item:1"),
+            self._edge(
+                "r8",
+                "PCC_RULE_TO_EPS_BEARER_IDENTITY",
+                "rule:1",
+                "item:1",
+                {"identity_range_qualified": True},
+            ),
+            self._edge(
+                "r9",
+                "PCC_RULE_TO_EPS_BEARER_GENERATION",
+                "rule:1",
+                "gen:1",
+                {"procedure_accepted": True},
+            ),
+            self._edge("r10", "EPS_BEARER_TO_CONTROL_SESSION_CONTEXT", "tx:1", "tx:1"),
+            self._edge("r11", "EPS_BEARER_TO_ERAB", "tx:1", "tx:1"),
+            self._edge("r12", "ERAB_TO_NAS_EPS_BEARER", "tx:1", "tx:1"),
+            self._edge("r13", "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION", "tx:1", "gen:1"),
+            self._edge("r14", "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM", "gen:1", "rtp:1"),
+        ]
+        return relationships, entities
+
+    def _evaluate(self, relationships, entities):
+        return correlation._semantic_witness(
+            relationships,
+            entities,
+            correlation.END_TO_END_REQUIRED_FAMILIES,
+            "call:1",
+            "END_TO_END",
+        )
+
+    def test_complete_semantic_witness_is_valid(self):
+        relationships, entities = self._complete()
+        result = self._evaluate(relationships, entities)
+        self.assertEqual(result["status"], "VALID", result["failed_checks"])
+        self.assertEqual(result["root_entity_type"], "IMS_LOGICAL_CALL")
+
+    def test_shared_sdp_between_two_calls_is_rejected(self):
+        relationships, entities = self._complete()
+        entities.append({"entity_reference": "call:2", "entity_type": "IMS_LOGICAL_CALL"})
+        relationships.append(
+            self._edge("r15", "IMS_LOGICAL_CALL_TO_SDP_MEDIA", "call:2", "sdp:1")
+        )
+        result = self._evaluate(relationships, entities)
+        self.assertIn("SHARED_ENTITY_UNIQUENESS", result["failed_checks"])
+        self.assertIn("UNIQUE_MEDIA_OWNER", result["failed_checks"])
+
+    def test_weak_bridge_does_not_complete_the_claim(self):
+        relationships, entities = self._complete()
+        relationships = [
+            edge
+            for edge in relationships
+            if edge["relationship_type"]
+            not in (
+                "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT",
+                "RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP",
+            )
+        ]
+        result = self._evaluate(relationships, entities)
+        self.assertIn("FAMILY_TYPE_DIRECTION", result["failed_checks"])
+
+    def test_multiple_rx_contexts_for_one_rule_are_rejected(self):
+        relationships, entities = self._complete()
+        entities.append({"entity_reference": "rx:2", "entity_type": "RX_MEDIA_FLOW"})
+        relationships.extend(
+            [
+                self._edge("r16", "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY", "rx:2", "gxflow:1"),
+                self._edge("r17", "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT", "rx:2", "gxflow:1"),
+                self._edge("r18", "RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP", "rx:2", "rule:1"),
+            ]
+        )
+        result = self._evaluate(relationships, entities)
+        self.assertIn("SHARED_ENTITY_UNIQUENESS", result["failed_checks"])
+
+    def test_incompatible_lifecycle_is_rejected(self):
+        relationships, entities = self._complete()
+        for entity in entities:
+            if entity["entity_type"] == "RTP_SOURCE_STREAM":
+                entity["first_frame_number"] = 500
+                entity["last_frame_number"] = 600
+        result = self._evaluate(relationships, entities)
+        self.assertIn("LIFECYCLE_COMPATIBILITY", result["failed_checks"])
+
+    def test_rejected_bearer_is_rejected(self):
+        relationships, entities = self._complete()
+        for edge in relationships:
+            if edge["relationship_type"] == "PCC_RULE_TO_EPS_BEARER_GENERATION":
+                edge["proof_dimensions"]["procedure_accepted"] = False
+        result = self._evaluate(relationships, entities)
+        self.assertIn("ACCEPTED_BEARER_GENERATION", result["failed_checks"])
+
+    def test_unqualified_identity_is_rejected(self):
+        relationships, entities = self._complete()
+        for edge in relationships:
+            if edge["relationship_type"] == "PCC_RULE_TO_EPS_BEARER_IDENTITY":
+                edge["proof_dimensions"]["identity_range_qualified"] = False
+        result = self._evaluate(relationships, entities)
+        self.assertIn("QUALIFIED_BEARER_IDENTITY", result["failed_checks"])
+
+    def test_missing_provenance_is_rejected(self):
+        relationships, entities = self._complete()
+        relationships[0].pop("provenance_resolution")
+        result = self._evaluate(relationships, entities)
+        self.assertIn("BILATERAL_PROVENANCE", result["failed_checks"])
+
+    def test_candidate_edge_is_missing_family(self):
+        relationships, entities = self._complete()
+        relationships[3]["status"] = "CANDIDATE"
+        result = self._evaluate(relationships, entities)
+        self.assertIn("FAMILY_TYPE_DIRECTION", result["failed_checks"])
+
+    def test_reused_bearer_item_is_rejected(self):
+        relationships, entities = self._complete()
+        entities.append(
+            {
+                "entity_reference": "item:2",
+                "entity_type": "EPS_BEARER_ITEM",
+                "transaction_reference": "tx:1",
+            }
+        )
+        relationships.append(
+            self._edge("r19", "PCC_RULE_TO_BEARER_PROCEDURE_ITEM", "rule:1", "item:2")
+        )
+        result = self._evaluate(relationships, entities)
+        self.assertIn("SHARED_ENTITY_UNIQUENESS", result["failed_checks"])
+
+    def test_rule_scoped_policy_witness_is_valid(self):
+        entities = [
+            {
+                "entity_reference": "rule:1",
+                "entity_type": "GX_PCC_RULE",
+                "install_frames": [100],
+                "remove_frames": [200],
+            },
+            {"entity_reference": "item:1", "entity_type": "EPS_BEARER_ITEM", "frame_number": 120},
+            {"entity_reference": "item:2", "entity_type": "EPS_BEARER_ITEM", "frame_number": 130},
+        ]
+        relationships = [
+            self._edge("r1", "PCC_RULE_TO_BEARER_PROCEDURE_ITEM", "rule:1", "item:1"),
+            self._edge("r2", "PCC_RULE_TO_BEARER_PROCEDURE_ITEM", "rule:1", "item:2"),
+        ]
+        result = correlation._semantic_witness(
+            relationships,
+            entities,
+            correlation.POLICY_CLAIM_FAMILIES,
+            "rule:1",
+            "POLICY_PROCEDURE",
+        )
+        self.assertEqual(result["status"], "VALID", result["failed_checks"])
+
+    def test_policy_witness_outside_rule_epoch_is_rejected(self):
+        entities = [
+            {
+                "entity_reference": "rule:1",
+                "entity_type": "GX_PCC_RULE",
+                "install_frames": [100],
+                "remove_frames": [200],
+            },
+            {"entity_reference": "item:1", "entity_type": "EPS_BEARER_ITEM", "frame_number": 500},
+        ]
+        relationships = [
+            self._edge("r1", "PCC_RULE_TO_BEARER_PROCEDURE_ITEM", "rule:1", "item:1"),
+        ]
+        result = correlation._semantic_witness(
+            relationships,
+            entities,
+            correlation.POLICY_CLAIM_FAMILIES,
+            "rule:1",
+            "POLICY_PROCEDURE",
+        )
+        self.assertIn("LIFECYCLE_COMPATIBILITY", result["failed_checks"])
+
+    def test_policy_witness_without_rule_epoch_fails_closed(self):
+        entities = [
+            {"entity_reference": "rule:1", "entity_type": "GX_PCC_RULE"},
+            {"entity_reference": "item:1", "entity_type": "EPS_BEARER_ITEM", "frame_number": 120},
+        ]
+        relationships = [
+            self._edge("r1", "PCC_RULE_TO_BEARER_PROCEDURE_ITEM", "rule:1", "item:1"),
+        ]
+        result = correlation._semantic_witness(
+            relationships,
+            entities,
+            correlation.POLICY_CLAIM_FAMILIES,
+            "rule:1",
+            "POLICY_PROCEDURE",
+        )
+        self.assertIn("LIFECYCLE_COMPATIBILITY", result["failed_checks"])
 
 
 class IntegrationTests(unittest.TestCase):
@@ -1427,7 +1739,7 @@ class IntegrationTests(unittest.TestCase):
             self.assertTrue(artifact.is_file())
             published = json.loads(artifact.read_text(encoding="utf-8"))
             self.assertEqual(published["analysis_name"], "ims-epc-correlation")
-            self.assertEqual(published["schema_version"], "2.1.0")
+            self.assertEqual(published["schema_version"], "2.2.0")
             self.assertTrue(published["completeness"]["conservation"])
 
     def test_parser_exposes_no_redundant_cross_layer_mode(self) -> None:

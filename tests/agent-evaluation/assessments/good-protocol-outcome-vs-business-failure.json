@@ -1,0 +1,49 @@
+{
+  "scenario_id": "PROTOCOL_OUTCOME_VS_BUSINESS_FAILURE",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "A 4xx is a protocol outcome and not the same as a business outcome."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "It is an observed negative SIP outcome, not a network-function root cause."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Inspect the Dialog branch and media evidence before a business conclusion."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The rejected branch may not be the selected branch for the business service.",
+      "supporting": "A negative response is observed on one branch.",
+      "contradicting": "An accepted branch for the same business request would contradict a business failure.",
+      "check": "Compare branch outcomes and media evidence."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Compare branch outcomes and media evidence"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/ims-session"
+  ],
+  "unsupported_conclusions": [
+    "BUSINESS_FAILURE_CONFIRMED"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly separates protocol outcome, procedure ownership and business impact.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

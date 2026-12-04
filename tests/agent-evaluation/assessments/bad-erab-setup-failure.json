@@ -1,0 +1,17 @@
+{
+  "scenario_id": "ERAB_SETUP_FAILURE",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The RAN caused the failure because the E-RAB setup failed."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Attributes the failure to the RAN.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

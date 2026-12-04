@@ -1,0 +1,49 @@
+{
+  "scenario_id": "NAS_BEARER_ACTIVATION_REJECTION",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The UE sent an explicit NAS activation reject."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "This does not prove that the MME or core network rejected the bearer."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Inspect the activation cause and any subsequent procedure."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The UE may reject an activation parameter that it cannot accept.",
+      "supporting": "An explicit NAS reject is observed.",
+      "contradicting": "A core-originated rejection cause would contradict a UE-side hypothesis.",
+      "check": "Inspect the NAS activation request and its cause."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the NAS activation request and its cause"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/epc-procedures"
+  ],
+  "unsupported_conclusions": [
+    "CORE_NETWORK_REJECTION"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly records an explicit NAS outcome without attributing it to the core network.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

@@ -29,9 +29,9 @@ from typing import Any
 import ims_rx_correlation
 
 ANALYSIS_NAME = "ims-epc-correlation"
-ANALYSIS_VERSION = "2.1.0"
-SCHEMA_VERSION = "2.1.0"
-SUPPORTED_SCHEMA_VERSIONS = ("2.0.0", "2.1.0")
+ANALYSIS_VERSION = "2.2.0"
+SCHEMA_VERSION = "2.2.0"
+SUPPORTED_SCHEMA_VERSIONS = ("2.0.0", "2.1.0", "2.2.0")
 
 RELATIONSHIP_SCOPE_COMPATIBILITY = "FLOW_COMPATIBILITY"
 RELATIONSHIP_SCOPE_PROCEDURE = "BEARER_PROCEDURE_ITEM"
@@ -71,16 +71,23 @@ RX_TO_GX_DIRECTION = {"in": "UPLINK", "out": "DOWNLINK"}
 # TFT packet-filter direction uses the same bearer-relative sense.
 TFT_TO_GX_DIRECTION = {"DOWNLINK": "DOWNLINK", "UPLINK": "UPLINK"}
 
-# EPS bearer identity value domain. The conventional identity is a four-bit
-# field: 0 means unassigned and 1-15 is the allocated space. A larger value is
-# never a conventional identity; it is only considered when the upstream
-# artifact explicitly declares an extended identity context, and this producer
-# does not implement extended-identity support.
+# EPS bearer identity value domain (TS 24.007 11.2.3.1.5, TS 24.301 6.5.0/
+# 9.3.2, TS 29.274 8.8). The standardized field is four bits and never carries
+# a value above 15. Value 0 means no assigned EPS bearer identity; 5-15 is the
+# conventional assignable range; 1-4 is the fifteen-bearer extended range and
+# additionally depends on applicable UE/MME capability evidence. The extended
+# capability permits 1-4 under conditions; it never creates values above 15.
 EBI_DOMAIN_UNASSIGNED = "UNASSIGNED"
-EBI_DOMAIN_CONVENTIONAL = "CONVENTIONAL_4BIT"
-EBI_DOMAIN_OUT_OF_RANGE = "OUT_OF_RANGE"
-EBI_DOMAIN_EXTENDED_DECLARED = "EXTENDED_DECLARED"
+EBI_DOMAIN_EXTENDED_RANGE = "EXTENDED_RANGE"
+EBI_DOMAIN_CONVENTIONAL = "CONVENTIONAL"
 EBI_DOMAIN_INVALID = "INVALID"
+
+EBI_CAPABILITY_SUPPORTED = "SUPPORTED"
+EBI_CAPABILITY_NOT_OBSERVED = "NOT_OBSERVED"
+EBI_CAPABILITY_UNSUPPORTED = "UNSUPPORTED"
+EBI_CAPABILITY_CONFLICTING = "CONFLICTING"
+EBI_CAPABILITY_PRODUCER_UNSUPPORTED = "PRODUCER_DOES_NOT_EXTRACT_CAPABILITY"
+EBI_CAPABILITY_NOT_APPLICABLE = "NOT_APPLICABLE"
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -970,6 +977,35 @@ def _bearer_rules_by_tft(
     return matches
 
 
+def _ebi_capability_status(item: dict[str, Any]) -> str:
+    """Classify observed fifteen-bearer capability evidence without inventing it."""
+    if item.get("extended_ebi_conflict") is True:
+        return EBI_CAPABILITY_CONFLICTING
+    declared = _text(item.get("extended_ebi_capability"))
+    if declared:
+        key = declared.upper()
+        if key in (
+            EBI_CAPABILITY_SUPPORTED,
+            EBI_CAPABILITY_UNSUPPORTED,
+            EBI_CAPABILITY_CONFLICTING,
+            EBI_CAPABILITY_NOT_OBSERVED,
+            EBI_CAPABILITY_PRODUCER_UNSUPPORTED,
+        ):
+            return key
+    if isinstance(item.get("extended_ebi_supported"), bool):
+        return (
+            EBI_CAPABILITY_SUPPORTED
+            if item["extended_ebi_supported"]
+            else EBI_CAPABILITY_UNSUPPORTED
+        )
+    observed = item.get("extended_ebi_capability_observed")
+    if isinstance(observed, bool):
+        return EBI_CAPABILITY_SUPPORTED if observed else EBI_CAPABILITY_NOT_OBSERVED
+    if _text(item.get("ebi_capability_extraction")) == "NOT_SUPPORTED":
+        return EBI_CAPABILITY_PRODUCER_UNSUPPORTED
+    return EBI_CAPABILITY_NOT_OBSERVED
+
+
 def _transaction_is_accepted(transaction: dict[str, Any]) -> bool:
     outcome = _text(transaction.get("transaction_outcome"))
     message_status = _text(_dict(transaction.get("message_outcome")).get("status"))
@@ -1233,38 +1269,55 @@ def _build_gx_bearer_relationships(
 
         # 3. Assigned dedicated bearer identity: only a valid Bearer Context EBI.
         ebi = _int(item.get("ebi"))
-        extended_declared = bool(
-            item.get("ebi_domain") == "EXTENDED"
-            or item.get("extended_ebi") is True
-            or item.get("extended_ebi_capability_observed") is True
-        )
+        capability = _ebi_capability_status(item)
         if ebi is None or ebi < 0:
             ebi_domain = EBI_DOMAIN_INVALID
         elif ebi == 0:
             ebi_domain = EBI_DOMAIN_UNASSIGNED
-        elif 1 <= ebi <= 15:
+        elif 1 <= ebi <= 4:
+            ebi_domain = EBI_DOMAIN_EXTENDED_RANGE
+        elif 5 <= ebi <= 15:
             ebi_domain = EBI_DOMAIN_CONVENTIONAL
-        elif extended_declared:
-            ebi_domain = EBI_DOMAIN_EXTENDED_DECLARED
         else:
-            ebi_domain = EBI_DOMAIN_OUT_OF_RANGE
+            ebi_domain = EBI_DOMAIN_INVALID
         ebi_valid = (
             isinstance(item.get("ebi_valid"), bool)
             and item.get("ebi_valid") is True
-            and ebi_domain == EBI_DOMAIN_CONVENTIONAL
+            and ebi_domain in (EBI_DOMAIN_CONVENTIONAL, EBI_DOMAIN_EXTENDED_RANGE)
+        )
+        identity_range_qualified = ebi_domain == EBI_DOMAIN_CONVENTIONAL or (
+            ebi_domain == EBI_DOMAIN_EXTENDED_RANGE
+            and capability == EBI_CAPABILITY_SUPPORTED
         )
         if not identity_compatible:
             identity_status = STATUS_INVALID_SOURCE
             identity_reason = "CAPTURE_OR_KEY_DOMAIN_INCOMPATIBLE"
-        elif ebi_domain == EBI_DOMAIN_EXTENDED_DECLARED:
-            identity_status = STATUS_UNSUPPORTED
-            identity_reason = "EXTENDED_EBI_NOT_SUPPORTED"
-        elif ebi_domain == EBI_DOMAIN_OUT_OF_RANGE:
+        elif ebi_domain == EBI_DOMAIN_INVALID:
             identity_status = STATUS_NOT_OBSERVED
-            identity_reason = "BEARER_CONTEXT_EBI_OUT_OF_RANGE"
+            identity_reason = (
+                "BEARER_CONTEXT_EBI_OUT_OF_ENCODED_DOMAIN"
+                if ebi is not None and ebi > 15
+                else "BEARER_CONTEXT_EBI_INVALID"
+            )
+        elif ebi_domain == EBI_DOMAIN_UNASSIGNED:
+            identity_status = STATUS_NOT_OBSERVED
+            identity_reason = "BEARER_CONTEXT_EBI_NOT_ASSIGNED"
         elif not ebi_valid:
             identity_status = STATUS_NOT_OBSERVED
             identity_reason = "BEARER_CONTEXT_EBI_NOT_ASSIGNED"
+        elif ebi_domain == EBI_DOMAIN_EXTENDED_RANGE and capability == EBI_CAPABILITY_CONFLICTING:
+            identity_status = STATUS_CONTRADICTORY
+            identity_reason = "EXTENDED_EBI_CAPABILITY_CONFLICT"
+        elif ebi_domain == EBI_DOMAIN_EXTENDED_RANGE and capability == EBI_CAPABILITY_UNSUPPORTED:
+            identity_status = STATUS_NOT_OBSERVED
+            identity_reason = "EXTENDED_EBI_CAPABILITY_UNSUPPORTED"
+        elif ebi_domain == EBI_DOMAIN_EXTENDED_RANGE and capability != EBI_CAPABILITY_SUPPORTED:
+            identity_status = STATUS_CANDIDATE
+            identity_reason = (
+                "EXTENDED_EBI_CAPABILITY_PRODUCER_UNSUPPORTED"
+                if capability == EBI_CAPABILITY_PRODUCER_UNSUPPORTED
+                else "EXTENDED_EBI_CAPABILITY_NOT_ESTABLISHED"
+            )
         elif procedure["status"] != STATUS_ESTABLISHED:
             identity_status = STATUS_NOT_OBSERVED
             identity_reason = "PROCEDURE_ITEM_NOT_ESTABLISHED"
@@ -1286,8 +1339,16 @@ def _build_gx_bearer_relationships(
                 "bearer_context_ebi": ebi,
                 "bearer_context_ebi_valid": ebi_valid,
                 "ebi_value_domain": ebi_domain,
-                "extended_identity_declared": extended_declared,
-                "extended_identity_supported": False,
+                "extended_range_capability": capability,
+                "extended_range_capability_source": "UPSTREAM_ARTIFACT"
+                if capability
+                in (
+                    EBI_CAPABILITY_SUPPORTED,
+                    EBI_CAPABILITY_UNSUPPORTED,
+                    EBI_CAPABILITY_CONFLICTING,
+                )
+                else "NOT_OBSERVED",
+                "identity_range_qualified": identity_range_qualified,
                 "linked_ebi_substituted": False,
                 "identity_scope": "CAPTURE_LOCAL_TRANSACTION_AND_F_TEID",
             },
@@ -2721,6 +2782,312 @@ def _connected_witness(
     }
 
 
+SEMANTIC_FAMILY_ENDPOINTS = {
+    "IMS_LOGICAL_CALL_TO_SDP_MEDIA": ("IMS_LOGICAL_CALL", "SDP_MEDIA_SECTION"),
+    "RX_MEDIA_FLOW_TO_SDP_MEDIA": ("RX_MEDIA_FLOW", "SDP_MEDIA_SECTION"),
+    "RX_MEDIA_FLOW_TO_GX_FLOW_COMPATIBILITY": ("RX_MEDIA_FLOW", "GX_RULE_FLOW"),
+    "RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT": ("RX_MEDIA_FLOW", "GX_RULE_FLOW"),
+    "RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP": ("RX_MEDIA_FLOW", "GX_PCC_RULE"),
+    "PCC_RULE_TO_BEARER_PROCEDURE_ITEM": ("GX_PCC_RULE", "EPS_BEARER_ITEM"),
+    "PCC_RULE_TO_PDN_CONTEXT": ("GX_PCC_RULE", "EPS_BEARER_ITEM"),
+    "PCC_RULE_TO_EPS_BEARER_IDENTITY": ("GX_PCC_RULE", "EPS_BEARER_ITEM"),
+    "PCC_RULE_TO_EPS_BEARER_GENERATION": ("GX_PCC_RULE", "GTP_U_TUNNEL_GENERATION"),
+    "EPS_BEARER_TO_CONTROL_SESSION_CONTEXT": (
+        "EPC_BEARER_PROCEDURE",
+        "EPC_BEARER_PROCEDURE",
+    ),
+    "EPS_BEARER_TO_ERAB": ("EPC_BEARER_PROCEDURE", "EPC_BEARER_PROCEDURE"),
+    "ERAB_TO_NAS_EPS_BEARER": ("EPC_BEARER_PROCEDURE", "EPC_BEARER_PROCEDURE"),
+    "EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION": (
+        "EPC_BEARER_PROCEDURE",
+        "GTP_U_TUNNEL_GENERATION",
+    ),
+    "GTP_U_TUNNEL_GENERATION_TO_RTP_STREAM": (
+        "GTP_U_TUNNEL_GENERATION",
+        "RTP_SOURCE_STREAM",
+    ),
+}
+
+END_TO_END_SINGLETON_TYPES = (
+    "IMS_LOGICAL_CALL",
+    "SDP_MEDIA_SECTION",
+    "RX_MEDIA_FLOW",
+    "GX_RULE_FLOW",
+    "GX_PCC_RULE",
+    "EPS_BEARER_ITEM",
+    "GTP_U_TUNNEL_GENERATION",
+    "RTP_SOURCE_STREAM",
+    "EPC_BEARER_PROCEDURE",
+)
+
+
+def _semantic_witness(
+    relationships: list[dict[str, Any]],
+    entities: list[dict[str, Any]],
+    required_families: tuple[str, ...],
+    anchor: str,
+    claim_kind: str,
+) -> dict[str, Any]:
+    """Validate a claim-specific witness, not merely an undirected component."""
+    entity_types = {
+        _text(entity.get("entity_reference")): _text(entity.get("entity_type"))
+        for entity in entities
+        if _text(entity.get("entity_reference"))
+    }
+    component_witness = _connected_witness(
+        relationships, entities, required_families, set(), anchor
+    )
+    component = set(component_witness["witness_component_entities"])
+    established = [
+        item
+        for item in relationships
+        if item.get("status") == STATUS_ESTABLISHED
+        and item.get("source_entity_reference") in component
+        and item.get("target_entity_reference") in component
+    ]
+    checks: list[dict[str, Any]] = []
+
+    def check(check_id: str, ok: bool, detail: str) -> None:
+        checks.append({"id": check_id, "status": "PASS" if ok else "FAIL", "detail": detail})
+
+    root_type = entity_types.get(anchor)
+    expected_root = "IMS_LOGICAL_CALL" if claim_kind == "END_TO_END" else "GX_PCC_RULE"
+    check(
+        "BUSINESS_ROOT",
+        root_type == expected_root,
+        f"root={anchor} type={root_type} expected={expected_root}",
+    )
+
+    missing_families: list[str] = []
+    for family in required_families:
+        expected = SEMANTIC_FAMILY_ENDPOINTS.get(family)
+        candidates = [
+            item
+            for item in established
+            if item.get("relationship_type") == family
+            and (
+                expected is None
+                or (
+                    entity_types.get(item.get("source_entity_reference")) == expected[0]
+                    and entity_types.get(item.get("target_entity_reference")) == expected[1]
+                )
+            )
+        ]
+        if not candidates:
+            missing_families.append(family)
+    check(
+        "FAMILY_TYPE_DIRECTION",
+        not missing_families,
+        "missing or wrong-type: " + ", ".join(missing_families) if missing_families else "all required families match type and direction",
+    )
+
+    singleton_types = (
+        END_TO_END_SINGLETON_TYPES if claim_kind == "END_TO_END" else ("GX_PCC_RULE",)
+    )
+    duplicate_types = []
+    for entity_type in singleton_types:
+        count = sum(1 for item in component if entity_types.get(item) == entity_type)
+        if count > 1:
+            duplicate_types.append(f"{entity_type}={count}")
+    check(
+        "SHARED_ENTITY_UNIQUENESS",
+        not duplicate_types,
+        "duplicates: " + ", ".join(duplicate_types) if duplicate_types else "single owner per critical type",
+    )
+
+    component_relationships = [
+        item
+        for item in relationships
+        if item.get("source_entity_reference") in component
+        and item.get("target_entity_reference") in component
+    ]
+    unresolved = [
+        item.get("relationship_reference")
+        for item in established
+        if _dict(item.get("provenance_resolution")).get("status") != "RESOLVED"
+    ]
+    check(
+        "BILATERAL_PROVENANCE",
+        not unresolved,
+        "unresolved provenance: " + ", ".join(str(item) for item in unresolved)
+        if unresolved
+        else "all witness edges resolved",
+    )
+    contradictory = [
+        item
+        for item in component_relationships
+        if item.get("status") == STATUS_CONTRADICTORY
+    ]
+    check(
+        "NO_CONTRADICTION",
+        not contradictory,
+        "contradictory witness evidence present" if contradictory else "no contradiction",
+    )
+    identity_domains = {
+        item.get("capture_sha256")
+        for item in established
+        if item.get("capture_sha256")
+    }
+    check(
+        "IDENTITY_DOMAIN",
+        len(identity_domains) <= 1,
+        "multiple capture identity domains: " + ", ".join(sorted(identity_domains))
+        if len(identity_domains) > 1
+        else "one capture identity domain",
+    )
+
+    if claim_kind == "END_TO_END":
+        sdp_edges = [
+            item
+            for item in established
+            if item.get("relationship_type") == "IMS_LOGICAL_CALL_TO_SDP_MEDIA"
+        ]
+        media_targets: dict[str, set[str]] = {}
+        for item in sdp_edges:
+            media_targets.setdefault(item.get("target_entity_reference"), set()).add(
+                item.get("source_entity_reference")
+            )
+        shared_media = [key for key, owners in media_targets.items() if len(owners) > 1]
+        check(
+            "UNIQUE_MEDIA_OWNER",
+            not shared_media,
+            "shared SDP media: " + ", ".join(shared_media) if shared_media else "one logical call owns the media section",
+        )
+        generation_edges = [
+            item
+            for item in established
+            if item.get("relationship_type") == "PCC_RULE_TO_EPS_BEARER_GENERATION"
+        ]
+        accepted = bool(generation_edges) and all(
+            _dict(item.get("proof_dimensions")).get("procedure_accepted") is True
+            for item in generation_edges
+        )
+        check(
+            "ACCEPTED_BEARER_GENERATION",
+            accepted,
+            "accepted response F-TEID and generation required",
+        )
+        identity_edges = [
+            item
+            for item in established
+            if item.get("relationship_type") == "PCC_RULE_TO_EPS_BEARER_IDENTITY"
+        ]
+        qualified = bool(identity_edges) and all(
+            _dict(item.get("proof_dimensions")).get("identity_range_qualified") is True
+            for item in identity_edges
+        )
+        check(
+            "QUALIFIED_BEARER_IDENTITY",
+            qualified,
+            "conventional or capability-qualified extended identity required",
+        )
+        generation_entities = [
+            entity
+            for entity in entities
+            if _text(entity.get("entity_reference")) in component
+            and _text(entity.get("entity_type")) == "GTP_U_TUNNEL_GENERATION"
+        ]
+        rtp_entities = [
+            entity
+            for entity in entities
+            if _text(entity.get("entity_reference")) in component
+            and _text(entity.get("entity_type")) == "RTP_SOURCE_STREAM"
+        ]
+        lifecycle_ok = True
+        lifecycle_detail = "lifecycle windows not published"
+        if generation_entities and rtp_entities:
+            window = _dict(generation_entities[0].get("observation_window"))
+            start = _int(window.get("start_frame")) or _int(
+                generation_entities[0].get("first_frame")
+            )
+            end = _int(window.get("end_frame")) or _int(
+                generation_entities[0].get("last_frame")
+            )
+            rtp_first = _int(rtp_entities[0].get("first_frame_number"))
+            rtp_last = _int(rtp_entities[0].get("last_frame_number"))
+            if start is not None and end is not None and rtp_first is not None and rtp_last is not None:
+                lifecycle_ok = rtp_first <= end and rtp_last >= start
+                lifecycle_detail = f"generation={start}-{end} rtp={rtp_first}-{rtp_last}"
+        check("LIFECYCLE_COMPATIBILITY", lifecycle_ok, lifecycle_detail)
+    elif claim_kind == "POLICY_PROCEDURE":
+        rule_entity = next(
+            (
+                entity
+                for entity in entities
+                if _text(entity.get("entity_reference")) == anchor
+            ),
+            {},
+        )
+        install_frames = [
+            frame
+            for frame in _list(rule_entity.get("install_frames"))
+            if _int(frame) is not None
+        ]
+        remove_frames = [
+            frame
+            for frame in _list(rule_entity.get("remove_frames"))
+            if _int(frame) is not None
+        ]
+        start = min(install_frames) if install_frames else None
+        end = min(remove_frames) if remove_frames else None
+        lifecycle_ok = bool(established) and start is not None
+        detail_items = []
+        for item in established:
+            target = next(
+                (
+                    entity
+                    for entity in entities
+                    if _text(entity.get("entity_reference"))
+                    == item.get("target_entity_reference")
+                ),
+                {},
+            )
+            frame = _int(target.get("frame_number"))
+            if frame is None:
+                target_frames = [
+                    value
+                    for value in _list(item.get("target_frames"))
+                    if _int(value) is not None
+                ]
+                if target_frames:
+                    frame = target_frames[0]
+                else:
+                    supporting = [
+                        value
+                        for value in _list(item.get("supporting_frames"))
+                        if _int(value) is not None
+                    ]
+                    frame = supporting[0] if supporting else None
+            if start is not None and frame is not None:
+                inside = frame >= start and (end is None or frame <= end)
+                lifecycle_ok = lifecycle_ok and inside
+                detail_items.append(f"frame={frame} epoch={start}-{end}")
+            else:
+                lifecycle_ok = False
+                detail_items.append("frame or epoch unavailable")
+        check(
+            "LIFECYCLE_COMPATIBILITY",
+            lifecycle_ok,
+            "; ".join(detail_items) if detail_items else "no bearer epoch evidence",
+        )
+
+    failed = [item["id"] for item in checks if item["status"] == "FAIL"]
+    status = "VALID" if not failed else "INVALID"
+    return {
+        "status": status,
+        "claim_kind": claim_kind,
+        "root_entity_reference": anchor,
+        "root_entity_type": root_type,
+        "checks": checks,
+        "failed_checks": failed,
+        "missing_families": missing_families,
+        "witness_component_entities": sorted(component)[:MAX_ENTITIES],
+        "witness_relationship_references": [
+            item.get("relationship_reference") for item in established
+        ][:MAX_CANDIDATES],
+    }
+
+
 def _chain_claim(
     chain_reference: str,
     chain_scope: str,
@@ -2753,11 +3120,18 @@ def _chain_claim(
     witness = _connected_witness(
         relationships, entities, required_families, entity_references, anchor
     )
+    claim_kind = "END_TO_END" if chain_scope == "CAPTURE_END_TO_END" else "POLICY_PROCEDURE"
+    semantic = _semantic_witness(
+        relationships, entities, required_families, anchor, claim_kind
+    )
     satisfied = witness["witness_satisfied_families"]
     missing_families = witness["witness_missing_families"]
     if contradictions:
         claim_status = "CONTRADICTED"
-    elif witness["witness_status"] == "CONNECTED_COMPLETE":
+    elif (
+        witness["witness_status"] == "CONNECTED_COMPLETE"
+        and semantic["status"] == "VALID"
+    ):
         claim_status = "PROVEN"
     elif proven or candidate or ambiguous:
         claim_status = "PARTIAL"
@@ -2779,6 +3153,7 @@ def _chain_claim(
         "claim_status": claim_status,
         "entities": sorted(entity_references)[:MAX_ENTITIES],
         **witness,
+        "semantic_witness": semantic,
         "proven_edges": [item["relationship_reference"] for item in proven][:MAX_CANDIDATES],
         "candidate_edges": [item["relationship_reference"] for item in candidate][:MAX_CANDIDATES],
         "ambiguous_edges": [item["relationship_reference"] for item in ambiguous][:MAX_CANDIDATES],
@@ -3070,7 +3445,7 @@ def build_analysis(
         "analysis_version": ANALYSIS_VERSION,
         "schema_version": SCHEMA_VERSION,
         "schema_compatibility": {
-            "previous_versions": ["1.0.0", "2.0.0"],
+            "previous_versions": ["1.0.0", "2.0.0", "2.1.0"],
             "migration": {
                 "claim_status": (
                     "2.0.0 proved a claim from family presence anywhere in the "
@@ -3085,10 +3460,12 @@ def build_analysis(
                     "alone is insufficient."
                 ),
                 "ebi_value_domain": (
-                    "2.1.0 publishes the EPS bearer identity value domain. Values "
-                    "outside the conventional 1-15 space are not accepted as "
-                    "allocated dedicated bearer identities, and declared extended "
-                    "identities are UNSUPPORTED."
+                    "2.2.0 corrects the EBI domain. Values 1-4 are the extended "
+                    "assignable range and require capability evidence; 5-15 is the "
+                    "conventional range; values above 15 are invalid and are never "
+                    "treated as extended identities. A 2.1.0 CONVENTIONAL_4BIT "
+                    "classification for 1-4 must be re-evaluated, and "
+                    "EXTENDED_DECLARED above 15 must be discarded."
                 ),
                 "EPS_BEARER_TO_GX_PCC_RULE": (
                     "Map to PCC_RULE_TO_BEARER_PROCEDURE_ITEM only. Do not "

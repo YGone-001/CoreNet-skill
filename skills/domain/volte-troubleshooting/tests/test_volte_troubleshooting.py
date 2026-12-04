@@ -164,11 +164,15 @@ class ContextBuilderTests(unittest.TestCase):
             )
         )
         self.assertEqual(document["input_status"]["cross_layer"], "NOT_AVAILABLE")
-        self.assertEqual(len(document["findings"]), 1)
-        self.assertEqual(
-            document["findings"][0]["missing_proof"],
-            ["CROSS_LAYER_ARTIFACT_NOT_AVAILABLE"],
-        )
+        self.assertGreater(len(document["findings"]), 1)
+        scenarios = {finding["scenario"] for finding in document["findings"]}
+        self.assertIn("IMS_REGISTRATION", scenarios)
+        self.assertIn("EVIDENCE_AVAILABILITY", scenarios)
+        availability = {
+            item["artifact"]: item["status"]
+            for item in document["evidence_availability"]
+        }
+        self.assertEqual(availability["cross_layer"], "ARTIFACT_MISSING")
 
     def test_invalid_analysis_fails_locally(self) -> None:
         path = self.base / "bad.json"
@@ -320,7 +324,7 @@ class EvaluationCorpusTests(unittest.TestCase):
         )
         self.assertEqual(result["model_execution"], "NOT_PERFORMED")
         self.assertEqual(
-            result["evaluation_scope"], "DETERMINISTIC_STRUCTURAL_CHECK"
+            result["evaluation_scope"], "DETERMINISTIC_STRUCTURED_CLAIM_CHECK"
         )
 
 

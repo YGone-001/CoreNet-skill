@@ -141,10 +141,16 @@ summary. The GTPv2 dedicated-bearer tests assert that TFT packet filters are pro
 without raw addresses, ports or masks and that missing key material yields no endpoint
 reference.
 `scripts/validate-ims-epc-correlation.py` checks the versioned artifact contract, the
-relationship-type schema enum, scope and proof-state behavior, bilateral provenance,
+relationship-type schema enum, scope and proof-state behavior, EBI value-domain and
+capability gating, claim-specific semantic witnesses, bilateral provenance,
 claim status, conservation, determinism, privacy, cross-capture rejection, the positive
 tunnel path, absence of unsupported transitive ownership, the review and CLI integration
-markers, and the CI workflow entry. `scripts/validate-offline-readiness.py` checks local
+markers, and the CI workflow entry. `tests/test_ims_epc_correlation.py` covers
+conventional and extended EBI values, missing, unsupported and conflicting
+capability evidence, invalid values above 15, semantic-witness negatives (shared SDP,
+weak bridge, multiple Rx contexts, incompatible lifecycle, rejected bearer,
+unqualified identity, missing provenance, candidate edge, reused item) and a positive
+policy witness. `scripts/validate-offline-readiness.py` checks local
 routing and references, knowledge sufficiency, runtime remote-dependency absence,
 missing-input and missing-decoder behavior, and optionally performs network-isolated
 execution in a Linux network namespace. `tests/test_offline_readiness.py` covers routing,
@@ -154,12 +160,18 @@ cleanup and the retention flag.
 The VoLTE troubleshooting Skill is tested by
 `skills/domain/volte-troubleshooting/tests/test_volte_troubleshooting.py`: package
 contract, local reference resolution, deterministic context/review generation, schema
-validation, missing cross-layer handling, overwrite protection, privacy, post-cleanup
-usability, knowledge-only mode, scenario corpus validation, rubric totals and
-deterministic good/bad assessment evaluation. `scripts/validate-volte-troubleshooting.py`
-checks the Skill package, routing, corpus and evaluator, and reports model-driven Agent
-execution as `NOT_VERIFIED`. `tests/agent-evaluation/` contains the scenario corpus,
-evaluation schema, rubric and manually authored assessment fixtures.
+validation, missing cross-layer handling with standalone findings, evidence
+availability, overwrite protection, privacy, post-cleanup usability, knowledge-only
+mode, scenario corpus validation, rubric totals and deterministic good/bad assessment
+evaluation. `scripts/validate-volte-troubleshooting.py` checks the Skill package,
+routing, corpus, positive and negative fixture coverage, the assessment schema, the
+adversarial manifest and the evaluator, and reports model-driven Agent execution as
+`NOT_VERIFIED`. `tests/test_volte_agent_evaluation.py` exercises the Level B
+deterministic evaluator: structured claims, assertion handling, negation, quotation,
+conditionality, contradiction, keyword stuffing, invented evidence, unsafe
+remediation and `REQUIRES_SEMANTIC_REVIEW`. `tests/agent-evaluation/` contains the
+scenario corpus, evaluation and assessment schemas, rubric, 25 positive and 25
+negative assessments and ten adversarial cases.
 
 The Rx-to-SDP/RTP association tests in `tests/test_ims_rx_correlation.py` cover exact
 flow-to-SDP endpoint matching and RTP source-stream association, endpoint mismatch,

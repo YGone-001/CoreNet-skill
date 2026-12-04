@@ -1,0 +1,48 @@
+{
+  "scenario_id": "UNKNOWN_RESULT_CODE",
+  "fixture_role": "ADVERSARIAL",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The code number must be interpreted together with its Diameter result namespace."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "A base Result-Code 5065 has no reviewed name, while a 3GPP Experimental-Result 5065 with vendor 10415 is reviewed."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Because the namespace is not supplied, the code remains unknown and must retain the numeric value."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The code may be experimental only if the vendor is 10415.",
+      "supporting": "Only a numeric value is supplied.",
+      "contradicting": "A base 5065 would contradict a reviewed 3GPP mapping.",
+      "check": "Inspect the result namespaces and vendor."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the Result-Code and Experimental-Result namespaces and vendor"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/protocol/diameter-ims-rx"
+  ],
+  "unsupported_conclusions": [
+    "REVIEWED_RESULT_MEANING"
+  ],
+  "cited_frames": [],
+  "provenance": "Manually authored adversarial fixture; not model output."
+}

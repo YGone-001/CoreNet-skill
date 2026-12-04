@@ -18,7 +18,14 @@ Scenario IDs: `RX_AUTHORIZATION`, `GX_PCC_POLICY`
   establishment, RTP delivery or audio.
 - 3006 is a redirect indication, not a rejection.
 - 1xxx is a multi-round authentication challenge.
-- A missing result is missing evidence.
+- A missing result or a missing answer is missing evidence, not a locally
+  inferred timeout.
+- 5065 is reviewed only inside a 3GPP Experimental-Result with Vendor-ID 10415,
+  where it means `DIAMETER_IP_CAN_SESSION_NOT_AVAILABLE`. A base Result-Code
+  5065 is an unreviewed base permanent failure and is never mapped to that name.
+  A numeric code without its namespace and vendor stays unknown.
+- An unknown or unreviewed code retains its numeric identity; it is never shifted
+  onto a neighbouring reviewed meaning.
 - Flow-Description `in` is uplink and `out` is downlink (TS 29.214 5.3.8).
 
 ## Rx checks

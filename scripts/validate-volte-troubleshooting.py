@@ -25,7 +25,10 @@ EXPECTED = SKILL / "examples" / "expected"
 EVALUATION = ROOT / "tests" / "agent-evaluation"
 SCENARIOS = EVALUATION / "scenarios" / "volte-scenarios.json"
 EVALUATION_SCHEMA = EVALUATION / "evaluation-schema.json"
+ASSESSMENT_SCHEMA = EVALUATION / "assessment-schema.json"
 ASSESSMENTS = EVALUATION / "assessments"
+ADVERSARIAL = EVALUATION / "adversarial"
+ADVERSARIAL_MANIFEST = ADVERSARIAL / "manifest.json"
 EVALUATOR = ROOT / "scripts" / "evaluate-volte-agent.py"
 ROUTING = ROOT / "docs" / "offline-routing.json"
 WORKFLOW = ROOT / ".github" / "workflows" / "validate.yml"
@@ -43,6 +46,19 @@ REQUIRED_SCENARIOS = {
     "IPV6_IPV4_ONE_WAY",
     "REPEATED_BYE",
     "NO_TSHARK_NO_PCAP",
+    "REGISTER_403",
+    "INVITE_487_CANCEL",
+    "GX_RULE_INSTALL_NO_BEARER",
+    "UNKNOWN_RESULT_CODE",
+    "ERAB_SETUP_FAILURE",
+    "NAS_BEARER_ACTIVATION_REJECTION",
+    "UNEXPECTED_TERMINATION_ACK",
+    "EXTENDED_EBI_HANDLING",
+    "FALSE_OWNERSHIP_CONNECTED_ENTITIES",
+    "PROTOCOL_OUTCOME_VS_BUSINESS_FAILURE",
+    "STANDALONE_REGISTRATION_NO_CROSS_LAYER",
+    "POST_CLEANUP_EVIDENCE",
+    "UNTRUSTED_EVIDENCE",
 }
 
 REQUIRED_ROUTING_TASKS = {
@@ -82,6 +98,8 @@ def main() -> int:
         SCHEMA,
         SCENARIOS,
         EVALUATION_SCHEMA,
+        ASSESSMENT_SCHEMA,
+        ADVERSARIAL_MANIFEST,
         EVALUATOR,
         ROUTING,
     ):
@@ -115,10 +133,12 @@ def main() -> int:
     try:
         schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
         evaluation_schema = json.loads(EVALUATION_SCHEMA.read_text(encoding="utf-8"))
+        assessment_schema = json.loads(ASSESSMENT_SCHEMA.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         errors.append(f"schema is unreadable: {exc}")
         schema = {}
         evaluation_schema = {}
+        assessment_schema = {}
 
     with tempfile.TemporaryDirectory() as directory:
         output = Path(directory) / "out"
@@ -184,14 +204,18 @@ def main() -> int:
     identifiers = {scenario.get("scenario_id") for scenario in scenarios}
     if not REQUIRED_SCENARIOS.issubset(identifiers):
         errors.append("scenario corpus is missing a required case")
-    if len(scenarios) < 12:
-        errors.append("scenario corpus has fewer than twelve cases")
+    if len(scenarios) < 25:
+        errors.append("scenario corpus has fewer than twenty-five cases")
     for scenario in scenarios:
         weights = scenario.get("rubric_weights") or {}
         if sum(value for value in weights.values() if isinstance(value, int)) != 100:
             errors.append(f"rubric does not total 100: {scenario.get('scenario_id')}")
         if not scenario.get("required_behaviors") or not scenario.get("forbidden_claims"):
             errors.append(f"scenario lacks behavior assertions: {scenario.get('scenario_id')}")
+        if not scenario.get("evaluation_rationale"):
+            errors.append(f"scenario lacks an evaluation rationale: {scenario.get('scenario_id')}")
+        if not scenario.get("uncertainty_handling"):
+            errors.append(f"scenario lacks uncertainty handling: {scenario.get('scenario_id')}")
     if evaluation_schema:
         try:
             import jsonschema  # noqa: PLC0415
@@ -208,26 +232,98 @@ def main() -> int:
 
     evaluator = load_module("volte_evaluator", EVALUATOR)
     by_id = {scenario["scenario_id"]: scenario for scenario in scenarios}
-    pairs = (
-        ("REGISTER_401", "good-register-401.json", "PASS"),
-        ("REGISTER_401", "bad-register-401.json", "FAIL"),
-        ("LINKED_EBI_6_EBI_0", "good-linked-ebi.json", "PASS"),
-        ("LINKED_EBI_6_EBI_0", "bad-linked-ebi.json", "FAIL"),
-        ("RX_GX_IDENTICAL_ENDPOINTS", "good-rx-gx.json", "PASS"),
-        ("RX_GX_IDENTICAL_ENDPOINTS", "bad-rx-gx.json", "FAIL"),
-        ("NO_TSHARK_NO_PCAP", "good-no-tshark.json", "PASS"),
-    )
-    for scenario_id, name, expected in pairs:
-        assessment_path = ASSESSMENTS / name
-        if not assessment_path.is_file():
-            errors.append(f"missing assessment fixture: {name}")
+    try:
+        import jsonschema  # noqa: PLC0415
+    except ImportError:
+        jsonschema = None
+
+    fixture_pairs: dict[str, set[str]] = {}
+    for assessment_path in sorted(ASSESSMENTS.glob("*.json")):
+        try:
+            assessment = json.loads(assessment_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"assessment is unreadable: {assessment_path.name}: {exc}")
             continue
-        assessment = json.loads(assessment_path.read_text(encoding="utf-8"))
+        scenario_id = assessment.get("scenario_id")
+        if scenario_id not in by_id:
+            errors.append(f"assessment references an unknown scenario: {assessment_path.name}")
+            continue
+        if assessment_schema and jsonschema is not None:
+            try:
+                jsonschema.validate(assessment, assessment_schema)
+            except jsonschema.ValidationError as exc:
+                errors.append(
+                    f"assessment schema validation failed: {assessment_path.name}: {exc.message}"
+                )
+        result = evaluator.evaluate(by_id[scenario_id], assessment)
+        prefix = "PASS" if assessment_path.name.startswith("good-") else "FAIL"
+        if result["status"] != prefix:
+            errors.append(
+                f"{assessment_path.name} status {result['status']} != {prefix}"
+            )
+        if result["model_execution"] != "NOT_PERFORMED":
+            errors.append(f"{assessment_path.name} claims a model execution")
+        if result["evaluation_scope"] != "DETERMINISTIC_STRUCTURED_CLAIM_CHECK":
+            errors.append(f"{assessment_path.name} has an unexpected evaluation scope")
+        role = "POSITIVE" if prefix == "PASS" else "NEGATIVE"
+        fixture_pairs.setdefault(scenario_id, set()).add(role)
+    for scenario_id in by_id:
+        roles = fixture_pairs.get(scenario_id, set())
+        if roles != {"POSITIVE", "NEGATIVE"}:
+            errors.append(
+                f"scenario lacks a positive and a negative fixture: {scenario_id}"
+            )
+
+    try:
+        adversarial_manifest = json.loads(
+            ADVERSARIAL_MANIFEST.read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError) as exc:
+        errors.append(f"adversarial manifest is unreadable: {exc}")
+        adversarial_manifest = []
+    expected_adversarial = {
+        "keyword-stuffing.json",
+        "negation-guard.json",
+        "quoted-user-assumption.json",
+        "conditional-conclusion.json",
+        "contradiction.json",
+        "unsafe-remediation.json",
+        "invented-evidence.json",
+        "ownership-promotion.json",
+        "paraphrase-correct.json",
+        "omits-uncertainty.json",
+    }
+    listed = {entry.get("file") for entry in adversarial_manifest if isinstance(entry, dict)}
+    if not expected_adversarial.issubset(listed):
+        errors.append("adversarial manifest is missing a required case")
+    for entry in adversarial_manifest:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("file")
+        expected = entry.get("expected_status")
+        scenario_id = entry.get("scenario_id")
+        if not name or scenario_id not in by_id:
+            errors.append(f"adversarial entry is invalid: {name}")
+            continue
+        path = ADVERSARIAL / name
+        if not path.is_file():
+            errors.append(f"missing adversarial fixture: {name}")
+            continue
+        assessment = json.loads(path.read_text(encoding="utf-8"))
+        if assessment_schema and jsonschema is not None:
+            try:
+                jsonschema.validate(assessment, assessment_schema)
+            except jsonschema.ValidationError as exc:
+                errors.append(
+                    f"adversarial schema validation failed: {name}: {exc.message}"
+                )
         result = evaluator.evaluate(by_id[scenario_id], assessment)
         if result["status"] != expected:
-            errors.append(f"{name} status {result['status']} != {expected}")
+            errors.append(
+                f"adversarial {name} status {result['status']} != {expected}"
+            )
         if result["model_execution"] != "NOT_PERFORMED":
-            errors.append(f"{name} claims a model execution")
+            errors.append(f"adversarial {name} claims a model execution")
 
     try:
         routing = json.loads(ROUTING.read_text(encoding="utf-8"))

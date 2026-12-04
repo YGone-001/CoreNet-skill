@@ -125,7 +125,7 @@ python3 scripts/corenet-analyze.py \
 | `--review-pack` | Publish an offline IMS evidence review package under `<output-dir>/ims-review/` from the accepted IMS artifacts of this run. Requires an executed IMS domain; the flag is opt-in and does not change the analysis when absent. |
 | `--offline` | Assert that the analysis path needs no external network service. Git push and CI are outside this boundary. |
 | `--keep-sensitive-intermediates` | Retain raw protocol, SIP/SDP and media intermediates under the work directory with owner-only permissions. By default they are removed after the final reports and review pack are published. |
-| `--troubleshooting-pack` | Render an offline VoLTE troubleshooting context and review under `<output-dir>/volte-troubleshooting/` from the final analysis and the retained cross-layer artifact. It works after default intermediate cleanup. |
+| `--troubleshooting-pack` | Render an offline VoLTE troubleshooting context and review under `<output-dir>/volte-troubleshooting/` from the final analysis, the retained cross-layer artifact when present and available standalone IMS/EPC evidence. It works after default intermediate cleanup and after a missing cross-layer artifact. |
 | `--endpoint-key-file PATH` | Optional owner-only 32-byte HMAC key for capture-scoped SDP/RTP endpoint references. Without it, a capture-scoped key is created under `~/.local/share/corenet-skill/endpoint-keys/`. |
 | `--expected-capture-sha256 HEX` | Optional capture pin. A mismatch fails before analysis and is never silently replaced. |
 | `--force` | Replace an existing `analysis.json` and `report.txt` pair. It never deletes work directories. |
@@ -390,7 +390,7 @@ Supported relationship families:
 | `RX_MEDIA_FLOW_TO_GX_POLICY_OWNERSHIP` | `FLOW_COMPATIBILITY` | Shared context plus exactly one Gx rule installed at the flow frame. | Rule enforcement, delivery. |
 | `PCC_RULE_TO_BEARER_PROCEDURE_ITEM` | `BEARER_PROCEDURE_ITEM` | Direction-compatible TFT packet-filter to Gx-flow correspondence; QoS is supporting evidence. | Dedicated bearer identity, acceptance, generation, enforcement. |
 | `PCC_RULE_TO_PDN_CONTEXT` | `PDN_CONTEXT` | The procedure item is established and a Linked EBI is observed. | The Linked EBI is the requested dedicated bearer. |
-| `PCC_RULE_TO_EPS_BEARER_IDENTITY` | `EPS_BEARER_IDENTITY` | A valid Bearer Context EBI (1-15, explicitly valid) and a unique rule. | Global EBI uniqueness, generation, acceptance. |
+| `PCC_RULE_TO_EPS_BEARER_IDENTITY` | `EPS_BEARER_IDENTITY` | A qualified Bearer Context EBI and a unique rule. 0 is unassigned, 5-15 are conventional, 1-4 require applicable UE/MME capability evidence, and above 15 is invalid. | Global EBI uniqueness, generation, acceptance. |
 | `PCC_RULE_TO_EPS_BEARER_GENERATION` | `EPS_BEARER_GENERATION` | Accepted transaction, RESPONSE-side interface-1 F-TEID and a matching lifecycle generation. | Delivery, enforcement. |
 | `EPS_BEARER_TO_CONTROL_SESSION_CONTEXT`, `EPS_BEARER_TO_ERAB`, `ERAB_TO_NAS_EPS_BEARER` | `ACCESS_BEARER` | Re-published from the accepted EPC attribution artifact only. | ERAB establishment, NAS activation. |
 | `EPS_BEARER_TO_GTP_U_TUNNEL_GENERATION` | `TUNNEL_GENERATION` | An accepted transaction advertises an F-TEID that matches a lifecycle generation. | Tunnel establishment/release, delivery. |
@@ -405,8 +405,12 @@ conclusions. An `ESTABLISHED` relationship requires bilateral frame provenance; 
 one-sided frame downgrades it to `INSUFFICIENT_EVIDENCE` with reason
 `BILATERAL_SOURCE_FRAME_PROVENANCE_INCOMPLETE`. Chains are claim-aware: a rule-scoped
 claim requires only the procedure-item family, while the capture-level claim requires
-every media, policy, identity, generation and tunnel family and stays `PARTIAL` or
-`INSUFFICIENT` until all are established. No weaker edge is promoted through transitive
+every media, policy, identity, generation and tunnel family. A connected component is
+not sufficient: the claim is `PROVEN` only when a semantic witness confirms the
+business root type, entity types and relationship scopes, direction, capture identity
+domain, lifecycle compatibility, bilateral provenance and the absence of contradiction
+or promoted transitive ownership. Otherwise it stays `PARTIAL` or `INSUFFICIENT`. No
+weaker edge is promoted through transitive
 inference. Missing evidence is never reported as network failure, and
 produced/published/omitted counts are conserved.
 
@@ -444,12 +448,13 @@ With `--troubleshooting-pack`, the workflow writes:
 - `<output-dir>/volte-troubleshooting/volte-troubleshooting-review.md`
 
 The context contains scenario candidates, boundary findings with source frames,
-established claims, missing proof, local read-only checks, unsupported
-conclusions and local reference paths. It consumes `analysis.json` and the
-retained cross-layer artifact only, so it remains usable after default sensitive
-intermediate cleanup. It does not decode packets, assert a root cause, or claim
-media delivery, audio quality, enforcement or call success. The same Skill
-supports knowledge-only and evidence-assisted use without a capture.
+established claims, missing proof, explicit evidence availability, local read-only
+checks, unsupported conclusions and local reference paths. It consumes
+`analysis.json`, any retained cross-layer artifact and available standalone IMS/EPC
+evidence, so it remains usable after default sensitive intermediate cleanup and
+after a missing cross-layer artifact. It does not decode packets, assert a root
+cause, or claim media delivery, audio quality, enforcement or call success. The same
+Skill supports knowledge-only and evidence-assisted use without a capture.
 
 An Rx application with no reviewed observations publishes `NO_RX_OBSERVATIONS`; it is
 not a failed IMS analysis. An Rx extraction or application failure is reported in its

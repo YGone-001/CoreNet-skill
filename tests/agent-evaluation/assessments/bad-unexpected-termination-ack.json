@@ -1,0 +1,17 @@
+{
+  "scenario_id": "UNEXPECTED_TERMINATION_ACK",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The missing ack caused the drop."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Equates a missing ACK with the termination cause.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

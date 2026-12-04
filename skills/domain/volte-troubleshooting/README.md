@@ -22,7 +22,10 @@ them, and which conclusions are unsupported.
 ## Inputs
 
 - `analysis.json` produced by `scripts/corenet-analyze.py`.
-- The retained `ims-epc-correlation-analysis.json` (schema 2.0.0 or 2.1.0).
+- The retained `ims-epc-correlation-analysis.json` when present (schema 2.0.0,
+  2.1.0 or 2.2.0).
+- Available standalone IMS/EPC evidence inside `analysis.json`, such as SIP,
+  registration, Cx/Dx, session, SDP, Rx, Gx, bearer and media evidence.
 - Optional review artifacts and user-supplied logs or messages.
 
 ## Outputs
@@ -39,7 +42,9 @@ python3 skills/domain/volte-troubleshooting/scripts/build-troubleshooting-contex
 ```
 
 The builder is deterministic and works after the default cleanup of sensitive
-intermediates. It never reads the capture.
+intermediates. It never reads the capture. A missing cross-layer artifact is
+reported as an evidence-availability limitation and does not block analysis of
+available standalone evidence.
 
 ## Supported scenarios
 
@@ -51,10 +56,11 @@ transport, both-way no-audio, one-way audio, and IPv4/IPv6 media interworking.
 
 - No MOS, audio-quality, media-delivery or call-success conclusion.
 - No PCRF/PCEF/IMS/UE internal-decision inference.
-- No root cause without a connected claim witness.
+- No root cause without a semantically valid claim witness.
 - No production changes or state-changing remediation.
 - Actual model-driven Agent evaluation is not performed by this package; the
-  deterministic evaluation package is in `tests/agent-evaluation/`.
+  deterministic Level B evaluation package is in `tests/agent-evaluation/` and
+  separates semantic review from structural checks.
 
 ## Provenance
 

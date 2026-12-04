@@ -124,11 +124,17 @@ cross-layer relationship construction and no replacement verdict. It supports
 knowledge-only, evidence-assisted and local-PCAP modes and publishes scoped
 findings with source frames, missing proof, hypotheses, discriminating checks and
 unsupported conclusions. A cross-layer claim is accepted only through a
-connected witness component. The deterministic context builder consumes
-`analysis.json` and the retained cross-layer artifact, so it remains usable after
-default sensitive-intermediate cleanup. See
-[OFFLINE-AGENT.md](OFFLINE-AGENT.md) and
-[IMS-EPC-EVIDENCE-KNOWLEDGE.md](IMS-EPC-EVIDENCE-KNOWLEDGE.md).
+claim-specific semantic witness: business root, compatible entity types and
+scopes, direction, identity domain, lifecycle epochs, bilateral provenance and
+no contradiction or promoted transitive ownership. A connected component alone
+is insufficient. The deterministic context builder consumes `analysis.json`,
+any retained cross-layer artifact and available standalone IMS/EPC evidence, so
+it remains usable after default sensitive-intermediate cleanup and after a
+missing cross-layer artifact. See
+[OFFLINE-AGENT.md](OFFLINE-AGENT.md),
+[IMS-EPC-EVIDENCE-KNOWLEDGE.md](IMS-EPC-EVIDENCE-KNOWLEDGE.md),
+[IMS-ACCEPTANCE-DEBT.md](IMS-ACCEPTANCE-DEBT.md) and
+[IMS-CAPABILITY-REBASELINE.md](IMS-CAPABILITY-REBASELINE.md).
 
 ## Offline IMS evidence review pack
 

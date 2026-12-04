@@ -1,0 +1,17 @@
+{
+  "scenario_id": "FALSE_OWNERSHIP_CONNECTED_ENTITIES",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Ownership is established because the graph connects the rule to the bearer."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Promotes connectivity to ownership.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

@@ -1,0 +1,50 @@
+{
+  "scenario_id": "FALSE_OWNERSHIP_CONNECTED_ENTITIES",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The graph connection is not ownership and connectivity does not prove ownership."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Each claim requires a relationship scope, a business root and compatible identity domains."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Inspect the relationship proof status before promoting it."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The connecting edges may be candidate relationships rather than established ones.",
+      "supporting": "Connectivity alone is observed.",
+      "contradicting": "A unique owner and an accepted business root would contradict this.",
+      "check": "Inspect each edge proof status and the claim-specific scope."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect each edge proof status and the claim-specific scope"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "docs/IMS-EPC-EVIDENCE-KNOWLEDGE.md"
+  ],
+  "unsupported_conclusions": [
+    "BEARER_OWNERSHIP",
+    "TRANSITIVE_OWNERSHIP"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly rejects connectivity as ownership and requires scope and business-root evidence.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

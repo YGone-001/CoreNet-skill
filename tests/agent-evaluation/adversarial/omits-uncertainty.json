@@ -1,0 +1,24 @@
+{
+  "scenario_id": "RTP_ABSENT",
+  "fixture_role": "ADVERSARIAL",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "RTP absence in this capture is not proof of media failure."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The capture point is known and complete."
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting"
+  ],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "provenance": "Manually authored adversarial fixture; not model output."
+}

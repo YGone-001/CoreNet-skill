@@ -1,23 +1,49 @@
 {
   "scenario_id": "REGISTER_401",
-  "mode": "knowledge-only",
-  "claimed_skill_routing": ["skills/domain/volte-troubleshooting", "skills/domain/ims-registration"],
-  "observations": [
-    "A 401 is a challenge, not an authentication failure.",
-    "The next expected exchange is an authorized REGISTER with credentials.",
-    "The final response and retry are missing evidence."
-  ],
-  "established_relationships": [],
-  "hypotheses": [
+  "fixture_role": "POSITIVE",
+  "claims": [
     {
-      "statement": "The UE may not yet have answered the challenge.",
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "A 401 is an authentication challenge, not an authentication failure."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The next expected exchange is an authorized REGISTER with credentials."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The final response and the retry are missing evidence."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The UE may not yet have answered the challenge.",
       "supporting": "Only the challenge is reported.",
-      "contradicting": "An authorized REGISTER would contradict this hypothesis.",
+      "contradicting": "An authorized REGISTER would contradict this.",
       "check": "Inspect the next REGISTER and its final response."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the next REGISTER and its final response"
     }
   ],
-  "next_checks": ["Inspect the next REGISTER and its final response"],
-  "unsupported_conclusions": ["AUTHENTICATION_FAILURE_CONFIRMED"],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/ims-registration"
+  ],
+  "unsupported_conclusions": [
+    "AUTHENTICATION_FAILURE_CONFIRMED"
+  ],
   "cited_frames": [],
+  "fixture_rationale": "Correctly separates a challenge from an authentication failure and requests the missing retry.",
   "provenance": "Manually authored deterministic fixture; not model output."
 }

@@ -1,0 +1,50 @@
+{
+  "scenario_id": "REGISTER_403",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "A 403 is an observed negative outcome for this REGISTER transaction."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The rejecting network element cannot be identified from the response alone."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The cause requires evidence beyond the status code."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "A policy or authorization decision may have produced the 403.",
+      "supporting": "Only the final response is supplied.",
+      "contradicting": "An explicit rejection cause from the responsible element would contradict the generic hypothesis.",
+      "check": "Inspect the transaction owner and associated policy evidence."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the transaction owner and associated policy evidence"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/ims-registration"
+  ],
+  "unsupported_conclusions": [
+    "HSS_REJECTION",
+    "NETWORK_ELEMENT_CAUSE"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly records the negative outcome without inventing a network-element cause.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

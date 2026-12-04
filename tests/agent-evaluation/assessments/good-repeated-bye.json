@@ -1,0 +1,50 @@
+{
+  "scenario_id": "REPEATED_BYE",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Establish transaction ownership and Dialog ownership first."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Inspect ACK, route set and the release initiator."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Call duration alone cannot conclude a timer cause."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The repeated BYE may come from a retransmission or a second branch.",
+      "supporting": "Ownership is not yet established.",
+      "contradicting": "A single branch-owned BYE would contradict a duplicate-branch hypothesis.",
+      "check": "Inspect the branch and transaction of each BYE."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the branch and transaction of each BYE"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/ims-session"
+  ],
+  "unsupported_conclusions": [
+    "TIMER_CAUSE",
+    "RELEASE_INITIATOR"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly requires Dialog and transaction ownership before attributing the termination.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

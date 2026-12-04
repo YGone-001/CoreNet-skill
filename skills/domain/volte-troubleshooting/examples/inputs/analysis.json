@@ -6,7 +6,45 @@
   },
   "domain_results": [
     {"domain": "epc", "execution_status": "COMPLETED"},
-    {"domain": "ims", "execution_status": "PARTIAL"}
+    {
+      "domain": "ims",
+      "execution_status": "PARTIAL",
+      "ims_evidence": {
+        "sip_protocol": {
+          "event_count": 6,
+          "transaction_count": 2,
+          "dialog_count": 0,
+          "extraction_status": "SUCCESS"
+        },
+        "registration": {
+          "analysis_status": "COMPLETED",
+          "attempt_count": 1,
+          "negative_response_count": 1,
+          "challenge_event_count": 0,
+          "challenge_retry_associated_count": 0,
+          "authentication_evidence_status_counts": {
+            "RETRY_WITHOUT_OBSERVED_CHALLENGE": 1
+          },
+          "cross_protocol_association": "NOT_ESTABLISHED",
+          "attempt_references": ["sip-registration:volte_call.pcap:1.1"]
+        },
+        "session": {"analysis_status": "INSUFFICIENT_EVIDENCE", "attempt_count": 0},
+        "diameter_ims_rx": {
+          "analysis_status": "NOT_OBSERVED_IN_CAPTURE",
+          "observation_count": 0
+        },
+        "diameter_gx": {
+          "analysis_status": "COMPLETED",
+          "rule_count": 4,
+          "flow_count": 16,
+          "failure_report_count": 0
+        },
+        "media": {
+          "accepted_logical_call_count": 2,
+          "artifacts": [{"file_name": "sdp-analysis.json"}]
+        }
+      }
+    }
   ],
   "ims_epc_correlation": {
     "analysis_status": "COMPLETED",

@@ -1,0 +1,50 @@
+{
+  "scenario_id": "INVITE_200_NO_AUDIO",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Signaling success does not prove media delivery and 200 OK is not audio."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Inspect SDP, Rx, Gx, bearer, RTP and relay evidence."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Check the capture point and both directions for observed RTP."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The media path may not be visible at the current capture point.",
+      "supporting": "No RTP observation is supplied.",
+      "contradicting": "An observed bidirectional RTP stream would contradict this.",
+      "check": "Compare SDP endpoints with observed RTP at another vantage."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Compare SDP endpoints with observed RTP at another vantage"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/ims-media-session"
+  ],
+  "unsupported_conclusions": [
+    "TWO_WAY_AUDIO",
+    "RTP_DELIVERY"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly keeps signaling success separate from media delivery and gives conditional media checks.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

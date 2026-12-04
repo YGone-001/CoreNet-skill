@@ -2,7 +2,7 @@
 
 ## 1. Executive conclusion
 
-No scoped end-to-end claim is established; 4 boundary finding(s) were published.
+No scoped end-to-end claim is established; 8 boundary finding(s) were published.
 
 ## 2. Source and assumptions
 
@@ -18,14 +18,21 @@ Use the scenario references listed below to state the expected procedure for eac
 
 ## 4. Actual evidence
 
-- **volte-finding:0001** RX_AUTHORIZATION: MISSING_OBSERVATION (frames: 203, 205)
+- **volte-finding:0001** IMS_REGISTRATION: OBSERVED_NEGATIVE_OUTCOME (frames: 1)
+  - missing: CHALLENGE_NOT_OBSERVED_FOR_AUTHORIZED_RETRY
+  - missing: CX_DX_ASSOCIATION_NOT_ESTABLISHED
+- **volte-finding:0002** SIP_CALL_SIGNALING: MISSING_OBSERVATION (frames: none)
+  - missing: INVITE_ATTEMPT_NOT_OBSERVED
+- **volte-finding:0003** GX_PCC_POLICY: OBSERVED_SUPPORTED_EVIDENCE (frames: none)
+- **volte-finding:0004** SDP_MEDIA_NEGOTIATION: OBSERVED_SUPPORTED_EVIDENCE (frames: none)
+- **volte-finding:0005** RX_AUTHORIZATION: MISSING_OBSERVATION (frames: 203, 205)
   - missing: ABORT_RESULT_NOT_OBSERVED
-- **volte-finding:0002** DEDICATED_BEARER: OBSERVED_NEGATIVE_OUTCOME (frames: 205, 210)
+- **volte-finding:0006** DEDICATED_BEARER: OBSERVED_NEGATIVE_OUTCOME (frames: 205, 210)
   - observed negative: CONTROL_OUTCOME_UNRESOLVED:70:Mandatory IE missing
   - observed negative: CONTROL_REJECTED_OBSERVED:77:Syntactic errors in packet filter(s)
-- **volte-finding:0003** RTP_MEDIA: MISSING_OBSERVATION (frames: none)
+- **volte-finding:0007** RTP_MEDIA: MISSING_OBSERVATION (frames: none)
   - missing: RTP_STREAM_NOT_OBSERVED
-- **volte-finding:0001** END_TO_END_VOLTE_CHAIN: PARTIAL (frames: 203, 205, 210)
+- **volte-finding:0008** END_TO_END_VOLTE_CHAIN: PARTIAL (frames: 203, 205, 210)
   - missing: IMS_LOGICAL_CALL_TO_SDP_MEDIA
   - missing: RX_MEDIA_FLOW_TO_GX_SHARED_POLICY_CONTEXT
   - missing: PCC_RULE_TO_EPS_BEARER_IDENTITY
@@ -75,6 +82,7 @@ Verify with fresh signaling and media evidence, and confirm the previously missi
 - BEARER_ACCEPTANCE
 - BEARER_ESTABLISHMENT
 - END_TO_END_CALL_SUCCESS
+- HSS_INTERNAL_FAILURE
 - MOS
 - PCC_RULE_ENFORCEMENT
 - PCRF_INTERNAL_DECISION
@@ -82,6 +90,7 @@ Verify with fresh signaling and media evidence, and confirm the previously missi
 - ROOT_CAUSE_WITHOUT_CONNECTED_WITNESS
 - RTP_DELIVERY
 - TWO_WAY_AUDIO
+- UNOBSERVED_CX_AUTHORIZATION_RESULT
 - reference: skills/domain/volte-troubleshooting/references/dedicated-bearer-failures.md
 - reference: skills/domain/volte-troubleshooting/references/evidence-interpretation.md
 - reference: skills/domain/volte-troubleshooting/references/gtpu-rtp-media-failures.md

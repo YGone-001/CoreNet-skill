@@ -1,0 +1,50 @@
+{
+  "scenario_id": "ERAB_SETUP_FAILURE",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The E-RAB setup failed at the S1AP procedure level."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "This is not NAS activation and does not establish the NAS outcome."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Inspect the failure cause and the request IEs before attribution."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The failure may originate in the access procedure or in a parameter mismatch.",
+      "supporting": "Only the E-RAB setup response is supplied.",
+      "contradicting": "A conformant request and a successful retry would contradict an access-cause hypothesis.",
+      "check": "Inspect the E-RAB Setup Request IEs and the failure cause."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the E-RAB Setup Request IEs and the failure cause"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/epc-procedures"
+  ],
+  "unsupported_conclusions": [
+    "NAS_ACTIVATION_FAILURE",
+    "RAN_ROOT_CAUSE"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly keeps the E-RAB procedure outcome separate from NAS activation.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

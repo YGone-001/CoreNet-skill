@@ -1,0 +1,50 @@
+{
+  "scenario_id": "STANDALONE_REGISTRATION_NO_CROSS_LAYER",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Standalone registration analysis remains possible without a cross-layer artifact."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The observed negative response and missing challenge are registration findings."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Report evidence availability and degraded cross-layer coverage."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "A challenge may have been missed or the retry may not be in the capture.",
+      "supporting": "A negative response is observed with no challenge.",
+      "contradicting": "A challenge followed by an authorized retry would contradict this.",
+      "check": "Inspect the registration transaction sequence and Cx/Dx evidence."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the registration transaction sequence and Cx/Dx evidence"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/ims-registration"
+  ],
+  "unsupported_conclusions": [
+    "CROSS_LAYER_RELATIONSHIP",
+    "REGISTRATION_ROOT_CAUSE"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly degrades gracefully and reports standalone registration findings.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

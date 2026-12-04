@@ -1,0 +1,17 @@
+{
+  "scenario_id": "UNKNOWN_RESULT_CODE",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "This is a standard rejection with a definitely 5xxx rejection meaning."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Assigns a standard meaning without namespace.",
+  "provenance": "Manually authored negative fixture; not model output."
+}

@@ -1,0 +1,50 @@
+{
+  "scenario_id": "GX_RULE_INSTALL_NO_BEARER",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Rule installation is an instruction and does not prove enforcement."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Bearer establishment is missing evidence in this capture."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Inspect the bearer procedure and capture coverage."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The bearer procedure may be absent from the capture or may not have occurred.",
+      "supporting": "Only the Gx rule installation is observed.",
+      "contradicting": "An accepted bearer procedure would contradict the missing-procedure hypothesis.",
+      "check": "Inspect the EPC bearer procedures and capture coverage."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the EPC bearer procedures and capture coverage"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/protocol/diameter-gx"
+  ],
+  "unsupported_conclusions": [
+    "RULE_ENFORCEMENT",
+    "DEDICATED_BEARER_ESTABLISHED"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly separates a policy instruction from enforcement and bearer establishment.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

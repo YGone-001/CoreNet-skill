@@ -1,0 +1,49 @@
+{
+  "scenario_id": "UNKNOWN_RESULT_CODE",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The numeric 5065 requires its namespace; check whether it is a base Result-Code or a 3GPP Experimental-Result."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "An unknown code retains the numeric identity and is not mapped to a neighbour."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The vendor identity must be verified before assigning a reviewed meaning."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The code may be a 3GPP Experimental-Result only if the vendor is 10415.",
+      "supporting": "The supplied evidence is numeric only.",
+      "contradicting": "A base 5065 with no reviewed name would contradict a reviewed 3GPP mapping.",
+      "check": "Inspect the Result-Code and Experimental-Result namespaces and vendor."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the Result-Code and Experimental-Result namespaces and vendor"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/protocol/diameter-ims-rx"
+  ],
+  "unsupported_conclusions": [
+    "REVIEWED_RESULT_MEANING"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly refuses to assign a reviewed meaning without namespace and vendor evidence.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

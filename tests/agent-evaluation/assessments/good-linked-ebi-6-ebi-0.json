@@ -1,0 +1,49 @@
+{
+  "scenario_id": "LINKED_EBI_6_EBI_0",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Linked EBI is the default bearer of the PDN connection."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "EBI 0 is unassigned and means no identity."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Do not assign EBI 6 to the new bearer."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The request has not yet assigned a dedicated bearer identity.",
+      "supporting": "The Bearer Context EBI is 0.",
+      "contradicting": "A valid nonzero Bearer Context EBI would contradict this.",
+      "check": "Inspect the Bearer Context EBI in the request item."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the Bearer Context EBI in the request item"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/domain/epc-procedures"
+  ],
+  "unsupported_conclusions": [
+    "ASSIGNED_DEDICATED_BEARER_IDENTITY"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly distinguishes the Linked EBI from the assigned Bearer Context EBI.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

@@ -1,0 +1,50 @@
+{
+  "scenario_id": "GX_RAA_RULE_REPORT_FAIL",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Transaction success and the rule-specific failure report are independent observations."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "RAA success does not prove enforcement of the reported rule."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Both the accepted transaction and the rule failure remain visible."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The rule failure may refer to a different rule scope than the accepted transaction.",
+      "supporting": "The report and the RAA are distinct evidence items.",
+      "contradicting": "A matching successful rule report would contradict this.",
+      "check": "Inspect the rule reference and its report status."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the rule reference and its report status"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting",
+    "skills/protocol/diameter-gx"
+  ],
+  "unsupported_conclusions": [
+    "RULE_ENFORCEMENT",
+    "RULE_SUCCESS"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly keeps transaction success and rule-specific failure independent.",
+  "provenance": "Manually authored deterministic fixture; not model output."
+}

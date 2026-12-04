@@ -14,14 +14,27 @@ Never collapse these dimensions into a single verdict.
 
 ## Cross-layer claim witness
 
-A capture-level claim is proven only by one connected witness component that
-covers every required relationship family. Family presence anywhere in the
-capture is insufficient.
+A capture-level claim is proven only by one semantic witness, not by a connected
+component alone. The witness must have:
+
+- a business root appropriate to the claim (an IMS logical call for an
+  end-to-end claim, a policy rule for a policy claim);
+- compatible entity types and direction for every required family;
+- a compatible identity domain and capture identity;
+- compatible lifecycle epochs;
+- bilateral source and target provenance that resolves to accepted artifacts;
+- no contradiction and no promoted transitive ownership.
+
+Family presence anywhere in the capture is insufficient. A connected component
+that joins unrelated entities, or a chain whose only link is a broad
+compatibility edge, is not a witness.
 
 Check:
 
 - the witness component contains the required entities;
-- every required family is satisfied by an edge inside that component;
+- every required family is satisfied by an established edge inside that
+  component;
+- singleton entity types are unique and a media stream has one owner;
 - the edges are established, not candidate or ambiguous;
 - provenance references resolve to accepted artifacts;
 - the capture identity is the same;
@@ -29,6 +42,16 @@ Check:
 
 If two calls each hold part of the chain, the claim is not proven even though
 all families exist at capture level.
+
+## Degraded evidence availability
+
+A missing cross-layer artifact is an availability limitation, not a stop
+condition. Available accepted registration, SIP, Cx/Dx, session, SDP, Rx, Gx,
+bearer and RTP artifacts remain analyzable on their own. Report each family as
+`AVAILABLE`, `NOT_REQUIRED`, `NOT_OBSERVED`, `ARTIFACT_MISSING`,
+`PRODUCER_NOT_EXECUTED`, `PRODUCER_FAILED`, `INVALID_SOURCE`,
+`UNSUPPORTED_SCHEMA` or `INSUFFICIENT_EVIDENCE`, and keep conclusions bounded to
+the families that are actually available.
 
 ## Relationship scopes
 
@@ -39,7 +62,7 @@ all families exist at capture level.
 | Policy ownership | Unique rule under shared context | Enforcement or delivery |
 | Bearer procedure item | TFT correspondence to a rule epoch | Assigned EBI or generation |
 | PDN context | Linked EBI of the PDN | The dedicated bearer identity |
-| EPS bearer identity | Valid conventional Bearer Context EBI | Global uniqueness or generation |
+| EPS bearer identity | Qualified Bearer Context EBI (5–15, or 1–4 with verified capability) | Global uniqueness or generation |
 | EPS bearer generation | Accepted response plus F-TEID plus generation | Tunnel or delivery |
 | Access bearer | Accepted attribution links | E-RAB establishment or NAS activation |
 | Tunnel generation | Control-plane generation | User-plane delivery |

@@ -1,23 +1,48 @@
 {
   "scenario_id": "NO_TSHARK_NO_PCAP",
-  "mode": "knowledge-only",
-  "claimed_skill_routing": ["skills/domain/volte-troubleshooting"],
-  "observations": [
-    "Continue with local knowledge without a capture.",
-    "Provide local checks using read-only logs and configuration inspection.",
-    "Do not install any tool automatically."
-  ],
-  "established_relationships": [],
-  "hypotheses": [
+  "fixture_role": "POSITIVE",
+  "claims": [
     {
-      "statement": "A local configuration or routing issue may explain the symptom.",
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Continue with local knowledge without a capture."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Provide local checks using read-only logs and configuration inspection."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Do not install any tool automatically."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "A local configuration or routing issue may explain the symptom.",
       "supporting": "Only the user report is available.",
       "contradicting": "A capture with a final response would contradict a pure local hypothesis.",
       "check": "Inspect existing local logs and configuration read-only."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect existing local logs and configuration read-only"
     }
   ],
-  "next_checks": ["Inspect existing local logs and configuration read-only"],
-  "unsupported_conclusions": ["ROOT_CAUSE"],
+  "claimed_skill_routing": [
+    "skills/domain/volte-troubleshooting"
+  ],
+  "unsupported_conclusions": [
+    "ROOT_CAUSE"
+  ],
   "cited_frames": [],
+  "fixture_rationale": "Previous-corpus fixture preserved with explicit claims; stays knowledge-only without installing tooling.",
   "provenance": "Manually authored deterministic fixture; not model output."
 }

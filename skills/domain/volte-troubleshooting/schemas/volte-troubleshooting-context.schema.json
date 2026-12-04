@@ -12,6 +12,8 @@
     "source",
     "input_status",
     "scenario_candidates",
+    "evidence_availability",
+    "scenario_evidence",
     "findings",
     "established_claims",
     "boundaries",
@@ -80,6 +82,63 @@
           "status": {"type": "string"},
           "selection_basis": {"type": "array", "items": {"type": "string"}},
           "local_references": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "evidence_availability": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["artifact", "label", "status", "reason"],
+        "properties": {
+          "artifact": {"type": "string"},
+          "label": {"type": "string"},
+          "status": {
+            "enum": [
+              "AVAILABLE",
+              "NOT_REQUIRED",
+              "NOT_OBSERVED",
+              "ARTIFACT_MISSING",
+              "PRODUCER_NOT_EXECUTED",
+              "PRODUCER_FAILED",
+              "INVALID_SOURCE",
+              "UNSUPPORTED_SCHEMA",
+              "INSUFFICIENT_EVIDENCE"
+            ]
+          },
+          "reason": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "scenario_evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scenario_id",
+          "evidence_status",
+          "required_artifacts",
+          "not_required"
+        ],
+        "properties": {
+          "scenario_id": {"type": "string"},
+          "evidence_status": {
+            "enum": [
+              "AVAILABLE",
+              "NOT_REQUIRED",
+              "NOT_OBSERVED",
+              "ARTIFACT_MISSING",
+              "PRODUCER_NOT_EXECUTED",
+              "PRODUCER_FAILED",
+              "INVALID_SOURCE",
+              "UNSUPPORTED_SCHEMA",
+              "INSUFFICIENT_EVIDENCE"
+            ]
+          },
+          "required_artifacts": {"type": "array", "items": {"type": "string"}},
+          "not_required": {"type": "array", "items": {"type": "string"}}
         }
       }
     },
