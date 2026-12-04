@@ -69,6 +69,8 @@ jobs:
         run: python scripts/validate-offline-readiness.py
       - name: Validate VoLTE troubleshooting
         run: python scripts/validate-volte-troubleshooting.py
+      - name: Validate EPC agent evaluation
+        run: python scripts/validate-epc-agent-evaluation.py
       - name: Validate epc-procedures
         run: python scripts/validate-epc-procedures.py
       - name: Validate epc-attach-s6a

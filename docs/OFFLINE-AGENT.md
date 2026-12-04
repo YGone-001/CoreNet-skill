@@ -126,9 +126,14 @@ isolation check as not run instead of claiming offline verification.
 Knowledge-only sufficiency is exercised against the representative tasks in
 [offline routing](offline-routing.json) and the explanations in
 [IMS-EPC evidence knowledge](IMS-EPC-EVIDENCE-KNOWLEDGE.md#required-offline-explanations).
-A focused task never requires loading every IMS reference. Actual model-driven
-Agent execution is reported separately and is `NOT_VERIFIED` when no
+A focused task never requires loading every IMS or EPC reference. Actual
+model-driven Agent execution is reported separately and is `NOT_VERIFIED` when no
 offline-capable Agent environment is available.
+
+Clean-export qualification does not require Git metadata. The exported tree runs
+the EPC validators and the endpoint-key guard, and a network-isolated
+`corenet-analyze.py --offline` real-capture run succeeds without `.git`. Git is a
+maintenance tool, not an offline runtime dependency.
 
 ## Offline capability matrix
 
@@ -144,6 +149,11 @@ offline-capable Agent environment is available.
 | VoLTE troubleshooting knowledge | `skills/domain/volte-troubleshooting/references` | none | reference and routing checks | No real positive end-to-end chain |
 | VoLTE troubleshooting from accepted artifacts | `volte-troubleshooting` context schema | Python | deterministic builder and schema tests | No model-driven Agent execution |
 | Evaluate a structured troubleshooting answer | `tests/agent-evaluation` | Python evaluator | Level B deterministic checks | Level C and Level D are not claimed |
+| Diagnose an EPC Attach or bearer outcome | `epc-procedures` references | Python EPC Domain producers | structured-artifact execution | Paging, Service Request, TAU and mobility evidence are not implemented |
+| Review EPC S6a/S6d results | `diameter-epc` references | Python Diameter EPC producer | structured-artifact execution | Interface identity is unproved; vectors are redacted |
+| Inspect EPC tunnel generations | `epc-procedures` lifecycle references | Python lifecycle producer | structured-artifact execution | A generation closes only through an accepted release naming the endpoint |
+| Troubleshoot EPC idle mode from knowledge | `s1ap`/`nas-eps` references | none | reference checks | No Paging/Service Request/TAU evidence producer |
+| Evaluate a structured EPC answer | `tests/agent-evaluation/scenarios/epc-scenarios.json` | Python evaluator | Level B pilot checks | Level C and Level D are not claimed |
 | Full unified PCAP workflow | `ANALYSIS-WORKFLOW.md` and Skill references | TShark plus Python | isolated where a local decoder and capture exist | Real-capture acceptance is reported separately |
 | Real-capture operational acceptance | local corpus provenance | TShark plus Python | recorded per capture, never inferred from CI | Captures are never uploaded |
 

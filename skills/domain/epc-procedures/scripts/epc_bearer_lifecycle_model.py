@@ -146,14 +146,16 @@ ACCEPTED_CAUSE_CODES = frozenset({16, 17, 18})
 # EPS Bearer Identity value semantics. The field is a 4-bit identity in
 # 3GPP TS 24.007 sec 11.2.3.1.5, 3GPP TS 24.301 sec 9.3.2 and 3GPP TS 29.274
 # sec 8.8: value 0 is the explicit "no EPS bearer identity assigned" code and
-# 1..15 are bearer identity values. Values 1..4 additionally depend on the
-# 15-bearer capability of the participating nodes, which an observed message
-# never proves either way, so this model treats every value in 1..15 as a
-# potentially assigned identity and never imposes an unconditional 5..15 rule.
-# Reading a numeric value is not proof that a bearer was assigned: an identity
-# is accepted only after classification as an assigned value.
+# the standardized four-bit identity field never carries a value above 15.
+# Values 5..15 are the conventional assignable range; values 1..4 are the
+# fifteen-bearer extended range and additionally require applicable UE/MME
+# capability evidence, which this model never observes. An extended value is
+# therefore readable but unqualified and never establishes a bearer identity,
+# a bearer association or a generation closure by itself.
 EPS_BEARER_IDENTITY_UNASSIGNED_VALUE = 0
-EPS_BEARER_IDENTITY_MIN_ASSIGNED_VALUE = 1
+EPS_BEARER_IDENTITY_EXTENDED_MIN_VALUE = 1
+EPS_BEARER_IDENTITY_EXTENDED_MAX_VALUE = 4
+EPS_BEARER_IDENTITY_CONVENTIONAL_MIN_VALUE = 5
 EPS_BEARER_IDENTITY_MAX_VALUE = 15
 
 # Item-scoped identity classifications. These are Domain classifications of one
@@ -161,12 +163,14 @@ EPS_BEARER_IDENTITY_MAX_VALUE = 15
 # and are never published as protocol values.
 ITEM_IDENTITY_READABLE = "ITEM_IDENTITY_READABLE"
 ITEM_IDENTITY_ASSIGNED = "ITEM_IDENTITY_ASSIGNED"
+ITEM_IDENTITY_EXTENDED_UNQUALIFIED = "ITEM_IDENTITY_EXTENDED_UNQUALIFIED"
 ITEM_IDENTITY_UNASSIGNED = "ITEM_IDENTITY_UNASSIGNED"
 ITEM_IDENTITY_INVALID = "ITEM_IDENTITY_INVALID"
 ITEM_IDENTITY_UNRESOLVED = "ITEM_IDENTITY_UNRESOLVED"
 ITEM_IDENTITY_CLASSIFICATIONS = (
     ITEM_IDENTITY_READABLE,
     ITEM_IDENTITY_ASSIGNED,
+    ITEM_IDENTITY_EXTENDED_UNQUALIFIED,
     ITEM_IDENTITY_UNASSIGNED,
     ITEM_IDENTITY_INVALID,
     ITEM_IDENTITY_UNRESOLVED,
@@ -251,7 +255,17 @@ def classify_eps_bearer_identity(value: Any) -> str:
         return ITEM_IDENTITY_INVALID
     if value == EPS_BEARER_IDENTITY_UNASSIGNED_VALUE:
         return ITEM_IDENTITY_UNASSIGNED
-    if EPS_BEARER_IDENTITY_MIN_ASSIGNED_VALUE <= value <= EPS_BEARER_IDENTITY_MAX_VALUE:
+    if (
+        EPS_BEARER_IDENTITY_EXTENDED_MIN_VALUE
+        <= value
+        <= EPS_BEARER_IDENTITY_EXTENDED_MAX_VALUE
+    ):
+        return ITEM_IDENTITY_EXTENDED_UNQUALIFIED
+    if (
+        EPS_BEARER_IDENTITY_CONVENTIONAL_MIN_VALUE
+        <= value
+        <= EPS_BEARER_IDENTITY_MAX_VALUE
+    ):
         return ITEM_IDENTITY_ASSIGNED
     return ITEM_IDENTITY_INVALID
 
@@ -259,19 +273,38 @@ def classify_eps_bearer_identity(value: Any) -> str:
 def eps_bearer_identity_is_readable(classification: str) -> bool:
     """Whether one classification is readable inside the encoded domain.
 
-    Readability covers the assigned values and the explicit unassigned zero; it
-    never means that a bearer was assigned.
+    Readability covers the assigned values, the unqualified extended range and
+    the explicit unassigned zero; it never means that a bearer was assigned.
     """
-    return classification in (ITEM_IDENTITY_ASSIGNED, ITEM_IDENTITY_UNASSIGNED)
+    return classification in (
+        ITEM_IDENTITY_ASSIGNED,
+        ITEM_IDENTITY_EXTENDED_UNQUALIFIED,
+        ITEM_IDENTITY_UNASSIGNED,
+    )
 
 
 def assigned_eps_bearer_identities(values: Any) -> set[int]:
-    """The observed values that can denote an assigned EPS bearer identity."""
+    """The observed values that can denote an assigned EPS bearer identity.
+
+    Only the conventional 5..15 range qualifies here. The extended 1..4 range
+    requires UE/MME capability evidence that this model does not observe.
+    """
     result: set[int] = set()
     if not isinstance(values, (list, tuple, set, frozenset)):
         return result
     for value in values:
         if classify_eps_bearer_identity(value) == ITEM_IDENTITY_ASSIGNED:
+            result.add(int(value))
+    return result
+
+
+def extended_unqualified_eps_bearer_identities(values: Any) -> set[int]:
+    """The observed 1..4 values that remain unqualified without capability evidence."""
+    result: set[int] = set()
+    if not isinstance(values, (list, tuple, set, frozenset)):
+        return result
+    for value in values:
+        if classify_eps_bearer_identity(value) == ITEM_IDENTITY_EXTENDED_UNQUALIFIED:
             result.add(int(value))
     return result
 

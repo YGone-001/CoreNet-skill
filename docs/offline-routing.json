@@ -594,6 +594,183 @@
         "Free text, contradiction and keyword stuffing surface REQUIRES_SEMANTIC_REVIEW"
       ],
       "missing_prerequisites": "Actual model execution is NOT_VERIFIED without an offline model runtime"
+    },
+    {
+      "task_id": "epc-attach-failure",
+      "example_queries": [
+        "The UE cannot attach and an Attach Reject is observed",
+        "Which EMM cause did the Attach Reject carry?"
+      ],
+      "primary_skills": ["skills/domain/epc-procedures", "skills/protocol/nas-eps"],
+      "references": [
+        "skills/domain/epc-procedures/references/procedure-model.md",
+        "skills/domain/epc-procedures/references/stage-map.md",
+        "skills/domain/epc-procedures/references/limitations.md",
+        "skills/protocol/nas-eps/references/failure-cases.md"
+      ],
+      "entrypoints": [
+        "skills/domain/epc-procedures/scripts/analyze_epc_attach.py",
+        "scripts/corenet-analyze.py"
+      ],
+      "local_answers": [
+        "An Attach Reject is an observed EMM negative outcome, not an element-level root cause",
+        "Missing Attach stages stay missing evidence, not a locally inferred failure"
+      ],
+      "missing_prerequisites": "A capture requires TShark; accepted S1AP/NAS JSONL artifacts stay executable"
+    },
+    {
+      "task_id": "epc-attach-user-plane-boundary",
+      "example_queries": [
+        "Attach succeeded but the UE has no data connectivity",
+        "Does an Attach Accept prove that GTP-U forwarding works?"
+      ],
+      "primary_skills": ["skills/domain/epc-procedures", "skills/protocol/gtpu"],
+      "references": [
+        "skills/domain/epc-procedures/references/default-bearer.md",
+        "skills/domain/epc-procedures/references/s1u-observation.md",
+        "skills/domain/epc-procedures/references/identity-linking.md",
+        "skills/protocol/gtpu/references/stream-correlation.md"
+      ],
+      "entrypoints": [
+        "skills/domain/epc-procedures/scripts/analyze_epc_default_bearer.py",
+        "skills/domain/epc-procedures/scripts/analyze_epc_s1u.py",
+        "scripts/corenet-analyze.py"
+      ],
+      "local_answers": [
+        "Attach signaling success does not prove default-bearer or user-plane delivery",
+        "A GTP-U packet observed at one capture point is not end-to-end delivery"
+      ],
+      "missing_prerequisites": "S1-U ownership needs a capture-scoped receiving endpoint; a missing observation stays explicit"
+    },
+    {
+      "task_id": "epc-s6a-result",
+      "example_queries": [
+        "The AIA returned an unsuccessful Experimental-Result",
+        "Did the HSS reject the subscriber?"
+      ],
+      "primary_skills": ["skills/protocol/diameter-epc", "skills/protocol/diameter-core"],
+      "references": [
+        "skills/protocol/diameter-epc/references/result-namespaces.md",
+        "skills/protocol/diameter-epc/references/failure-cases.md",
+        "skills/protocol/diameter-epc/references/evidence-model.md"
+      ],
+      "entrypoints": [
+        "skills/protocol/diameter-epc/scripts/analyze-diameter-epc.py"
+      ],
+      "local_answers": [
+        "Base Result-Code and 3GPP Experimental-Result stay in separate namespaces",
+        "An authentication-vector response is not proof of UE authentication or Attach completion"
+      ],
+      "missing_prerequisites": "S6a/S6d interface identity remains unproved; subscriber and vector contents stay redacted"
+    },
+    {
+      "task_id": "epc-session-lifecycle",
+      "example_queries": [
+        "Create Session was accepted but the bearer is unusable",
+        "The same S1-U TEID appears after a release"
+      ],
+      "primary_skills": ["skills/domain/epc-procedures", "skills/protocol/gtpv2"],
+      "references": [
+        "skills/domain/epc-procedures/references/session-control.md",
+        "skills/domain/epc-procedures/references/bearer-lifecycle.md",
+        "skills/domain/epc-procedures/references/release-binding.md",
+        "skills/domain/epc-procedures/references/session-identity-bridge.md"
+      ],
+      "entrypoints": [
+        "skills/domain/epc-procedures/scripts/analyze_epc_session.py",
+        "skills/domain/epc-procedures/scripts/analyze_epc_bearer_lifecycle.py",
+        "skills/domain/epc-procedures/scripts/analyze_epc_session_identity.py"
+      ],
+      "local_answers": [
+        "An accepted Create Session response is a control-plane outcome, not bearer or delivery proof",
+        "TEID equality never merges tunnel generations without a proved release boundary"
+      ],
+      "missing_prerequisites": "Real generation closure needs an accepted release naming the endpoint; otherwise the generation stays open"
+    },
+    {
+      "task_id": "epc-paging-idle-mode",
+      "example_queries": [
+        "Paging is observed but no Service Request follows",
+        "The UE cannot receive downlink traffic after entering idle"
+      ],
+      "primary_skills": ["skills/protocol/s1ap", "skills/domain/epc-procedures"],
+      "references": [
+        "skills/protocol/s1ap/references/failure-cases.md",
+        "skills/protocol/s1ap/references/procedure-map.md",
+        "skills/domain/epc-procedures/references/limitations.md"
+      ],
+      "entrypoints": [
+        "skills/protocol/s1ap/scripts/extract-s1ap.py"
+      ],
+      "local_answers": [
+        "Paging is outside the bounded S1AP procedure set and is published as UNSUPPORTED evidence",
+        "A missing Service Request is missing evidence, not a confirmed paging failure"
+      ],
+      "missing_prerequisites": "Service Request, TAU and paging-response procedure analysis are not implemented"
+    },
+    {
+      "task_id": "epc-failure-boundary-review",
+      "example_queries": [
+        "Where is the first abnormal EPC boundary?",
+        "Review the EPC evidence chain across Attach and session control"
+      ],
+      "primary_skills": ["skills/orchestration/epc-failure-boundary", "skills/domain/epc-procedures"],
+      "references": [
+        "skills/orchestration/epc-failure-boundary/references/boundary-model.md",
+        "skills/orchestration/epc-failure-boundary/references/subject-isolation.md",
+        "skills/domain/epc-procedures/references/evidence-chain-audit.md"
+      ],
+      "entrypoints": [
+        "skills/orchestration/epc-failure-boundary/scripts/analyze_epc_failure_boundary.py",
+        "scripts/epc-evidence-review.py"
+      ],
+      "local_answers": [
+        "EPC boundary selection is per subject; no single global EPC boundary is asserted",
+        "A selected boundary is observed abnormality, not root cause"
+      ],
+      "missing_prerequisites": "Paging, TAU, mobility and S1 Setup boundaries are not implemented in this milestone"
+    },
+    {
+      "task_id": "epc-agent-evaluation-pilot",
+      "example_queries": [
+        "Evaluate a structured EPC Attach answer",
+        "Check whether an EPC answer promoted signaling success to user-plane delivery"
+      ],
+      "primary_skills": ["skills/domain/epc-procedures"],
+      "references": [
+        "tests/agent-evaluation/README.md",
+        "tests/agent-evaluation/scenarios/epc-scenarios.json"
+      ],
+      "entrypoints": [
+        "scripts/evaluate-volte-agent.py",
+        "scripts/validate-epc-agent-evaluation.py"
+      ],
+      "local_answers": [
+        "The EPC pilot reuses the Level B structured-claim evaluator",
+        "Actual model execution remains NOT_VERIFIED"
+      ],
+      "missing_prerequisites": "No offline model runtime is supplied; only manually authored structured fixtures exist"
+    },
+    {
+      "task_id": "epc-performance-investigation",
+      "example_queries": [
+        "Is the EPC user plane dropping packets?",
+        "Why is single-flow throughput lower than wire rate?"
+      ],
+      "primary_skills": ["skills/foundation/linux-troubleshooting", "skills/protocol/gtpu"],
+      "references": [
+        "skills/foundation/linux-troubleshooting/SKILL.md",
+        "skills/protocol/gtpu/references/failure-cases.md",
+        "docs/OFFLINE-AGENT.md"
+      ],
+      "entrypoints": [
+        "skills/protocol/gtpu/scripts/summarize-gtpu.py"
+      ],
+      "local_answers": [
+        "A single-point GTP-U observation is not packet loss or throughput proof",
+        "Read-only counters and socket checks are preferred; no traffic generation is authorized"
+      ],
+      "missing_prerequisites": "No dedicated EPC performance playbook exists; generic Linux guidance remains limited"
     }
   ],
   "missing_prerequisites": {

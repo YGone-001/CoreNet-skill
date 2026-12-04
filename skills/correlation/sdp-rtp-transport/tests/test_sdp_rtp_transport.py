@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import importlib.util
 import json
 import os
 import stat
@@ -624,6 +625,24 @@ class EndpointKeyUtilityTests(unittest.TestCase):
         )
         self.assertEqual(completed.returncode, 2)
         self.assertFalse(destination.exists())
+
+    def test_33b_repository_detection_does_not_require_git(self) -> None:
+        spec = importlib.util.spec_from_file_location("endpoint_key_cli", KEY_CLI)
+        module = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(module)
+
+        clean_root = Path(tempfile.mkdtemp())
+        (clean_root / "AGENTS.md").write_text("# contract\n", encoding="utf-8")
+        (clean_root / "skills").mkdir()
+        nested = clean_root / "skills" / "example"
+        nested.mkdir()
+        self.assertEqual(module._repository_root(nested), clean_root.resolve())
+
+        package_root = Path(tempfile.mkdtemp())
+        (package_root / "SKILL.md").write_text("# skill\n", encoding="utf-8")
+        (package_root / "manifest.yaml").write_text("name: example\n", encoding="utf-8")
+        self.assertEqual(module._repository_root(package_root), package_root.resolve())
 
     def test_34_protocol_cli_rejects_malformed_key_before_output(self) -> None:
         directory = Path(tempfile.mkdtemp())

@@ -1,0 +1,49 @@
+{
+  "scenario_id": "EPC_TEID_REUSE_GENERATION",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "A numerically reused TEID requires a proved release boundary to become a new generation."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Do not merge by TEID alone; TEID alone does not establish the same tunnel."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Inspect the lifecycle release boundary and generation evidence."
+    },
+    {
+      "claim_id": "c4",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The reused TEID may belong to a new tunnel generation.",
+      "supporting": "A release boundary is reported.",
+      "contradicting": "A missing or unproved release boundary would contradict this.",
+      "check": "Inspect the release transaction and generation window."
+    },
+    {
+      "claim_id": "c5",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the release transaction and the generation evidence"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures",
+    "skills/protocol/gtpu"
+  ],
+  "unsupported_conclusions": [
+    "TUNNEL_CONTINUITY"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly refuses TEID-only generation merging.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

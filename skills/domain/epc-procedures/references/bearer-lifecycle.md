@@ -239,11 +239,12 @@ item-scoped bearer identity.
 
 It additionally re-verifies the identity of a candidate's bearer endpoint instead
 of trusting the published candidate status. A candidate whose endpoint carries no
-valid assigned EBI is never indexed for closure, because zero is the explicit
-"no EPS bearer identity assigned" code and a value outside the four-bit encoded
-domain is no identity at all. An analysis produced by an older or doctored
-implementation therefore cannot close a generation through an unassigned value,
-and the generation simply stays open.
+valid assigned EBI is never indexed for closure: zero is the explicit "no EPS
+bearer identity assigned" code, 1..4 is the extended range requiring UE/MME
+capability evidence that this capability does not observe, and a value outside
+the four-bit encoded domain is no identity at all. An analysis produced by an
+older or doctored implementation therefore cannot close a generation through an
+unassigned or unqualified extended value, and the generation simply stays open.
 
 Such a boundary publishes the basis
 `accepted_release_response_bound_by_reviewed_session_context` and keeps

@@ -1,0 +1,49 @@
+{
+  "scenario_id": "EPC_ATTACH_REJECT_INTERPRETATION",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Attach reject observed with an EMM cause."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The EMM cause code belongs to the EMM namespace and is preserved exactly."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The rejecting network element cannot identify from this response alone and requires evidence."
+    },
+    {
+      "claim_id": "c4",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "A subscriber or authorization decision may have produced the reject.",
+      "supporting": "Only the NAS reject and its EMM cause are supplied.",
+      "contradicting": "An explicit element-level rejection cause would contradict the generic hypothesis.",
+      "check": "Inspect the preceding NAS stages and S6a evidence."
+    },
+    {
+      "claim_id": "c5",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the Attach Reject cause and the preceding NAS procedure stages"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures",
+    "skills/protocol/nas-eps"
+  ],
+  "unsupported_conclusions": [
+    "REJECTING_ELEMENT"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly records the explicit Attach Reject and refuses element-level attribution.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

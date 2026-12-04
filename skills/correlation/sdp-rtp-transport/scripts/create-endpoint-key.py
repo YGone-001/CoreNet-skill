@@ -3,7 +3,8 @@
 
 The utility writes exactly 32 random bytes with exclusive creation and POSIX
 0600 permissions. It never overwrites an existing file and refuses output
-paths inside the current repository.
+paths inside the current repository or Skill package. Repository detection does
+not require Git metadata, so a clean exported copy remains safe.
 """
 
 from __future__ import annotations
@@ -19,10 +20,24 @@ KEY_SIZE = 32
 KEY_MODE = 0o600
 
 
+def _is_repository(candidate: Path) -> bool:
+    if (candidate / ".git").exists():
+        return True
+    return (candidate / "AGENTS.md").is_file() and (candidate / "skills").is_dir()
+
+
+def _is_package(candidate: Path) -> bool:
+    return (candidate / "SKILL.md").is_file() and (candidate / "manifest.yaml").is_file()
+
+
 def _repository_root(start: Path) -> Path | None:
     current = start.resolve()
-    for candidate in (current, *current.parents):
-        if (candidate / ".git").exists():
+    ancestors = (current, *current.parents)
+    for candidate in ancestors:
+        if _is_repository(candidate):
+            return candidate
+    for candidate in ancestors:
+        if _is_package(candidate):
             return candidate
     return None
 

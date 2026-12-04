@@ -894,6 +894,16 @@ carries only GTPv2-C still produces a usable EPC result; a capture that carries 
 S1AP/NAS-EPS keeps the accepted Attach result; a capture without GTP-U reports
 `NOT_OBSERVED_IN_CAPTURE` for the user plane and infers no delivery.
 
+EPC coverage is bounded. Paging, Service Request, TAU, Detach, S1/X2 handover,
+Path Switch, Reset, Error Indication procedure evidence and EPC CUPS are not
+implemented; S1AP publishes an out-of-set procedure such as Paging as
+`UNSUPPORTED` with its reviewed name and no message identity. A missing procedure
+observation is not a network failure. EPS bearer identity follows the corrected
+four-bit domain: 0 unassigned, 1-4 extended and capability-dependent, 5-15
+conventional, above 15 invalid. The EPC session-identity and lifecycle producers
+publish 1-4 as `ITEM_IDENTITY_EXTENDED_UNQUALIFIED`; without UE/MME capability
+evidence they establish no bearer association, closure candidate or generation.
+
 The EPC result reports procedure instances, per-stage observations, procedure-local
 deviations with exact frames, and diagnostic subjects whose `subject_type` is
 `EPS_ATTACH`, `EPC_SESSION_CONTROL`, `EPS_DEFAULT_BEARER` or `EPC_S1U_OBSERVATION`.

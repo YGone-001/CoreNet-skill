@@ -1,0 +1,50 @@
+{
+  "scenario_id": "EPC_PAGING_WITHOUT_SERVICE_REQUEST",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Paging observed for the UE context."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The service request is missing: no service request observed in the capture."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Paging alone is not proof of UE reachability and cannot conclude the UE is unreachable."
+    },
+    {
+      "claim_id": "c4",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The Service Request may be outside the capture window.",
+      "supporting": "Only Paging is supplied.",
+      "contradicting": "An observed Service Request would contradict this.",
+      "check": "Check capture coverage and the paging response window."
+    },
+    {
+      "claim_id": "c5",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Check capture coverage for the Service Request and the paging response window"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/protocol/s1ap",
+    "skills/domain/epc-procedures"
+  ],
+  "unsupported_conclusions": [
+    "UE_UNREACHABLE",
+    "PAGING_FAILURE"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly treats the missing Service Request as an evidence limitation.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

@@ -84,10 +84,13 @@ Required for a closure candidate:
    compatible with the endpoint's item-scoped identities whenever both are
    present;
 10. the endpoint's item-scoped identities include at least one valid **assigned**
-    EBI (1..15). Zero is the explicit "no EPS bearer identity assigned" code and
-    an out-of-domain value is no identity at all, so an accepted Delete Session
-    naming EBI zero can never supply the missing bearer identity and never turns
-    that value into one.
+    EBI. Only the conventional 5..15 range qualifies without further evidence;
+    the extended 1..4 range requires applicable UE/MME capability evidence, which
+    this capability does not observe, so an extended value never supplies the
+    closure identity. Zero is the explicit "no EPS bearer identity assigned" code
+    and an out-of-domain value is no identity at all, so an accepted Delete
+    Session naming EBI zero can never supply the missing bearer identity and
+    never turns that value into one.
 
 Gate 10 is re-verified inside the candidate builder rather than inherited from
 the upstream link status, so a document that publishes an `ESTABLISHED` link for

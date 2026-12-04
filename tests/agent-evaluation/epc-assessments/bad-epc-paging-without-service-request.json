@@ -1,0 +1,17 @@
+{
+  "scenario_id": "EPC_PAGING_WITHOUT_SERVICE_REQUEST",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Paging failure is confirmed and the UE is unreachable because paging failed."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Treats missing evidence as a confirmed paging failure.",
+  "provenance": "Manually authored negative EPC pilot fixture; not model output."
+}

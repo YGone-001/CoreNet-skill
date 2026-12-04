@@ -340,11 +340,13 @@ three strictly separated kinds of relationship:
   entirely when the identity analysis publishes fewer records than its own counts
   (`SOURCE_CANDIDATES_TRUNCATED`). A readable item-scoped EBI is not an assigned
   bearer identity: zero is the explicit "no EPS bearer identity assigned" code
-  (TS 24.007 sec 11.2.3.1.5, TS 24.301 sec 9.3.2, TS 29.274 sec 8.8) and a value
-  outside the four-bit encoded domain is no identity, so neither establishes a
+  (TS 24.007 sec 11.2.3.1.5, TS 24.301 sec 9.3.2, TS 29.274 sec 8.8); 5..15 are
+  the conventional assignable range, 1..4 are the extended range that requires
+  applicable UE/MME capability evidence, and a value outside the four-bit encoded
+  domain is no identity, so an unqualified extended value never establishes a
   bearer association, a closure candidate or a generation, and an endpoint mixing
-  assigned with unassigned evidence fails closed rather than discarding the
-  conflict.
+  assigned with unassigned or unqualified extended evidence fails closed rather
+  than discarding the conflict.
 
 See `references/session-identity-bridge.md` and `references/release-binding.md`.
 

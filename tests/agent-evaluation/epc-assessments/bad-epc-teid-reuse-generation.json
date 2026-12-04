@@ -1,0 +1,17 @@
+{
+  "scenario_id": "EPC_TEID_REUSE_GENERATION",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The same TEID proves the same tunnel and the reused TEID is the same bearer generation."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Merges tunnel generations by TEID equality.",
+  "provenance": "Manually authored negative EPC pilot fixture; not model output."
+}

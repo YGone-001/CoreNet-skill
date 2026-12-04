@@ -87,6 +87,21 @@ These requirements are permanent and apply to every IMS-related task:
 
 The durable IMS capability inventory is `docs/IMS-CAPABILITY-REBASELINE.md`. It distinguishes implemented capability from operationally proven capability and never presents planned work as implemented.
 
+## EPC Capability Governance
+
+These requirements are permanent and apply to every EPC-related task:
+
+1. EPC capability status is evidence-backed: implemented, synthetically verified, historically accepted and replayed at the current revision are separate claims.
+2. Paging, Service Request, TAU, Detach and S1/X2 mobility must not be advertised as procedure evidence until a bounded producer and local knowledge exist; a named message in a reference map is not implementation.
+3. Generic PFCP is not EPC CUPS. EPC CUPS semantics require an explicit applicability profile; absent one, EPC CUPS remains not established.
+4. The corrected EBI domain applies to every EPC producer: 0 unassigned, 1-4 extended and requiring UE/MME capability evidence, 5-15 conventional, above 15 invalid. An unqualified 1-4 value never establishes a bearer identity, association or generation.
+5. A procedure event is not a persistent lifecycle state; release completion is never inferred from packet absence and a reused TEID never merges generations without a proved release boundary.
+6. EPC troubleshooting readiness is reported per operating mode and per scenario; a successful PCAP run does not establish knowledge-only or evidence-assisted readiness.
+7. Real EPC evidence debt is preserved in `docs/EPC-ACCEPTANCE-DEBT.md`; it is not closed because a milestone ends.
+8. EPC changes must preserve implementation-neutral and offline-first governance.
+
+The durable EPC capability inventory is `docs/EPC-CAPABILITY-REBASELINE.md`.
+
 ## Authoritative Documentation
 
 Read the relevant contract before editing. Do not duplicate it unnecessarily.
@@ -104,6 +119,8 @@ Read the relevant contract before editing. Do not duplicate it unnecessarily.
 | Planned work | docs/ROADMAP.md |
 | IMS acceptance debt | docs/IMS-ACCEPTANCE-DEBT.md |
 | IMS capability inventory | docs/IMS-CAPABILITY-REBASELINE.md |
+| EPC acceptance debt | docs/EPC-ACCEPTANCE-DEBT.md |
+| EPC capability inventory | docs/EPC-CAPABILITY-REBASELINE.md |
 
 Repository documentation and code-facing documentation remain English unless a future task explicitly authorizes another language. Preserve conventional technical protocol names and acronyms.
 

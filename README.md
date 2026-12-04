@@ -135,6 +135,33 @@ The unified workflow also publishes a bounded IMS-EPC cross-layer evidence graph
 
 Diameter is explicitly cross-domain—not an IMS-owned protocol. `diameter-core` owns base-protocol behavior; `diameter-epc` owns bounded S6a/S6d AIR/AIA and ULR/ULA application-message evidence; `diameter-ims` owns bounded Cx/Dx UAR/UAA, SAR/SAA, LIR/LIA, MAR/MAA, RTR/RTA and PPR/PPA application-message evidence; `diameter-ims-rx` owns bounded Rx AAR/AAA, RAR/RAA, ASR/ASA and STR/STA application-message evidence with decoder-proven media-component and flow structure, capture-scoped flow endpoint references and no bearer or media-delivery verdict; `diameter-gx` owns bounded Gx CCR/CCA and RAR/RAA policy-control evidence with capture-local IP-CAN session observations, PCC Rule instructions and reports, reviewed QoS/flow projection and no rule-enforcement, bearer or media-delivery verdict; and `diameter-charging` will own shared credit-control semantics and remains planned, together with the Diameter IMS Sh application. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## EPC capability baseline
+
+The EPC track is in capability-rebaseline and troubleshooting-readiness
+development; the IMS track remains in maintenance mode and 5GC expansion awaits
+its own rebaseline. The authoritative EPC inventory is
+[docs/EPC-CAPABILITY-REBASELINE.md](docs/EPC-CAPABILITY-REBASELINE.md), with open
+items in [docs/EPC-ACCEPTANCE-DEBT.md](docs/EPC-ACCEPTANCE-DEBT.md).
+
+Supported EPC evidence is bounded: S1AP covers S1 setup, Initial UE message, NAS
+transport, Initial Context Setup, UE Context Release and E-RAB
+Setup/Modify/Release; NAS-EPS covers Attach, identity, authentication, security
+mode control and a bounded ESM subset; Diameter EPC covers AIR/AIA and ULR/ULA;
+GTPv2-C covers Echo, Create/Modify/Delete Session, Release Access Bearers and
+Create/Update/Delete Bearer; GTP-U covers G-PDU, Echo, Error Indication, End
+Marker, extension headers and bounded inner metadata; and the EPC Domain
+composes Attach, session control, default bearer, S1-U observation, bearer
+lifecycle, session identity, release narrative, dedicated-bearer control and
+evidence audit. Paging, Service Request, TAU, Detach, S1/X2 handover, Path
+Switch, Reset, Error Indication procedure evidence, GTPv2 Downlink Data
+Notification and EPC CUPS are not implemented and are not advertised as such.
+
+EPS bearer identity follows the corrected four-bit domain: 0 unassigned, 1-4
+extended and requiring applicable UE/MME capability evidence, 5-15 conventional,
+and above 15 invalid. A 1-4 value without capability evidence remains an
+observed but unqualified candidate and never establishes a bearer association or
+tunnel generation.
+
 ## Evidence first
 
 All future troubleshooting output must separate observations, deterministic derivations, inferences, hypotheses, and confirmed results. A visible network action is not proof of a cause. The formal evidence levels and safe-language rule are in [docs/EVIDENCE-SCHEMA.md](docs/EVIDENCE-SCHEMA.md); normalized events and diagnostic results are schema-defined in `shared/schemas/`.

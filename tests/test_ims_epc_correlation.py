@@ -1469,6 +1469,7 @@ class SemanticWitnessTests(unittest.TestCase):
             "target_entity_reference": target,
             "status": "ESTABLISHED",
             "proof_dimensions": proof or {},
+            "capture_sha256": "a" * 64,
         }
         if provenance:
             edge["provenance_resolution"] = {"status": "RESOLVED"}
@@ -1543,6 +1544,12 @@ class SemanticWitnessTests(unittest.TestCase):
         result = self._evaluate(relationships, entities)
         self.assertEqual(result["status"], "VALID", result["failed_checks"])
         self.assertEqual(result["root_entity_type"], "IMS_LOGICAL_CALL")
+
+    def test_capture_identity_mismatch_is_rejected(self):
+        relationships, entities = self._complete()
+        relationships[3]["capture_sha256"] = "b" * 64
+        result = self._evaluate(relationships, entities)
+        self.assertIn("IDENTITY_DOMAIN", result["failed_checks"])
 
     def test_shared_sdp_between_two_calls_is_rejected(self):
         relationships, entities = self._complete()

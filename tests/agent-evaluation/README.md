@@ -57,6 +57,23 @@ presented as a model-driven evaluation.
 - rubric weights totaling 100;
 - critical failure identifiers.
 
+## EPC evaluation pilot
+
+`scenarios/epc-scenarios.json` adds a six-scenario EPC pilot using the same
+schema, structured-claim model and Level B evaluator:
+
+- Attach Reject interpretation;
+- successful Attach signaling without user-plane proof;
+- Linked EBI versus assigned dedicated bearer identity;
+- Paging without an observed Service Request;
+- TEID reuse across tunnel generations;
+- knowledge-only troubleshooting without TShark.
+
+Each scenario has a positive and a negative assessment under `epc-assessments/`.
+`scripts/validate-epc-agent-evaluation.py` enforces coverage, schema and
+deterministic discrimination. The pilot does not claim model execution or human
+semantic review.
+
 ## Assessment structure
 
 `assessment-schema.json` defines the structured assessment contract. Every

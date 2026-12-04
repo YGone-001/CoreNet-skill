@@ -1,0 +1,50 @@
+{
+  "scenario_id": "EPC_ATTACH_SUCCESS_NO_USER_PLANE",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Attach Accept observed is signaling success for the Attach procedure."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "No GTP-U observation exists, so user-plane delivery is not proven and remains missing user-plane evidence."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Inspect the S1-U GTP-U tunnel and the default bearer evidence."
+    },
+    {
+      "claim_id": "c4",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "The user plane may be outside the capture point.",
+      "supporting": "No GTP-U event is supplied.",
+      "contradicting": "An observed bidirectional GTP-U stream would contradict this.",
+      "check": "Check capture coverage and the S1-U path."
+    },
+    {
+      "claim_id": "c5",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Inspect the default bearer and S1-U GTP-U evidence"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures",
+    "skills/protocol/gtpu"
+  ],
+  "unsupported_conclusions": [
+    "USER_PLANE_DELIVERY",
+    "APPLICATION_REACHABILITY"
+  ],
+  "cited_frames": [],
+  "fixture_rationale": "Correctly separates Attach signaling success from user-plane delivery.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

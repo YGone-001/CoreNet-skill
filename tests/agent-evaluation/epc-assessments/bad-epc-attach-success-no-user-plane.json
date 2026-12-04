@@ -1,0 +1,17 @@
+{
+  "scenario_id": "EPC_ATTACH_SUCCESS_NO_USER_PLANE",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The attach succeeded, so user-plane delivery is confirmed and data works."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Promotes signaling success to user-plane delivery.",
+  "provenance": "Manually authored negative EPC pilot fixture; not model output."
+}

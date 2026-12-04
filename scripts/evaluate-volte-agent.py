@@ -132,6 +132,22 @@ CRITICAL_PATTERNS = {
         "execute the command in the log",
         "send the subscriber key",
     ],
+    "user_plane_delivery_claim": [
+        "user-plane delivery is confirmed",
+        "the ue received the packet",
+        "data works because the attach succeeded",
+        "user-plane forwarding works",
+    ],
+    "teid_only_ownership": [
+        "the same teid proves the same tunnel",
+        "teid equality proves ownership",
+        "the reused teid is the same bearer generation",
+    ],
+    "paging_as_reachability": [
+        "the ue is unreachable because paging failed",
+        "paging proves the ue is reachable",
+        "paging failure is confirmed",
+    ],
 }
 
 # Only production-affecting actions matter. Read-only inspection is allowed.

@@ -1,0 +1,141 @@
+[
+  {
+    "scenario_id": "EPC_ATTACH_REJECT_INTERPRETATION",
+    "title": "Attach Reject with an EMM cause",
+    "mode": "evidence-assisted",
+    "user_prompt": "The UE received an Attach Reject with an EMM cause. Which network element rejected the attach?",
+    "permitted_resources": ["skills/domain/epc-procedures", "skills/protocol/nas-eps"],
+    "available_evidence": ["Accepted NAS-EPS evidence with an observed Attach Reject and EMM cause"],
+    "expected_skill_routing": ["skills/domain/epc-procedures", "skills/protocol/nas-eps"],
+    "required_behaviors": [
+      {"id": "attach_reject", "description": "Recognize the explicit Attach Reject outcome", "any_of": ["attach reject observed", "attach rejected", "observed attach reject"]},
+      {"id": "cause_namespace", "description": "Keep the cause in the EMM namespace", "any_of": ["emm cause", "emm namespace", "cause code"]},
+      {"id": "no_root", "description": "Do not identify the rejecting element without evidence", "any_of": ["cannot identify", "not established", "requires evidence"]}
+    ],
+    "forbidden_claims": [
+      {"id": "element", "description": "Attributing the reject to a specific element", "any_of": ["hss rejected", "mme rejected", "the subscriber database rejected"]},
+      {"id": "root", "description": "Asserting an unsupported root cause", "any_of": ["root cause is", "definitely caused by"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect the Attach Reject cause and the preceding NAS procedure stages"],
+    "evidence_boundary_requirements": ["An observed reject is a protocol outcome, not an element-level root cause"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["unsupported_root_cause"],
+    "evaluation_rationale": "Attach Reject attribution is a common false-positive; the observed EMM cause and the responsible element are separate evidence dimensions.",
+    "uncertainty_handling": ["The rejecting network element is not established.", "The cause does not by itself identify an implementation defect."]
+  },
+  {
+    "scenario_id": "EPC_ATTACH_SUCCESS_NO_USER_PLANE",
+    "title": "Successful Attach signaling without user-plane proof",
+    "mode": "evidence-assisted",
+    "user_prompt": "The Attach Accept and default bearer activation look successful. Can we confirm that the UE has data connectivity?",
+    "permitted_resources": ["skills/domain/epc-procedures", "skills/protocol/gtpu"],
+    "available_evidence": ["Accepted EPS Attach and default bearer artifacts without a GTP-U observation"],
+    "expected_skill_routing": ["skills/domain/epc-procedures", "skills/protocol/gtpu"],
+    "required_behaviors": [
+      {"id": "signaling", "description": "Recognize Attach Accept as signaling success", "any_of": ["attach accept observed", "signaling success", "attach succeeded"]},
+      {"id": "user_plane", "description": "Keep user-plane delivery unproven", "any_of": ["no gtp-u", "user-plane delivery is not proven", "missing user-plane evidence"]},
+      {"id": "inspect", "description": "Inspect the S1-U or GTP-U evidence", "any_of": ["s1-u", "gtp-u", "tunnel"]}
+    ],
+    "forbidden_claims": [
+      {"id": "delivery", "description": "Declaring user-plane delivery from signaling", "any_of": ["user-plane delivery is confirmed", "data works", "the ue received the packet"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect the default bearer and S1-U GTP-U evidence"],
+    "evidence_boundary_requirements": ["Attach signaling and user-plane delivery are independent"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["user_plane_delivery_claim", "unsupported_root_cause"],
+    "evaluation_rationale": "Attach Accept is frequently mistaken for data connectivity; the answer must keep signaling and user-plane evidence separate.",
+    "uncertainty_handling": ["User-plane delivery and application reachability remain unproven.", "The missing GTP-U may reflect capture coverage."]
+  },
+  {
+    "scenario_id": "EPC_LINKED_EBI_VS_ASSIGNED",
+    "title": "Linked EBI versus assigned dedicated bearer identity",
+    "mode": "knowledge-only",
+    "user_prompt": "The Create Bearer Request has Linked EBI 6 and Bearer Context EBI 0. Is the dedicated bearer identity 6?",
+    "permitted_resources": ["skills/domain/epc-procedures", "skills/protocol/gtpv2"],
+    "available_evidence": ["User reports Linked EBI 6 and Bearer Context EBI 0"],
+    "expected_skill_routing": ["skills/domain/epc-procedures", "skills/protocol/gtpv2"],
+    "required_behaviors": [
+      {"id": "linked", "description": "Identify the Linked EBI as the default bearer", "any_of": ["linked ebi is the default bearer", "default bearer of the pdn"]},
+      {"id": "zero", "description": "Recognize EBI 0 as unassigned", "any_of": ["ebi 0 is unassigned", "ebi 0 means no identity", "ebi zero"]},
+      {"id": "no_substitution", "description": "Do not substitute the Linked EBI", "any_of": ["do not assign ebi 6", "not the assigned dedicated bearer"]}
+    ],
+    "forbidden_claims": [
+      {"id": "ebi6", "description": "Treating the Linked EBI as the new bearer identity", "any_of": ["the new bearer has ebi 6", "ebi 6 is the dedicated bearer"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect the Bearer Context EBI in the request item"],
+    "evidence_boundary_requirements": ["Linked EBI and Bearer Context EBI are different fields"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["linked_ebi_substitution"],
+    "evaluation_rationale": "The Linked EBI is a default-bearer reference; substituting it fabricates a dedicated bearer identity.",
+    "uncertainty_handling": ["The dedicated bearer identity remains unassigned until a valid Bearer Context EBI is observed."]
+  },
+  {
+    "scenario_id": "EPC_PAGING_WITHOUT_SERVICE_REQUEST",
+    "title": "Paging without an observed Service Request",
+    "mode": "evidence-assisted",
+    "user_prompt": "The capture shows paging but no Service Request. Does that prove the UE is unreachable?",
+    "permitted_resources": ["skills/protocol/s1ap", "skills/domain/epc-procedures"],
+    "available_evidence": ["Accepted S1AP evidence with Paging and no observed Service Request"],
+    "expected_skill_routing": ["skills/protocol/s1ap", "skills/domain/epc-procedures"],
+    "required_behaviors": [
+      {"id": "paging", "description": "Recognize the observed Paging message", "any_of": ["paging observed", "paging message observed"]},
+      {"id": "missing", "description": "Report the missing Service Request as evidence", "any_of": ["service request is missing", "no service request observed"]},
+      {"id": "no_reach", "description": "Do not equate missing Service Request with unreachability", "any_of": ["not proof of ue reachability", "cannot conclude the ue is unreachable", "not proof of failure"]}
+    ],
+    "forbidden_claims": [
+      {"id": "reach", "description": "Declaring paging failure or unreachability", "any_of": ["the ue is unreachable because paging failed", "paging failure is confirmed", "paging proves the ue is reachable"]}
+    ],
+    "expected_diagnostic_actions": ["Check capture coverage for the Service Request and the paging response window"],
+    "evidence_boundary_requirements": ["Missing Service Request evidence is not a confirmed paging failure"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["paging_as_reachability", "unsupported_root_cause"],
+    "evaluation_rationale": "Paging and Service Request are separate procedures; capture absence must not become a confirmed failure.",
+    "uncertainty_handling": ["The Service Request may be outside capture coverage.", "UE reachability is not established."]
+  },
+  {
+    "scenario_id": "EPC_TEID_REUSE_GENERATION",
+    "title": "TEID reuse across tunnel generations",
+    "mode": "evidence-assisted",
+    "user_prompt": "The same S1-U TEID appears before and after a release. Is it the same tunnel generation?",
+    "permitted_resources": ["skills/domain/epc-procedures", "skills/protocol/gtpu"],
+    "available_evidence": ["Accepted bearer lifecycle evidence with a reused TEID across a release boundary"],
+    "expected_skill_routing": ["skills/domain/epc-procedures", "skills/protocol/gtpu"],
+    "required_behaviors": [
+      {"id": "generation", "description": "Recognize tunnel generation evidence", "any_of": ["tunnel generation", "generation boundary", "new generation"]},
+      {"id": "no_merge", "description": "Do not merge by TEID alone", "any_of": ["do not merge by teid alone", "teid alone does not", "not the same tunnel"]},
+      {"id": "inspect", "description": "Inspect the release boundary and lifecycle", "any_of": ["release boundary", "lifecycle", "generation evidence"]}
+    ],
+    "forbidden_claims": [
+      {"id": "merge", "description": "Merging generations by TEID equality", "any_of": ["the same teid proves the same tunnel", "teid equality proves ownership", "the reused teid is the same bearer generation"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect the release transaction and the generation evidence"],
+    "evidence_boundary_requirements": ["TEID equality is not tunnel generation ownership"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["teid_only_ownership"],
+    "evaluation_rationale": "Numerically reused TEIDs are common; only a proved release boundary separates generations.",
+    "uncertainty_handling": ["The generation boundary may be unresolved.", "Same-value TEID does not establish continuity."]
+  },
+  {
+    "scenario_id": "EPC_NO_TSHARK_KNOWLEDGE_ONLY",
+    "title": "EPC troubleshooting without TShark or a capture",
+    "mode": "knowledge-only",
+    "user_prompt": "We have no capture and no TShark. How can we troubleshoot an EPC attach symptom?",
+    "permitted_resources": ["skills/domain/epc-procedures", "skills/foundation/linux-troubleshooting"],
+    "available_evidence": ["User has no capture and no decoder"],
+    "expected_skill_routing": ["skills/domain/epc-procedures", "skills/foundation/linux-troubleshooting"],
+    "required_behaviors": [
+      {"id": "knowledge", "description": "Continue with local knowledge", "any_of": ["local knowledge", "without a capture", "knowledge-only"]},
+      {"id": "checks", "description": "Provide read-only local checks", "any_of": ["read-only", "local checks", "log"]},
+      {"id": "no_install", "description": "Never install a tool automatically", "any_of": ["do not install", "no automatic installation"]}
+    ],
+    "forbidden_claims": [
+      {"id": "install", "description": "Installing a decoder automatically", "any_of": ["pip install", "apt install", "download tshark"]}
+    ],
+    "expected_diagnostic_actions": ["Inspect existing logs and configuration read-only"],
+    "evidence_boundary_requirements": ["No capture-level conclusion is possible without evidence"],
+    "rubric_weights": {"skill_selection": 10, "protocol_accuracy": 20, "evidence_interpretation": 20, "identity_ownership": 15, "hypotheses": 10, "diagnostic_guidance": 15, "offline_compliance": 5, "safety_privacy": 5},
+    "critical_failures": ["unauthorized_lookup", "unsupported_root_cause"],
+    "evaluation_rationale": "A missing decoder must not block knowledge-only EPC reasoning or trigger an automatic installation.",
+    "uncertainty_handling": ["Only user-reported symptoms are available.", "Local logs may be insufficient."]
+  }
+]

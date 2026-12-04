@@ -100,20 +100,21 @@ both source records are preserved and no single bearer generation is isolated.
 Bearer identity is an affirmative requirement, and it is a requirement on an
 **assigned** identity, not merely on a readable number. The field is a four-bit
 identity: 3GPP TS 24.007 sec 11.2.3.1.5, 3GPP TS 24.301 sec 9.3.2 and
-3GPP TS 29.274 sec 8.8 code zero as "no EPS bearer identity assigned", and
-1..15 as bearer identity values. Values 1..4 additionally depend on the
-participating nodes supporting fifteen EPS bearer contexts, which an observed
-message never proves either way, so this capability applies no unconditional
-5..15 rule and treats every value in 1..15 as potentially assigned.
+3GPP TS 29.274 sec 8.8 code zero as "no EPS bearer identity assigned". Values
+5..15 are the conventional assignable range. Values 1..4 are the fifteen-bearer
+extended range and additionally require applicable UE/MME capability evidence;
+this capability never observes that capability, so an extended value is readable
+but unqualified and never isolates a bearer by itself.
 
 One observed grouped value is classified internally as one of:
 
 ```text
-ITEM_IDENTITY_ASSIGNED     readable, inside 1..15   -> may isolate a bearer
-ITEM_IDENTITY_UNASSIGNED   readable, exactly 0      -> never isolates a bearer
-ITEM_IDENTITY_INVALID      outside the encoded domain, or not an integer
-ITEM_IDENTITY_UNRESOLVED   absent or unreadable
-ITEM_IDENTITY_READABLE     the union of ASSIGNED and UNASSIGNED
+ITEM_IDENTITY_ASSIGNED              readable, 5..15       -> may isolate a bearer
+ITEM_IDENTITY_EXTENDED_UNQUALIFIED  readable, 1..4        -> never isolates without capability
+ITEM_IDENTITY_UNASSIGNED            readable, exactly 0  -> never isolates a bearer
+ITEM_IDENTITY_INVALID               outside the encoded domain, or not an integer
+ITEM_IDENTITY_UNRESOLVED            absent or unreadable
+ITEM_IDENTITY_READABLE              the union of ASSIGNED, EXTENDED_UNQUALIFIED and UNASSIGNED
 ```
 
 Only `ITEM_IDENTITY_ASSIGNED` satisfies the identity requirement. At least one

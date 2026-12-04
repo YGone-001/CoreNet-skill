@@ -3661,8 +3661,8 @@ class BearerIdentityValidityTests(SessionIdentityTestCase):
     def test_c3_15_identity_value_classification_vocabulary(self) -> None:
         cases = [
             (0, lifecycle_model.ITEM_IDENTITY_UNASSIGNED),
-            (1, lifecycle_model.ITEM_IDENTITY_ASSIGNED),
-            (4, lifecycle_model.ITEM_IDENTITY_ASSIGNED),
+            (1, lifecycle_model.ITEM_IDENTITY_EXTENDED_UNQUALIFIED),
+            (4, lifecycle_model.ITEM_IDENTITY_EXTENDED_UNQUALIFIED),
             (5, lifecycle_model.ITEM_IDENTITY_ASSIGNED),
             (15, lifecycle_model.ITEM_IDENTITY_ASSIGNED),
             (16, lifecycle_model.ITEM_IDENTITY_INVALID),
@@ -3688,6 +3688,11 @@ class BearerIdentityValidityTests(SessionIdentityTestCase):
                 lifecycle_model.ITEM_IDENTITY_ASSIGNED
             )
         )
+        self.assertTrue(
+            lifecycle_model.eps_bearer_identity_is_readable(
+                lifecycle_model.ITEM_IDENTITY_EXTENDED_UNQUALIFIED
+            )
+        )
         self.assertFalse(
             lifecycle_model.eps_bearer_identity_is_readable(
                 lifecycle_model.ITEM_IDENTITY_INVALID
@@ -3701,18 +3706,36 @@ class BearerIdentityValidityTests(SessionIdentityTestCase):
         self.assertEqual(lifecycle_model.assigned_eps_bearer_identities([0, 5, 16, None]), {5})
         self.assertEqual(lifecycle_model.assigned_eps_bearer_identities(None), set())
         self.assertEqual(lifecycle_model.assigned_eps_bearer_identities("5"), set())
+        self.assertEqual(
+            lifecycle_model.assigned_eps_bearer_identities([1, 2, 3, 4, 5, 15]),
+            {5, 15},
+        )
+        self.assertEqual(
+            lifecycle_model.extended_unqualified_eps_bearer_identities([1, 4, 5, 16]),
+            {1, 4},
+        )
 
-    # --- Extra: no unconditional 5..15 rule ---------------------------------
-    def test_c3_16_low_assigned_identities_are_not_unconditionally_rejected(self) -> None:
-        for ebi in (1, 2, 3, 4, 15):
+    # --- Extra: extended-range identity requires capability evidence --------
+    def test_c3_16_extended_range_identities_remain_unqualified(self) -> None:
+        for ebi in (1, 2, 3, 4):
+            events, transactions = grouped_identity_document(ebi, release_ebi=ebi)
+            result = self.analyze(events, transactions)
+            link = self.link_for(result, "sgw_s1u")
+            self.assertEqual(link["association_status"], NOT_ESTABLISHED, repr(ebi))
+            self.assertEqual(
+                link["association_basis"],
+                model.BASIS_GROUPED_IDENTITY_EXTENDED_UNQUALIFIED,
+                repr(ebi),
+            )
+            candidate = self.candidate_for(result, link["target_subject_reference"])
+            self.assertEqual(candidate["association_status"], NOT_ESTABLISHED, repr(ebi))
+        for ebi in (5, 15):
             events, transactions = grouped_identity_document(ebi, release_ebi=ebi)
             result = self.analyze(events, transactions)
             link = self.link_for(result, "sgw_s1u")
             self.assertEqual(link["association_status"], ESTABLISHED, repr(ebi))
             self.assertEqual(link["association_basis"], model.BASIS_ENDPOINT_LINK, repr(ebi))
             self.assertEqual(link["bearer_endpoint"]["eps_bearer_identities"], [ebi], repr(ebi))
-            candidate = self.candidate_for(result, link["target_subject_reference"])
-            self.assertEqual(candidate["association_status"], ESTABLISHED, repr(ebi))
 
 
 if __name__ == "__main__":

@@ -140,6 +140,19 @@ missing-key `UNAVAILABLE` behavior and the absence of raw inner endpoints in the
 summary. The GTPv2 dedicated-bearer tests assert that TFT packet filters are projected
 without raw addresses, ports or masks and that missing key material yields no endpoint
 reference.
+
+The EPC Domain suite (`skills/domain/epc-procedures/tests`, 771 tests) covers EPS
+Attach stages and deviations, S6a joint evidence, session control, default bearer,
+dedicated-bearer control and attribution, S1-U observation, bearer lifecycle and
+generation closure, session identity and release binding, release narrative and the
+evidence audit. It enforces the corrected EBI domain: 5-15 is conventional, 1-4 is
+`ITEM_IDENTITY_EXTENDED_UNQUALIFIED` and never establishes a bearer association,
+closure candidate or generation without UE/MME capability evidence, and zero or an
+out-of-domain value establishes nothing.
+`scripts/validate-epc-agent-evaluation.py` checks the six-scenario EPC Agent-evaluation
+pilot, its positive and negative structured assessments and the reused Level B
+evaluator. `tests/test_epc_agent_evaluation.py` verifies corpus completeness and
+deterministic discrimination and never claims model execution.
 `scripts/validate-ims-epc-correlation.py` checks the versioned artifact contract, the
 relationship-type schema enum, scope and proof-state behavior, EBI value-domain and
 capability gating, claim-specific semantic witnesses, bilateral provenance,

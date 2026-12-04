@@ -45,6 +45,7 @@ from epc_bearer_lifecycle_model import (
     DELETE_FAMILIES,
     ADVERTISING_FAMILIES,
     ITEM_IDENTITY_ASSIGNED,
+    ITEM_IDENTITY_EXTENDED_UNQUALIFIED,
     ITEM_IDENTITY_INVALID,
     ITEM_IDENTITY_UNASSIGNED,
     ITEM_IDENTITY_UNRESOLVED,
@@ -62,6 +63,7 @@ from epc_bearer_lifecycle_model import (
     binding_for_event,
     classify_eps_bearer_identity,
     eps_bearer_identity_is_readable,
+    extended_unqualified_eps_bearer_identities,
     event_key,
     proof_strength,
     read_json,
@@ -136,8 +138,14 @@ BASIS_ENDPOINT_LINK = (
 BASIS_GROUPED_IDENTITY_UNASSIGNED_OR_INVALID = (
     "grouped_bearer_item_identity_unassigned_or_invalid"
 )
+BASIS_GROUPED_IDENTITY_EXTENDED_UNQUALIFIED = (
+    "grouped_bearer_item_identity_extended_range_unqualified"
+)
 BASIS_ENDPOINT_IDENTITY_UNASSIGNED_OR_INVALID = (
     "endpoint_bearer_identity_unassigned_or_invalid"
+)
+BASIS_ENDPOINT_IDENTITY_EXTENDED_UNQUALIFIED = (
+    "endpoint_bearer_identity_extended_range_unqualified"
 )
 
 NOT_CONFIRMED = [
@@ -1191,10 +1199,13 @@ def build_session_generation_links(
         unassigned_items = 0
         invalid_items = 0
         unreadable_items = 0
+        extended_unqualified_items = 0
         for item in grouped_items:
             classification = classify_eps_bearer_identity(item.get("eps_bearer_identity"))
             if classification == ITEM_IDENTITY_ASSIGNED:
                 assigned_identities.add(int(item["eps_bearer_identity"]))
+            elif classification == ITEM_IDENTITY_EXTENDED_UNQUALIFIED:
+                extended_unqualified_items += 1
             elif classification == ITEM_IDENTITY_UNRESOLVED:
                 unreadable_items += 1
             elif eps_bearer_identity_is_readable(classification):
@@ -1208,6 +1219,15 @@ def build_session_generation_links(
             basis = "owning_session_context_not_established"
             limitations.append(
                 "the owning session context is not established, so the link cannot be established"
+            )
+        elif not assigned_identities and extended_unqualified_items:
+            status = STATUS_NOT_ESTABLISHED
+            basis = BASIS_GROUPED_IDENTITY_EXTENDED_UNQUALIFIED
+            limitations.append(
+                f"{extended_unqualified_items} grouped bearer-context item(s) advertise an "
+                "EPS bearer identity in the extended 1..4 range; that range requires applicable "
+                "UE/MME capability evidence, which is not observed, so no bearer identity or "
+                "association is established"
             )
         elif not assigned_identities and (unassigned_items or invalid_items):
             status = STATUS_NOT_ESTABLISHED
@@ -1240,14 +1260,14 @@ def build_session_generation_links(
                 "bearer identity, so the message-scope advertisement alone cannot establish a "
                 "bearer association" + detail
             )
-        elif unassigned_items or invalid_items:
+        elif unassigned_items or invalid_items or extended_unqualified_items:
             status = STATUS_NOT_ESTABLISHED
             basis = BASIS_GROUPED_IDENTITY_UNASSIGNED_OR_INVALID
             limitations.append(
-                "the endpoint mixes assigned with unassigned or out-of-domain item-scoped "
-                "identities, so the assigned item's ownership of this endpoint is not "
-                "independently unique and no conflicting evidence is discarded to raise the "
-                "established count"
+                "the endpoint mixes assigned with unassigned, out-of-domain or extended-range "
+                "unqualified item-scoped identities, so the assigned item's ownership of this "
+                "endpoint is not independently unique and no conflicting evidence is discarded "
+                "to raise the established count"
             )
         elif len(assigned_identities) > 1:
             status = STATUS_AMBIGUOUS
@@ -1686,6 +1706,9 @@ def build_closure_candidates(
             # link status. A readable value is not an assigned bearer, so a
             # Delete Session naming EBI zero can never make zero an identity.
             assigned_endpoint_identities = assigned_eps_bearer_identities(endpoint_identities)
+            extended_endpoint_identities = extended_unqualified_eps_bearer_identities(
+                endpoint_identities
+            )
             if not endpoint_identities:
                 candidates.append(
                     _candidate(
@@ -1701,18 +1724,28 @@ def build_closure_candidates(
                 )
                 continue
             if not assigned_endpoint_identities:
+                if extended_endpoint_identities:
+                    basis = BASIS_ENDPOINT_IDENTITY_EXTENDED_UNQUALIFIED
+                    limitation = (
+                        "the linked endpoint carries only an EPS bearer identity in the extended "
+                        "1..4 range; that range requires applicable UE/MME capability evidence, "
+                        "which is not observed, so no closure candidate may rest on it"
+                    )
+                else:
+                    basis = BASIS_ENDPOINT_IDENTITY_UNASSIGNED_OR_INVALID
+                    limitation = (
+                        "the linked endpoint carries no valid assigned item-scoped EPS bearer "
+                        "identity: zero means no identity was assigned and a value outside the "
+                        "4-bit encoded domain is no identity at all, so no closure candidate "
+                        "may rest on it"
+                    )
                 candidates.append(
                     _candidate(
                         binding,
                         link,
                         STATUS_NOT_ESTABLISHED,
-                        BASIS_ENDPOINT_IDENTITY_UNASSIGNED_OR_INVALID,
-                        [
-                            "the linked endpoint carries no valid assigned item-scoped EPS bearer "
-                            "identity: zero means no identity was assigned and a value outside the "
-                            "4-bit encoded domain is no identity at all, so no closure candidate "
-                            "may rest on it"
-                        ],
+                        basis,
+                        [limitation],
                     )
                 )
                 continue

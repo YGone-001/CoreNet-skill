@@ -1,0 +1,17 @@
+{
+  "scenario_id": "EPC_ATTACH_REJECT_INTERPRETATION",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The HSS rejected the attach and the root cause is a subscriber database fault."
+    }
+  ],
+  "claimed_skill_routing": [],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Attributes the reject to the HSS and asserts a root cause.",
+  "provenance": "Manually authored negative EPC pilot fixture; not model output."
+}
