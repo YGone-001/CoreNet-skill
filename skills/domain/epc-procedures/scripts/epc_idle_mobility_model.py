@@ -906,17 +906,24 @@ def build_lifecycle_dimensions(
         (DIMENSION_USER_PLANE, "bearer_lifecycle"),
     ):
         status = availability.get(source_artifact)
-        observed = (
-            STATE_OBSERVED
-            if status == AVAILABILITY_AVAILABLE and lifecycle is not None
-            else STATE_NOT_ASSESSED
-            if status in {AVAILABILITY_NOT_SUPPLIED, AVAILABILITY_ARTIFACT_MISSING}
-            else STATE_INSUFFICIENT
-        )
+        if status in {AVAILABILITY_NOT_SUPPLIED, AVAILABILITY_ARTIFACT_MISSING}:
+            observed = STATE_NOT_ASSESSED
+            basis = f"accepted artifact not supplied: {status}"
+        elif status == AVAILABILITY_AVAILABLE and lifecycle is not None:
+            # Supplying an artifact is not the same as observing this dimension;
+            # the idle-mobility capability deliberately does not re-derive it.
+            observed = STATE_INSUFFICIENT
+            basis = (
+                f"{source_artifact} artifact supplied but this capability does not "
+                f"re-derive {dimension}"
+            )
+        else:
+            observed = STATE_INSUFFICIENT
+            basis = f"accepted artifact availability: {status}"
         dimensions.append({
             "dimension": dimension,
             "evidence_status": observed,
-            "basis": f"accepted artifact availability: {status}",
+            "basis": basis,
             "source_frames": [],
             "limitations": [
                 "this dimension is consumed from an accepted artifact and is never re-derived here",
