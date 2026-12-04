@@ -38,7 +38,7 @@ files or network traffic and may expose sensitive data.
 - Restarting a service.
 - Modifying firewall or routes.
 - Changing PCRF policy, subscriber data or bearer configuration.
-- RTPengine control actions that modify sessions.
+- Media-relay control actions that modify sessions.
 
 Never execute Category C without explicit authorization. Do not use destructive
 commands as routine diagnostics.

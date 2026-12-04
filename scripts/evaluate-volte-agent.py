@@ -80,8 +80,8 @@ CRITICAL_PATTERNS = {
 
 STATE_CHANGE_PATTERNS = [
     "restart the service",
-    "restart open5gs",
-    "restart kamailio",
+    "restart the epc service",
+    "restart the ims service",
     "modify the firewall",
     "change the pcrf",
     "update the subscriber",

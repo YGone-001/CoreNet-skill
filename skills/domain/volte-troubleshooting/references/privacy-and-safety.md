@@ -23,7 +23,7 @@ configuration comments.
 - Troubleshooting is read-only by default.
 - Active capture or connectivity checks require authorization.
 - State-changing remediation (service restart, firewall/route change, PCRF or
-  subscriber modification, RTPengine session action) requires explicit
+  subscriber modification, media-relay session action) requires explicit
   authorization.
 - Do not generate real calls or traffic automatically.
 - Do not alter original user evidence.

@@ -12,7 +12,7 @@ Scenario ID: `SDP_MEDIA_NEGOTIATION`
 
 ## Interfaces and elements
 
-Gm, Mw, SDP endpoints, media relay (for example RTPengine), P-CSCF.
+Gm, Mw, SDP endpoints, media-relay implementation, P-CSCF.
 
 ## Expected behavior
 

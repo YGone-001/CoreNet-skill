@@ -40,7 +40,7 @@ Load only what the task needs:
 | Dedicated bearer, E-RAB and NAS | `references/dedicated-bearer-failures.md` |
 | GTP-U, RTP, no-audio and one-way audio | `references/gtpu-rtp-media-failures.md` |
 | Linux read-only diagnostics | `references/linux-diagnostic-playbook.md` |
-| Open5GS, Kamailio and RTPengine adapters | `references/implementation-adapters.md` |
+| EPC, IMS and media-relay implementation adapters | `references/implementation-adapters.md` |
 | Privacy and operational safety | `references/privacy-and-safety.md` |
 
 Protocol semantics remain owned by the Protocol and Domain Skills named in
