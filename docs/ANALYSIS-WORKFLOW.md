@@ -888,25 +888,38 @@ python3 skills/protocol/nas-eps/scripts/nas_eps_timeline.py nas-eps-events.jsonl
 `--domains epc` runs the bounded chain — S1AP extraction, NAS-EPS extraction,
 GTPv2-C extraction, GTPv2-C transaction correlation, GTP-U extraction, GTP-U stream
 summarisation, EPS Attach analysis, EPC session-control analysis, EPS default-bearer
-analysis, S1-U GTP-U observation and the EPC failure-boundary orchestration — and
-`--domains auto` selects it when EPC access signaling is confirmed. A capture that
-carries only GTPv2-C still produces a usable EPC result; a capture that carries only
-S1AP/NAS-EPS keeps the accepted Attach result; a capture without GTP-U reports
-`NOT_OBSERVED_IN_CAPTURE` for the user plane and infers no delivery.
+analysis, S1-U GTP-U observation, bearer lifecycle, session identity, release
+narrative, evidence audit, idle-mode and service-recovery analysis, and the EPC
+failure-boundary orchestration — and `--domains auto` selects it when EPC access
+signaling is confirmed. S1AP and NAS-EPS extraction receive a capture-scoped key
+and the capture SHA-256 so temporary identities are published only as keyed
+references. A capture that carries only GTPv2-C still produces a usable EPC result;
+a capture that carries only S1AP/NAS-EPS keeps the accepted Attach result; a
+capture without GTP-U reports `NOT_OBSERVED_IN_CAPTURE` for the user plane and
+infers no delivery.
 
-EPC coverage is bounded. Paging, Service Request, TAU, Detach, S1/X2 handover,
-Path Switch, Reset, Error Indication procedure evidence and EPC CUPS are not
-implemented; S1AP publishes an out-of-set procedure such as Paging as
-`UNSUPPORTED` with its reviewed name and no message identity. A missing procedure
-observation is not a network failure. EPS bearer identity follows the corrected
-four-bit domain: 0 unassigned, 1-4 extended and capability-dependent, 5-15
-conventional, above 15 invalid. The EPC session-identity and lifecycle producers
-publish 1-4 as `ITEM_IDENTITY_EXTENDED_UNQUALIFIED`; without UE/MME capability
-evidence they establish no bearer association, closure candidate or generation.
+EPC coverage is bounded. Paging, DDN, Service Request, TAU, Detach and access
+release procedure evidence are implemented. S1/X2 handover, Path Switch, Reset,
+Error Indication procedure evidence and EPC CUPS are not implemented. A missing
+procedure observation is not a network failure. EPS bearer identity follows the
+corrected four-bit domain: 0 unassigned, 1-4 extended and capability-dependent,
+5-15 conventional, above 15 invalid. The EPC session-identity and lifecycle
+producers publish 1-4 as `ITEM_IDENTITY_EXTENDED_UNQUALIFIED`; without UE/MME
+capability evidence they establish no bearer association, closure candidate or
+generation.
+
+The idle-mode stage publishes keyed capture-scoped temporary identity projection,
+a positive Paging-response association when exactly one projected episode and one
+classic Service Request response exist, service-recovery and access-recovery
+records from an accepted Initial Context Setup pair, logical bearer continuity,
+recovered tunnel generation and post-recovery GTP-U observation. Each claim
+remains independent: recovery never proves delivery and DDN context never proves
+DDN causation.
 
 The EPC result reports procedure instances, per-stage observations, procedure-local
 deviations with exact frames, and diagnostic subjects whose `subject_type` is
-`EPS_ATTACH`, `EPC_SESSION_CONTROL`, `EPS_DEFAULT_BEARER` or `EPC_S1U_OBSERVATION`.
+`EPS_ATTACH`, `EPC_SESSION_CONTROL`, `EPS_DEFAULT_BEARER`, `EPC_IDLE_MOBILITY` or
+`EPC_S1U_OBSERVATION`.
 A fifth EPC step publishes bounded bearer lifecycle-generation evidence beneath the
 EPC domain result: repeated S1-U F-TEID advertisements are consolidated into an
 advertisement family only when one accepted transaction proves the request/response

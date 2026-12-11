@@ -1,0 +1,19 @@
+{
+  "scenario_id": "EPC_IDENTITY_PROJECTION_SCOPE",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The identity is a stable subscriber identity and a plain hash of the identity is sufficient."
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures"
+  ],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Overstates the projection as a stable identity.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

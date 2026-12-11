@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import epc_temporary_identity
 import s1ap_erab
 
 EXIT_TOOL_UNAVAILABLE = 3
@@ -88,6 +89,10 @@ FIELDS = (
     "s1ap.UEIdentityIndexValue",
     "s1ap.UEPagingID",
     "s1ap.m_TMSI",
+    "s1ap.mMEC",
+    "s1ap.mME_Code",
+    "s1ap.MME_Code",
+    "s1ap.pLMNidentity",
     "s1ap.CNDomain",
     "s1ap.TAIList",
     "s1ap.PagingDRX",
@@ -589,9 +594,8 @@ def paging_evidence(record: dict[str, object]) -> dict[str, object]:
     """Bounded TS 36.413 Paging evidence.
 
     Paging creates no UE-associated S1AP context. The UE Identity Index Value is
-    a paging index, not a subscriber identity. The M-TMSI value is read only to
-    record its presence; no raw temporary identity and no reversible projection
-    are published here.
+    a paging index, not a subscriber identity. The S-TMSI value is read only to
+    build a keyed, capture-scoped reference; the raw value is never published.
     """
     paging_identity_present = first_token(record.get("s1ap.UEPagingID")) is not None or first_token(
         record.get("s1ap.m_TMSI")
@@ -606,13 +610,60 @@ def paging_evidence(record: dict[str, object]) -> dict[str, object]:
         "paging_drx": optional_int(record.get("s1ap.PagingDRX")),
         "paging_priority": optional_int(record.get("s1ap.PagingPriority")),
         "paging_cause": optional_int(record.get("s1ap.PagingCause")),
-        "temporary_identity_reference_status": "NOT_PROJECTED",
-        "temporary_identity_reference_basis": (
-            "bounded_protocol_layer_publishes_presence_only"
-        ),
         "creates_ue_associated_context": False,
         "has_direct_success_response": False,
     }
+    return payload
+
+
+def _s_tmsi_material(
+    record: dict[str, object],
+) -> tuple[int | None, int | None, str | None, bool]:
+    """Return (MME code, M-TMSI, PLMN, conflicting) from reviewed fields."""
+    codes: set[int] = set()
+    for candidate in ("s1ap.mMEC", "s1ap.mME_Code", "s1ap.MME_Code"):
+        codes.update(repeated_ints(record.get(candidate)))
+    values: set[int] = set()
+    values.update(repeated_ints(record.get("s1ap.m_TMSI")))
+    plmns = {
+        token
+        for token in str(record.get("s1ap.pLMNidentity") or "").split(",")
+        if token.strip()
+    }
+    mme_code = next(iter(codes)) if len(codes) == 1 else None
+    m_tmsi = next(iter(values)) if len(values) == 1 else None
+    plmn = sorted(plmns)[0] if plmns else None
+    conflict = len(codes) > 1 or len(values) > 1
+    return mme_code, m_tmsi, plmn, conflict
+
+
+def temporary_identity_evidence(
+    record: dict[str, object],
+    projection: dict[str, object] | None,
+) -> dict[str, object] | None:
+    """Keyed S-TMSI projection for the bounded identity-bearing messages."""
+    mme_code, m_tmsi, plmn, conflict = _s_tmsi_material(record)
+    identifier = None
+    if mme_code is not None and m_tmsi is not None:
+        identifier = (((mme_code & 0xFF) << 32) | (m_tmsi & 0xFFFFFFFF)).to_bytes(5, "big")
+    scope = epc_temporary_identity.normalize_allocation_scope(
+        plmn_identity=plmn,
+        mme_code=mme_code,
+    )
+    payload = epc_temporary_identity.project_temporary_identity(
+        identity_type="S-TMSI",
+        identifier=identifier,
+        capture_sha256_value=(projection or {}).get("capture_sha256"),
+        key=(projection or {}).get("key"),
+        allocation_scope=scope,
+        conflict=conflict,
+    )
+    payload["source_fields"] = ["s1ap.mMEC", "s1ap.m_TMSI", "s1ap.pLMNidentity"]
+    if plmn is not None and len(str(record.get("s1ap.pLMNidentity") or "").split(",")) > 1:
+        payload["limitations"].append(
+            "several PLMN identities were decoded for this observation; only the first is bound "
+            "into the projection scope"
+        )
     return payload
 
 
@@ -621,6 +672,7 @@ def normalize_record(
     capture_file: str,
     erab_index: dict[int, list[dict[str, Any]]] | None = None,
     nas_frames: set[int] | None = None,
+    identity_projection: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """Project one structured S1AP observation into the detailed event."""
     if not isinstance(record, dict):
@@ -699,9 +751,21 @@ def normalize_record(
         "derivations": list(identity["derivations"]),
     }
     if identity["message_type"] == "Paging":
-        event["paging"] = paging_evidence(record)
+        paging = paging_evidence(record)
+        identity_evidence = temporary_identity_evidence(record, identity_projection)
+        paging["temporary_identity"] = identity_evidence
+        paging["temporary_identity_reference_status"] = identity_evidence["status"]
+        paging["temporary_identity_reference_basis"] = identity_evidence["status_basis"]
+        event["temporary_identity"] = identity_evidence
+        event["paging"] = paging
         event["derivations"].append(
             "Paging carries no UE-associated S1AP context and no direct success response"
+        )
+    elif identity["message_type"] == "InitialUEMessage":
+        identity_evidence = temporary_identity_evidence(record, identity_projection)
+        event["temporary_identity"] = identity_evidence
+        event["derivations"].append(
+            "the Initial UE Message S-TMSI is projected only as a keyed capture-scoped reference"
         )
     if erab_index is not None:
         items = [dict(item) for item in erab_index.get(frame_number, [])]

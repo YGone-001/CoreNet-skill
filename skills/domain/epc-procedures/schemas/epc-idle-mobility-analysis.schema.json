@@ -10,6 +10,8 @@
     "domain",
     "capture_files",
     "evidence_availability",
+    "identity_projection",
+    "recovery_evidence",
     "lifecycle_dimensions",
     "procedure_records",
     "relationships",
@@ -29,6 +31,8 @@
     "domain": {"const": "epc-procedures"},
     "capture_files": {"type": "array", "items": {"type": "string"}},
     "evidence_availability": {"type": "object"},
+    "identity_projection": {"type": "object"},
+    "recovery_evidence": {"type": "object"},
     "lifecycle_dimensions": {"type": "array", "items": {"type": "object"}},
     "procedure_records": {
       "type": "array",
@@ -58,7 +62,10 @@
               "SERVICE_REQUEST_PROCEDURE",
               "TRACKING_AREA_UPDATE",
               "DETACH_PROCEDURE",
-              "ACCESS_CONTEXT_RELEASE"
+              "ACCESS_CONTEXT_RELEASE",
+              "SERVICE_RECOVERY_PROCEDURE",
+              "ACCESS_CONTEXT_RECOVERY",
+              "TUNNEL_GENERATION_RECOVERY"
             ]
           },
           "capture_file": {"type": "string"},

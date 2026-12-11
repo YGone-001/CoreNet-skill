@@ -287,8 +287,11 @@ def validate(root: Path = ROOT) -> list[str]:
             fail("Paging must never claim a UE-associated S1AP context")
         if info.get("has_direct_success_response") is not False:
             fail("Paging must not claim a direct success response")
-        if info.get("temporary_identity_reference_status") != "NOT_PROJECTED":
-            fail("a raw temporary identity must not be projected at the protocol layer")
+        if info.get("temporary_identity_reference_status") not in {
+            "NOT_OBSERVED",
+            "KEY_UNAVAILABLE",
+        }:
+            fail("an unkeyed Paging event must not project a temporary identity")
         serialised = json.dumps(event)
         if "11223344" in serialised or "55667788" in serialised:
             fail("a Paging event republishes a raw M-TMSI value")

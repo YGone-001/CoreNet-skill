@@ -118,6 +118,48 @@ example an unencrypted control-plane artifact for the same capture, a reviewed
 S1AP cause, or an operator-provided message trace. Never decrypt or bypass NAS
 security.
 
+## Scenario K — Confirm a supported positive recovery
+
+Use this playbook when the analysis publishes established evidence, and verify
+each claim independently:
+
+1. Identity: the Paging and the Initial UE Message carry the same keyed,
+   capture-scoped S-TMSI reference inside one allocation epoch. A missing key,
+   partial identity or reallocation boundary prevents the association.
+2. Response: the Initial UE Message frame carries a supported classic Service
+   Request, and exactly one Paging episode and one response exist for the
+   reference.
+3. Access recovery: an Initial Context Setup request/response pair shares the
+   capture, SCTP association and eNB UE S1AP ID, and every requested E-RAB is
+   observed as setup.
+4. Continuity: an accepted session context publishes a conventional EBI 5-15 and
+   an accepted Modify Bearer follows an access release without an intervening
+   session/bearer deletion.
+5. Tunnel: a unique pre-release S1-U generation and a unique post-recovery
+   generation differ in endpoint or TEID.
+6. Packet: a GTP-U packet is observed on the recovered TEID and endpoint after
+   the update.
+
+Even when all six hold, the conclusion is "access and tunnel recovery observed",
+never "the service works", "two-way audio" or "root cause resolved". The report
+must still list what remains unproven.
+
+## Scenario L — Identity projection is unavailable
+
+When the protocol events report `KEY_UNAVAILABLE`, `PARTIAL_IDENTITY`,
+`ALLOCATION_SCOPE_UNRESOLVED` or `CONFLICTING_IDENTITY`:
+
+- do not compare raw temporary identities and do not compute an unkeyed digest;
+- keep Paging, DDN and Service Request as separate observations;
+- report the missing key, capture identity or allocation scope explicitly;
+- use a local authorized key and the same capture SHA-256 to obtain a projection;
+- never bridge identities across captures or across an observed GUTI
+  reallocation.
+
+A partial identity is evidence about an observed value, not a subscriber
+identity. If a conclusion depends on identity ownership, report
+`INSUFFICIENT_EVIDENCE` rather than assuming it.
+
 ## Cross-scenario rules
 
 - A network-reported cause is preserved separately from independently verified UE

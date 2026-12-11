@@ -12,11 +12,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import epc_temporary_identity
 from nas_eps_model import (
     EXIT_MALFORMED_INPUT,
     EXIT_NO_EVENTS,
@@ -41,8 +43,41 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--input-format", choices=("auto", "capture", "fields-jsonl"), default="auto")
     result.add_argument("--output", type=Path, help="detailed NAS-EPS event JSONL destination")
     result.add_argument("--trace-output", type=Path, help="shared trace-event JSONL projection destination")
+    result.add_argument(
+        "--identity-key-file",
+        type=Path,
+        help="owner-only 32-byte local key for capture-scoped temporary identity references",
+    )
+    result.add_argument(
+        "--capture-sha256",
+        help="capture SHA-256 bound into temporary identity references",
+    )
     result.add_argument("--force", action="store_true", help="explicitly replace existing output files")
     return result
+
+
+def _identity_context(
+    args: argparse.Namespace, input_path: Path, input_format: str
+) -> dict[str, object] | None:
+    """Build the optional keyed identity projection context."""
+    if args.identity_key_file is None and args.capture_sha256 is None:
+        return None
+    capture = args.capture_sha256
+    if capture is None:
+        if input_kind(input_path, input_format) != "capture":
+            raise InputError(
+                "--capture-sha256 is required with --identity-key-file for structured field input"
+            )
+        capture = epc_temporary_identity.capture_sha256(input_path)
+    if not re.fullmatch(r"[0-9a-f]{64}", capture):
+        raise InputError("--capture-sha256 must be 64 lowercase hexadecimal characters")
+    key = None
+    if args.identity_key_file is not None:
+        try:
+            key = epc_temporary_identity.load_identity_key(args.identity_key_file)
+        except epc_temporary_identity.IdentityProjectionError as exc:
+            raise InputError(str(exc)) from exc
+    return {"key": key, "capture_sha256": capture}
 
 
 def _check_destination(source: Path, destination: Path, force: bool) -> None:
@@ -71,14 +106,21 @@ def _write_jsonl(destination: Path, rows: list[dict[str, object]]) -> None:
             Path(temporary_name).unlink(missing_ok=True)
 
 
-def collect_events(input_path: Path, input_format: str) -> list[dict[str, object]]:
+def collect_events(
+    input_path: Path,
+    input_format: str,
+    identity_projection: dict[str, object] | None = None,
+) -> list[dict[str, object]]:
     records, _version = records_for_input(input_path, input_format)
     capture_file = safe_capture_name(input_path)
     # A capture is dissected to PDML as well, because only the dissector tree
     # proves which ESM message belongs to which ESM container. Structured field
     # input keeps ESM evidence explicitly unbound instead.
     esm_index = esm_index_for_capture(input_path) if input_kind(input_path, input_format) == "capture" else None
-    events = [normalize_record(record, capture_file, esm_index) for record in records]
+    events = [
+        normalize_record(record, capture_file, esm_index, identity_projection)
+        for record in records
+    ]
     if not events:
         raise InputError("input contains no NAS-EPS records")
     return events
@@ -90,7 +132,8 @@ def main(argv: list[str] | None = None) -> int:
         print("no destination requested; pass --output and/or --trace-output", file=sys.stderr)
         return EXIT_OUTPUT_FAILURE
     try:
-        events = collect_events(args.input, args.input_format)
+        identity_projection = _identity_context(args, args.input, args.input_format)
+        events = collect_events(args.input, args.input_format, identity_projection)
         if args.output is not None:
             _check_destination(args.input, args.output, args.force)
             _write_jsonl(args.output, events)

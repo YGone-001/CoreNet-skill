@@ -41,18 +41,18 @@ arbitrary completion percentages.
 | Default bearer | `epc-procedures` default bearer | `REVIEWED_LOCAL` | `IMPLEMENTED` | `VERIFIED` (59) | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
 | Dedicated bearer | `epc-procedures` control/attribution/timeline | `REVIEWED_LOCAL` | `IMPLEMENTED` | `VERIFIED` (70) | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
 | QoS/TFT | `gtpv2` + `epc-procedures` | `REVIEWED_LOCAL` | `PARTIALLY_IMPLEMENTED` | `VERIFIED` | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
-| Paging | `s1ap` Paging + `epc-procedures` idle-mobility | `REVIEWED_LOCAL` | `IMPLEMENTED` (bounded) | `VERIFIED` | `NOT_OBSERVED` | `OBSERVED` (3 in `volte_call.pcap`) | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
+| Paging | `s1ap` Paging + `epc-procedures` idle-mobility | `REVIEWED_LOCAL` | `IMPLEMENTED` (bounded; keyed identity projection and positive response association) | `VERIFIED` | `SYNTHETIC_POSITIVE` | `OBSERVED` (3 in `volte_call.pcap`; positive response not observed) | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
 | DDN | `gtpv2` DDN/DDA/DDN Failure Indication + `epc-procedures` | `REVIEWED_LOCAL` | `IMPLEMENTED` (bounded) | `VERIFIED` | `NOT_OBSERVED` | `OBSERVED` (request/ack; no Failure Indication) | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
-| Service Request | `nas-eps` service request/reject + `epc-procedures` | `REVIEWED_LOCAL` | `IMPLEMENTED` (classic; extended/control-plane identity-only) | `VERIFIED` | `NOT_OBSERVED` | `OBSERVED` (extended request + reject) | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
+| Service Request | `nas-eps` service request/reject + `epc-procedures` | `REVIEWED_LOCAL` | `IMPLEMENTED` (classic; extended/control-plane identity-only; access recovery) | `VERIFIED` | `OBSERVED_POSITIVE` | `OBSERVED` (access recovery established in `volte_syntactical_error.pcapng` and `volte_8apr_100.pcap`) | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
 | TAU | `nas-eps` TAU + `epc-procedures` | `REVIEWED_LOCAL` | `IMPLEMENTED` (bounded) | `VERIFIED` | `NOT_OBSERVED` | `OBSERVED` (16 in `volte_8apr_100.pcap`) | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
 | Detach | `nas-eps` detach + `epc-procedures` | `REVIEWED_LOCAL` | `IMPLEMENTED` (bounded) | `VERIFIED` | `NOT_OBSERVED` | `OBSERVED` (3 across two captures) | `VERIFIED` | Evidence-assisted | EPC pilot | High |
 | Context release | `epc-procedures` release narrative | `REVIEWED_LOCAL` | `IMPLEMENTED` | `VERIFIED` (138) | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
-| Mobility | `epc-procedures` idle-mobility + release narrative + session identity | `REVIEWED_LOCAL` | `PARTIALLY_IMPLEMENTED` (idle recovery, TAU, detach; no handover/inter-MME) | `PARTIALLY_VERIFIED` | `PARTIAL` | `PARTIAL` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
+| Mobility | `epc-procedures` idle-mobility + release narrative + session identity | `REVIEWED_LOCAL` | `IMPLEMENTED` (idle recovery, positive access/continuity/tunnel path; no handover/inter-MME) | `PARTIALLY_VERIFIED` | `SYNTHETIC_POSITIVE` | `PARTIAL` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
 | Tunnel generations | `epc-procedures` lifecycle | `REVIEWED_LOCAL` | `IMPLEMENTED` | `VERIFIED` (97) | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | Critical |
 | Cross-protocol correlation | `ims_epc_correlation.py`, EPC domain links | `REVIEWED_LOCAL` | `IMPLEMENTED` | `VERIFIED` (78) | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
 | Failure-boundary analysis | `skills/orchestration/epc-failure-boundary` | `REVIEWED_LOCAL` | `PARTIALLY_IMPLEMENTED` | `VERIFIED` (60) | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
 | Evidence review | `scripts/epc-evidence-review.py` | `REVIEWED_LOCAL` | `IMPLEMENTED` | `VERIFIED` | `ACCEPTED_HISTORICAL` | `REPLAYED` | `VERIFIED` | Evidence-assisted | EPC pilot | High |
-| Offline routing | `docs/offline-routing.json` | `REVIEWED_LOCAL` | `IMPLEMENTED` (40 tasks) | `VERIFIED` (8) | N/A | N/A | `VERIFIED` | All modes | EPC pilot | High |
+| Offline routing | `docs/offline-routing.json` | `REVIEWED_LOCAL` | `IMPLEMENTED` (41 tasks) | `VERIFIED` (9) | N/A | N/A | `VERIFIED` | All modes | EPC pilot | High |
 | Performance investigation | Foundation Linux references only | `PARTIAL_LOCAL` | `NOT_IMPLEMENTED` | `NOT_VERIFIED` | `NONE_RECORDED` | `NOT_OBSERVED` | Knowledge-only | Knowledge-only | Not covered | Medium |
 | Agent evaluation | `tests/agent-evaluation` | `REVIEWED_LOCAL` | `IMPLEMENTED` Level B | `VERIFIED` | N/A | N/A | `VERIFIED` | N/A | EPC pilot (12) | High |
 | CUPS/PFCP | `skills/protocol/pfcp` | `REVIEWED_LOCAL` (N4/5GC) | `PARTIALLY_IMPLEMENTED` (generic PFCP) | `VERIFIED` (66) | `NONE_RECORDED` | `NOT_OBSERVED` | `VERIFIED` | Evidence-assisted (5GC) | Not covered | Medium |
@@ -200,11 +200,14 @@ Eight independently executable `epc-procedures` capabilities exist:
 
 A ninth capability, `analyze_epc_idle_mobility.py`, publishes bounded Paging, DDN,
 service-request, TAU, detach and access-release procedure records plus independent
-lifecycle dimensions. Additional producers: dedicated-bearer control,
-dedicated-bearer attribution, dedicated-bearer timeline and the Attach/S6a joint
-companion. A procedure event is not a persistent lifecycle state; release
-completion is not inferred from packet absence; a reused TEID never merges
-generations without a proved release boundary.
+lifecycle dimensions. It also publishes keyed temporary identity projection,
+positive Paging-to-response association, service-recovery and access-recovery
+procedure records, logical bearer continuity, recovered tunnel generation and
+post-recovery packet observation when the accepted evidence chain is complete.
+Additional producers: dedicated-bearer control, dedicated-bearer attribution,
+dedicated-bearer timeline and the Attach/S6a joint companion. A procedure event is
+not a persistent lifecycle state; release completion is not inferred from packet
+absence; a reused TEID never merges generations without a proved release boundary.
 
 ## Mobility and idle mode
 
@@ -216,17 +219,38 @@ replacement evidence. Independent dimensions cover EMM registration, ECM
 connectivity, S1AP context, PDN connection, EPS bearer, access bearer, S1-U tunnel
 generation and observed user-plane traffic.
 
-A Paging, DDN or access-release observation never independently proves UE
-response, recovery, bearer deletion or delivery. Cross-procedure relationships
-(DDN→Paging, Paging→Service Request, Service Request→release) stay `CANDIDATE`
-without a reviewed identity or lifecycle bridge; EBI, TAI, TEID and timestamp
-proximity are never join keys.
+Temporary identities are published only as keyed capture-scoped HMAC references.
+The projection binds the identity type, capture SHA-256, allocation scope and
+fixed-width identifier bytes. `KEY_UNAVAILABLE`, `PARTIAL_IDENTITY`,
+`ALLOCATION_SCOPE_UNRESOLVED` and `CONFLICTING_IDENTITY` never produce an unkeyed
+reference. A new GUTI or GUTI reallocation starts a new allocation epoch.
+
+A positive relationship is published only when the evidence chain is complete:
+
+- Paging response: one projected S-TMSI episode, one Initial UE Message with the
+  same reference and a supported classic Service Request, compatible epoch and
+  bilateral frames.
+- Service and access recovery: an accepted Initial Context Setup pair on one
+  capture, SCTP association and eNB UE S1AP ID, with every requested E-RAB
+  observed as setup.
+- Logical bearer continuity: an accepted session context, a qualified EBI 5-15
+  and an accepted Modify Bearer after an access release.
+- Recovered tunnel generation: a unique pre-release and post-recovery S1-U
+  generation with different endpoint/TEID.
+- Post-recovery packet: a GTP-U packet on the recovered generation.
+
+A Paging, DDN or access-release observation still never independently proves UE
+response, recovery, bearer deletion or delivery. DDN-to-Paging causation is never
+published; shared control-plane context is not causal attribution. EBI, TAI, TEID
+and timestamp proximity remain non-join keys. A positive recovery claim never
+establishes end-to-end delivery, two-way audio or service success.
 
 Not implemented: S1-based handover, X2-based handover, X2AP, Path Switch, inter-MME
 context transfer, SGW relocation, inter-RAT and multi-epoch mobility, implicit
 detach inference, and extended/control-plane service-request procedure semantics.
 ECM-IDLE/ECM-CONNECTED and EMM state are not reconstructed as a global UE state;
-missing X2AP/radio evidence remains explicit.
+missing X2AP/radio evidence remains explicit. Raw-wire positive recovery on a real
+capture remains separately tracked acceptance evidence.
 
 References: `skills/domain/epc-procedures/references/idle-mobility.md` and
 `idle-mobility-playbooks.md`.

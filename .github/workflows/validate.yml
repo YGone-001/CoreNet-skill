@@ -39,6 +39,8 @@ jobs:
         run: python scripts/validate-gtpv2.py
       - name: Validate EPC idle-mode and mobility
         run: python scripts/validate-epc-idle-mobility.py
+      - name: Run EPC Golden Capture regression
+        run: python scripts/epc-golden-regression.py
       - name: Validate diameter-core
         run: python scripts/validate-diameter-core.py
       - name: Validate diameter-epc

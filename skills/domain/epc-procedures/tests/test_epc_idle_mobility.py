@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,11 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parents[1]
 SCRIPTS = PACKAGE / "scripts"
 SCRIPT = SCRIPTS / "analyze_epc_idle_mobility.py"
+FIXTURES = PACKAGE / "tests" / "fixtures"
+SKILLS = PACKAGE.parents[1]
+S1AP_EXTRACT = SKILLS / "protocol" / "s1ap" / "scripts" / "extract-s1ap.py"
+NAS_EXTRACT = SKILLS / "protocol" / "nas-eps" / "scripts" / "extract-nas-eps.py"
+CAPTURE_SHA = "a" * 64
 
 sys.path.insert(0, str(SCRIPTS))
 import epc_idle_mobility_model as model  # noqa: E402
@@ -170,6 +176,24 @@ class ProcedureEvidenceTests(unittest.TestCase):
         self.assertEqual(record["outcome"], "DDN_FAILURE_INDICATION_OBSERVED")
         self.assertEqual(record["reported_cause"], 87)
         self.assertNotIn("transaction_reference", record)
+
+    def test_ddn_capture_is_resolved_from_detailed_events(self) -> None:
+        transactions = self._ddn_transactions()
+        for reference in (
+            transactions["transactions"][0]["request"],
+            transactions["transactions"][0]["response"],
+        ):
+            reference.pop("capture_file", None)
+        document, _ = self.analyze(
+            gtpv2=[
+                gtpv2_event(1, 176, "Downlink Data Notification"),
+                gtpv2_event(2, 177, "Downlink Data Notification Acknowledgement", cause=16),
+            ],
+            transactions=transactions,
+        )
+        record = document["procedure_records"][0]
+        self.assertEqual(record["capture_file"], "capture.pcap")
+        self.assertEqual(record["outcome"], "DDN_ACKNOWLEDGED_OBSERVED")
 
     def test_ddn_without_transaction_artifact_does_not_pair(self) -> None:
         document, _ = self.analyze(gtpv2=[
@@ -357,6 +381,344 @@ class ProcedureEvidenceTests(unittest.TestCase):
             self.assertEqual(payload["boundary_selection_status"], "NOT_EVALUATED")
             self.assertIsNone(payload["first_abnormal_boundary"])
             self.assertTrue(timeline.read_text(encoding="utf-8").strip())
+
+
+class PositiveRecoveryTests(unittest.TestCase):
+    """Production-path Protocol to Domain tests for positive recovery evidence."""
+
+    def setUp(self) -> None:
+        self._temporary = tempfile.TemporaryDirectory()
+        self.base = Path(self._temporary.name)
+        self.key = self.base / "identity.key"
+        self.key.write_bytes(b"k" * 32)
+        os.chmod(self.key, 0o600)
+        self.capture_file = "recovery-s1ap.jsonl"
+
+    def tearDown(self) -> None:
+        self._temporary.cleanup()
+
+    def _extract(self, script: Path, fixture: str, output: str) -> Path:
+        destination = self.base / output
+        completed = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                str(FIXTURES / fixture),
+                "--output", str(destination),
+                "--identity-key-file", str(self.key),
+                "--capture-sha256", CAPTURE_SHA,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        return destination
+
+    def _json(self, name: str, payload: object) -> Path:
+        path = self.base / name
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    def _jsonl(self, name: str, rows: list[dict]) -> Path:
+        path = self.base / name
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        return path
+
+    def _transactions(self, delete_frame: int | None = None) -> dict:
+        transactions = [{
+            "transaction_reference": "gtpv2-modify-bearer-30-1",
+            "procedure_family": "modify-bearer",
+            "request": {
+                "frame_number": 30,
+                "message_type": "Modify Bearer Request",
+                "message_type_code": 34,
+                "header_teid": 1,
+                "header_teid_state": "PRESENT",
+            },
+            "response": {
+                "frame_number": 31,
+                "message_type": "Modify Bearer Response",
+                "message_type_code": 35,
+                "header_teid": 1,
+                "header_teid_state": "PRESENT",
+            },
+            "correlation_status": "MATCHED",
+            "correlation_strength": "STRONG",
+        }]
+        if delete_frame is not None:
+            transactions.append({
+                "transaction_reference": f"gtpv2-delete-session-{delete_frame}-1",
+                "procedure_family": "delete-session",
+                "request": {
+                    "frame_number": delete_frame,
+                    "message_type": "Delete Session Request",
+                    "message_type_code": 36,
+                    "header_teid": 1,
+                    "header_teid_state": "PRESENT",
+                },
+                "response": None,
+                "correlation_status": "OPEN_REQUEST",
+                "correlation_strength": "NONE",
+            })
+        return {"transactions": transactions}
+
+    def _gtpv2_events(self) -> list[dict]:
+        return [
+            {
+                "capture_file": "recovery-s1ap.jsonl",
+                "frame_number": 30,
+                "message_type": "Modify Bearer Request",
+                "message_type_code": 34,
+                "source": {"address": "10.0.0.1"},
+                "destination": {"address": "10.0.0.9"},
+                "evidence": {"level": "OBSERVED", "source": "gtpv2#30"},
+            },
+            {
+                "capture_file": "recovery-s1ap.jsonl",
+                "frame_number": 31,
+                "message_type": "Modify Bearer Response",
+                "message_type_code": 35,
+                "source": {"address": "10.0.0.9"},
+                "destination": {"address": "10.0.0.1"},
+                "evidence": {"level": "OBSERVED", "source": "gtpv2#31"},
+            },
+        ]
+
+    def _identity(self, ebi: int = 5) -> dict:
+        return {
+            "hop_local_contexts": [{
+                "session_context_reference": "epc-session-context-positive",
+                "capture_file": "recovery-s1ap.jsonl",
+                "association_status": "ESTABLISHED",
+                "control_plane_fteids": [
+                    {"address": "10.0.0.9", "teid": 1, "scope": "message"}
+                ],
+                "bearer_user_plane_fteids": [
+                    {"eps_bearer_identity": ebi, "address": "10.0.0.9", "teid": 77}
+                ],
+            }]
+        }
+
+    def _lifecycle(self, post_teid: int = 77) -> dict:
+        return {
+            "lifecycle_subjects": [
+                {
+                    "generation_reference": "generation-pre-release",
+                    "capture_file": "recovery-s1ap.jsonl",
+                    "receiving_endpoint_address": "10.0.0.9",
+                    "receiving_endpoint_teid": 55,
+                    "receiving_endpoint_role": "enodeb_s1u",
+                    "generation_state": "OPEN_AT_CAPTURE_END",
+                    "observation_window": {"start_frame": 5, "end_frame": 6},
+                    "evidence_refs": [{"frame_number": 5, "message_type": "Modify Bearer Request"}],
+                },
+                {
+                    "generation_reference": "generation-post-recovery",
+                    "capture_file": "recovery-s1ap.jsonl",
+                    "receiving_endpoint_address": "10.0.0.9",
+                    "receiving_endpoint_teid": post_teid,
+                    "receiving_endpoint_role": "enodeb_s1u",
+                    "generation_state": "OPEN_AT_CAPTURE_END",
+                    "observation_window": {"start_frame": 31, "end_frame": 31},
+                    "evidence_refs": [{"frame_number": 31, "message_type": "Modify Bearer Response"}],
+                },
+            ]
+        }
+
+    def _packets(self, teid: int = 77) -> list[dict]:
+        return [{
+            "capture_file": "recovery-s1ap.jsonl",
+            "frame_number": 40,
+            "header": {"teid": teid, "message_type": "G-PDU"},
+            "outer": {"destination_address": "10.0.0.9", "source_address": "10.0.0.1"},
+            "evidence": {"level": "OBSERVED", "source": "gtpu#40"},
+        }]
+
+    def analyze(
+        self,
+        *,
+        s1ap_events: list[dict] | None = None,
+        nas_events: list[dict] | None = None,
+        delete_frame: int | None = None,
+        ebi: int = 5,
+        post_teid: int = 77,
+        packets: list[dict] | None = None,
+    ):
+        s1ap_path = self._extract(S1AP_EXTRACT, "recovery-s1ap.jsonl", "s1ap-events.jsonl")
+        nas_path = self._extract(NAS_EXTRACT, "recovery-nas.jsonl", "nas-events.jsonl")
+        self.capture_file = json.loads(
+            s1ap_path.read_text(encoding="utf-8").splitlines()[0]
+        )["capture_file"]
+        if s1ap_events is None:
+            s1ap_events = [
+                json.loads(line)
+                for line in s1ap_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+        if nas_events is None:
+            nas_events = [
+                json.loads(line)
+                for line in nas_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+        self._retarget(s1ap_events)
+        self._retarget(nas_events)
+        document, _timeline = model.analyze(
+            s1ap_path=self._jsonl("s1ap-mutated.jsonl", s1ap_events),
+            nas_path=self._jsonl("nas-mutated.jsonl", nas_events),
+            gtpv2_path=self._jsonl("gtpv2-events.jsonl", self._gtpv2_events()),
+            transactions_path=self._transactions_path(delete_frame),
+            identity_path=self._json("identity.json", self._identity(ebi)),
+            lifecycle_path=self._json("lifecycle.json", self._lifecycle(post_teid)),
+            gtpu_path=self._jsonl("gtpu-events.jsonl", self._packets() if packets is None else packets),
+        )
+        return document
+
+    def _retarget(self, events: list[dict]) -> None:
+        """Bind fixture evidence to the extraction capture basename."""
+        for event in events:
+            if isinstance(event.get("capture_file"), str):
+                event["capture_file"] = self.capture_file
+
+    def _transactions_path(self, delete_frame: int | None) -> Path:
+        return self._json("transactions.json", self._transactions(delete_frame))
+
+    def _status(self, document: dict, relationship_type: str) -> str:
+        statuses = [
+            item["association_status"]
+            for item in document["relationships"]
+            if item["relationship_type"] == relationship_type
+        ]
+        self.assertTrue(statuses, f"no {relationship_type} relationship was published")
+        return statuses[0]
+
+    def test_complete_positive_recovery_witness(self) -> None:
+        document = self.analyze()
+        self.assertEqual(
+            self._status(document, "PAGING_TO_SERVICE_REQUEST"), "ESTABLISHED"
+        )
+        self.assertEqual(
+            self._status(document, "LOGICAL_BEARER_CONTINUITY_ACROSS_ACCESS_RELEASE"),
+            "ESTABLISHED",
+        )
+        self.assertEqual(
+            self._status(document, "RECOVERED_TUNNEL_GENERATION"), "ESTABLISHED"
+        )
+        self.assertEqual(
+            self._status(document, "POST_RECOVERY_PACKET_OBSERVATION"), "ESTABLISHED"
+        )
+        recovery = next(
+            record
+            for record in document["procedure_records"]
+            if record["family"] == "SERVICE_RECOVERY_PROCEDURE"
+        )
+        self.assertEqual(recovery["outcome"], "SERVICE_RECOVERY_ESTABLISHED")
+        self.assertEqual(recovery["erab_recovery"][0]["eps_bearer_identity"], 5)
+        self.assertFalse(document["recovery_evidence"]["delivery_or_service_outcome_established"])
+        self.assertTrue(document["identity_projection"]["projected_reference_count"] >= 1)
+        self.assertNotIn("11223344", json.dumps(document))
+
+    def test_identity_mismatch_breaks_the_paging_response_association(self) -> None:
+        s1ap_events = [
+            json.loads(line)
+            for line in self._extract(S1AP_EXTRACT, "recovery-s1ap.jsonl", "raw.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+            if line.strip()
+        ]
+        for event in s1ap_events:
+            if event.get("message_type") == "InitialUEMessage":
+                event["temporary_identity"]["reference"] = "corenet-epc-tid:v1:" + "f" * 32
+        document = self.analyze(s1ap_events=s1ap_events)
+        self.assertNotEqual(
+            self._status(document, "PAGING_TO_SERVICE_REQUEST"), "ESTABLISHED"
+        )
+
+    def test_identity_reallocation_breaks_the_epoch(self) -> None:
+        nas_events = [
+            json.loads(line)
+            for line in self._extract(NAS_EXTRACT, "recovery-nas.jsonl", "raw-nas.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+            if line.strip()
+        ]
+        nas_events.append({
+            "capture_file": self.capture_file,
+            "frame_number": 15,
+            "message_type": "Tracking area update accept",
+            "result": "ACCEPT",
+            "mobility": {"temporary_identity_present": True},
+            "evidence": {"level": "OBSERVED", "source": "nas#15"},
+        })
+        document = self.analyze(nas_events=nas_events)
+        self.assertNotEqual(
+            self._status(document, "PAGING_TO_SERVICE_REQUEST"), "ESTABLISHED"
+        )
+
+    def test_duplicate_paging_episode_is_ambiguous(self) -> None:
+        s1ap_events = [
+            json.loads(line)
+            for line in self._extract(S1AP_EXTRACT, "recovery-s1ap.jsonl", "raw.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+            if line.strip()
+        ]
+        paging = next(event for event in s1ap_events if event["message_type"] == "Paging")
+        duplicate = json.loads(json.dumps(paging))
+        duplicate["frame_number"] = 11
+        s1ap_events.append(duplicate)
+        document = self.analyze(s1ap_events=s1ap_events)
+        self.assertEqual(
+            self._status(document, "PAGING_TO_SERVICE_REQUEST"), "AMBIGUOUS"
+        )
+
+    def test_rejected_access_recovery_is_a_negative_outcome(self) -> None:
+        s1ap_events = [
+            json.loads(line)
+            for line in self._extract(S1AP_EXTRACT, "recovery-s1ap.jsonl", "raw.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+            if line.strip()
+        ]
+        for event in s1ap_events:
+            if event["message_type"] == "InitialContextSetupResponse":
+                event["message_type"] = "InitialContextSetupFailure"
+                event["result"] = "FAILURE"
+        document = self.analyze(s1ap_events=s1ap_events)
+        recovery = next(
+            record
+            for record in document["procedure_records"]
+            if record["family"] == "SERVICE_RECOVERY_PROCEDURE"
+        )
+        self.assertEqual(recovery["outcome"], "SERVICE_RECOVERY_REJECTED")
+
+    def test_unqualified_extended_bearer_identity_breaks_continuity(self) -> None:
+        document = self.analyze(ebi=4)
+        self.assertEqual(
+            self._status(document, "LOGICAL_BEARER_CONTINUITY_ACROSS_ACCESS_RELEASE"),
+            "NOT_ESTABLISHED",
+        )
+
+    def test_deletion_inside_the_recovery_window_breaks_continuity(self) -> None:
+        document = self.analyze(delete_frame=25)
+        self.assertEqual(
+            self._status(document, "LOGICAL_BEARER_CONTINUITY_ACROSS_ACCESS_RELEASE"),
+            "NOT_ESTABLISHED",
+        )
+
+    def test_reused_tunnel_endpoint_is_not_a_new_generation(self) -> None:
+        document = self.analyze(post_teid=55)
+        self.assertEqual(
+            self._status(document, "RECOVERED_TUNNEL_GENERATION"), "NOT_ESTABLISHED"
+        )
+
+    def test_missing_post_recovery_packet_is_not_delivery(self) -> None:
+        document = self.analyze(packets=[])
+        self.assertEqual(
+            self._status(document, "POST_RECOVERY_PACKET_OBSERVATION"), "NOT_ESTABLISHED"
+        )
+        self.assertFalse(document["recovery_evidence"]["delivery_or_service_outcome_established"])
 
 
 if __name__ == "__main__":

@@ -912,7 +912,9 @@
       ],
       "local_answers": [
         "Check access release, DDN, Paging, Service Request, access recovery and GTP-U in order",
-        "A missing observation is not a proven failure and a DDN acknowledgement is not recovery"
+        "A missing observation is not a proven failure and a DDN acknowledgement is not recovery",
+        "A keyed capture-scoped S-TMSI can establish the Paging response only when one episode and one classic Service Request response exist",
+        "Access recovery additionally requires an accepted Initial Context Setup pair with per-E-RAB setup evidence"
       ],
       "missing_prerequisites": "A capture requires TShark; accepted event JSONL artifacts run without it"
     },
@@ -937,7 +939,8 @@
       ],
       "local_answers": [
         "The classic Service Request uses security header type 12 and has no generic Service Accept",
-        "A Service Request observation never proves access-bearer or user-plane recovery"
+        "A Service Request alone never proves recovery; a following accepted Initial Context Setup pair can establish access-context recovery",
+        "Access-context recovery still does not prove end-to-end user-plane delivery or service success"
       ],
       "missing_prerequisites": "None for the knowledge-only explanation"
     },
@@ -1010,9 +1013,39 @@
       ],
       "local_answers": [
         "An access-context release does not delete the logical EPS bearer or the PDN connection",
-        "A new S1-U TEID is a tunnel-generation change, not a new PDN connection"
+        "A new S1-U TEID is a tunnel-generation change, not a new PDN connection",
+        "Logical continuity requires an accepted session context, a qualified EBI 5-15 and an accepted Modify Bearer after the release",
+        "A post-recovery GTP-U packet is an observation on the new generation, not proof of delivery"
       ],
       "missing_prerequisites": "None for the knowledge-only explanation"
+    },
+    {
+      "task_id": "review-epc-recovery-evidence",
+      "example_queries": [
+        "Did this UE really recover after the access release?",
+        "Can the system prove a positive EPC service recovery?"
+      ],
+      "primary_skills": [
+        "skills/domain/epc-procedures",
+        "skills/protocol/s1ap",
+        "skills/protocol/nas-eps",
+        "skills/protocol/gtpv2",
+        "skills/protocol/gtpu"
+      ],
+      "references": [
+        "skills/domain/epc-procedures/references/idle-mobility.md",
+        "skills/domain/epc-procedures/references/idle-mobility-playbooks.md"
+      ],
+      "entrypoints": [
+        "skills/domain/epc-procedures/scripts/analyze_epc_idle_mobility.py",
+        "scripts/epc-evidence-review.py"
+      ],
+      "local_answers": [
+        "Report identity projection status before any association claim",
+        "Keep Paging response, access recovery, logical continuity, tunnel replacement and packet observation as separate claims",
+        "A positive claim requires the accepted evidence chain; delivery and service success remain unproven"
+      ],
+      "missing_prerequisites": "A capture requires TShark; normalized artifacts run offline without it"
     }
   ],
   "missing_prerequisites": {

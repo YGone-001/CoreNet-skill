@@ -71,6 +71,9 @@ GTPV2_CORRELATE_SCRIPT = ROOT / "skills" / "protocol" / "gtpv2" / "scripts" / "c
 GTPU_EXTRACT_SCRIPT = ROOT / "skills" / "protocol" / "gtpu" / "scripts" / "extract-gtpu.py"
 GTPU_SUMMARIZE_SCRIPT = ROOT / "skills" / "protocol" / "gtpu" / "scripts" / "summarize-gtpu.py"
 EPC_S1U_ANALYZE_SCRIPT = ROOT / "skills" / "domain" / "epc-procedures" / "scripts" / "analyze_epc_s1u.py"
+EPC_IDLE_MOBILITY_ANALYZE_SCRIPT = (
+    ROOT / "skills" / "domain" / "epc-procedures" / "scripts" / "analyze_epc_idle_mobility.py"
+)
 EPC_LIFECYCLE_ANALYZE_SCRIPT = (
     ROOT / "skills" / "domain" / "epc-procedures" / "scripts" / "analyze_epc_bearer_lifecycle.py"
 )
@@ -4181,13 +4184,41 @@ def execute_epc_pipeline(
     analysis_path = run_dir / "epc-attach-analysis.json"
     session_path = run_dir / "epc-session-analysis.json"
 
+    # A capture-scoped key is required for a keyed temporary-identity projection.
+    # When the operator did not supply one, reuse the accepted capture-scoped key
+    # helper; a projection failure remains KEY_UNAVAILABLE and never falls back to
+    # an unkeyed identity.
+    projection_key: Path | None = identity_key_file
+    if projection_key is None:
+        try:
+            projection_key = _ims_identity_key_file(work_dir, capture)
+        except OSError:
+            projection_key = None
+    capture_sha256 = capture_digest(capture)
+
+    s1ap_command = [
+        sys.executable, str(S1AP_EXTRACT_SCRIPT), str(capture), "--output", str(s1ap_events), "--force"
+    ]
+    nas_command = [
+        sys.executable, str(NAS_EPS_EXTRACT_SCRIPT), str(capture), "--output", str(nas_events), "--force"
+    ]
+    if projection_key is not None:
+        for command in (s1ap_command, nas_command):
+            command.extend(
+                [
+                    "--identity-key-file",
+                    str(projection_key),
+                    "--capture-sha256",
+                    capture_sha256,
+                ]
+            )
     s1ap_present = _run_component(
-        [sys.executable, str(S1AP_EXTRACT_SCRIPT), str(capture), "--output", str(s1ap_events), "--force"],
+        s1ap_command,
         "S1AP extraction",
         allow_empty=True,
     )
     nas_present = _run_component(
-        [sys.executable, str(NAS_EPS_EXTRACT_SCRIPT), str(capture), "--output", str(nas_events), "--force"],
+        nas_command,
         "NAS-EPS extraction",
         allow_empty=True,
     )
@@ -4694,8 +4725,8 @@ def execute_epc_pipeline(
 
     lifecycle_analysis: dict[str, Any] | None = None
     lifecycle_error: dict[str, Any] | None = None
+    lifecycle_path = run_dir / "epc-bearer-lifecycle-analysis.json"
     if gtpv2_event_count and gtpv2_transactions.is_file():
-        lifecycle_path = run_dir / "epc-bearer-lifecycle-analysis.json"
         lifecycle_command = [
             sys.executable,
             str(EPC_LIFECYCLE_ANALYZE_SCRIPT),
@@ -4732,6 +4763,54 @@ def execute_epc_pipeline(
             lifecycle_analysis = None
             lifecycle_error = {
                 "code": "BEARER_LIFECYCLE_FAILED",
+                "message": scrub_free_text(str(exc)),
+            }
+
+    idle_mobility_analysis: dict[str, Any] | None = None
+    idle_mobility_error: dict[str, Any] | None = None
+    idle_mobility_path = run_dir / "epc-idle-mobility-analysis.json"
+    idle_mobility_timeline = run_dir / "epc-idle-mobility-timeline.jsonl"
+    if _count_lines(s1ap_events) or _count_lines(nas_events) or gtpv2_event_count:
+        idle_command = [
+            sys.executable,
+            str(EPC_IDLE_MOBILITY_ANALYZE_SCRIPT),
+            "--output",
+            str(idle_mobility_path),
+            "--timeline-output",
+            str(idle_mobility_timeline),
+            "--force",
+        ]
+        if s1ap_events.is_file():
+            idle_command.extend(["--s1ap", str(s1ap_events)])
+        if nas_events.is_file():
+            idle_command.extend(["--nas", str(nas_events)])
+        if gtpv2_event_count:
+            idle_command.extend(["--gtpv2", str(gtpv2_events)])
+        if gtpv2_transactions.is_file():
+            idle_command.extend(["--transactions", str(gtpv2_transactions)])
+        if identity_path.is_file():
+            idle_command.extend(["--session-identity", str(identity_path)])
+        if lifecycle_path.is_file():
+            idle_command.extend(["--bearer-lifecycle", str(lifecycle_path)])
+        if gtpu_event_count:
+            idle_command.extend(["--gtpu", str(gtpu_events)])
+        try:
+            _run_component(idle_command, "EPC idle-mode and service-recovery analysis", allow_empty=True)
+            if idle_mobility_path.is_file():
+                idle_mobility_analysis = json.loads(
+                    idle_mobility_path.read_text(encoding="utf-8")
+                )
+                if not isinstance(idle_mobility_analysis, dict):
+                    raise AnalysisError(
+                        "PIPELINE_OUTPUT_UNREADABLE",
+                        "EPC idle-mode analysis is not an object",
+                    )
+        except (AnalysisError, OSError, json.JSONDecodeError) as exc:
+            # Every accepted EPC artifact is preserved; the idle-mode failure is a
+            # component-level limitation, never a protocol failure.
+            idle_mobility_analysis = None
+            idle_mobility_error = {
+                "code": "IDLE_MOBILITY_FAILED",
                 "message": scrub_free_text(str(exc)),
             }
 
@@ -4820,6 +4899,7 @@ def execute_epc_pipeline(
         bool(analysis.get("procedure_instances"))
         or bool((session_analysis or {}).get("control_plane_subjects"))
         or bool((default_bearer_analysis or {}).get("default_bearer_instances"))
+        or bool((idle_mobility_analysis or {}).get("procedure_records"))
     )
     if has_subjects:
         boundary_path = run_dir / "epc-boundary-analysis.json"
@@ -4836,6 +4916,8 @@ def execute_epc_pipeline(
             boundary_command.extend(["--session", str(session_path)])
         if (default_bearer_analysis or {}).get("default_bearer_instances"):
             boundary_command.extend(["--default-bearer", str(default_bearer_path)])
+        if idle_mobility_path.is_file():
+            boundary_command.extend(["--idle-mobility", str(idle_mobility_path)])
         try:
             _run_component(boundary_command, "EPC failure-boundary orchestration")
             boundary_analysis = json.loads(boundary_path.read_text(encoding="utf-8"))
@@ -4868,6 +4950,8 @@ def execute_epc_pipeline(
         "lifecycle_error": lifecycle_error,
         "identity_analysis": identity_analysis,
         "identity_error": identity_error,
+        "idle_mobility_analysis": idle_mobility_analysis,
+        "idle_mobility_error": idle_mobility_error,
         "release_narrative_analysis": narrative_analysis,
         "release_narrative_error": narrative_error,
         "evidence_audit_analysis": audit_analysis,
@@ -5759,6 +5843,11 @@ def execute_epc_domain(
     lifecycle_error = payload.get("lifecycle_error")
     identity = payload.get("identity_analysis")
     identity_error = payload.get("identity_error")
+    idle = payload.get("idle_mobility_analysis")
+    idle_error = payload.get("idle_mobility_error")
+    idle_counts = (idle or {}).get("counts") or {}
+    idle_relationships = (idle or {}).get("relationships") or []
+    idle_recovery = (idle or {}).get("recovery_evidence") or {}
     narrative = payload.get("release_narrative_analysis")
     narrative_error = payload.get("release_narrative_error")
     audit = payload.get("evidence_audit_analysis")
@@ -5829,6 +5918,7 @@ def execute_epc_domain(
         or s1u_error
         or lifecycle_error
         or identity_error
+        or idle_error
         or narrative_error
         or audit_error
     ) and (
@@ -5876,6 +5966,12 @@ def execute_epc_domain(
     if isinstance(lifecycle, dict):
         limitations.extend(lifecycle.get("evidence_limitations") or [])
         additional.extend(lifecycle.get("additional_evidence_needed") or [])
+    if isinstance(identity, dict):
+        limitations.extend(identity.get("evidence_limitations") or [])
+        additional.extend(identity.get("additional_evidence_needed") or [])
+    if isinstance(idle, dict):
+        limitations.extend(idle.get("limitations") or [])
+        additional.extend(idle.get("not_confirmed") or [])
     if isinstance(narrative, dict):
         limitations.extend(narrative.get("evidence_limitations") or [])
         additional.extend(narrative.get("additional_evidence_needed") or [])
@@ -6024,6 +6120,46 @@ def execute_epc_domain(
                 ),
                 "generation_closure_candidate_count": (identity or {}).get(
                     "generation_closure_candidate_count", 0
+                ),
+            },
+            {
+                "procedure_domain": "epc-procedures",
+                "procedure": "epc-idle-mobility",
+                "execution_status": (
+                    "FAILED"
+                    if idle_error
+                    else "EXECUTED"
+                    if idle_counts.get("procedure_record_count")
+                    else "NO_SUBJECT"
+                ),
+                "instance_count": idle_counts.get("procedure_record_count", 0),
+                "relationship_count": idle_counts.get("relationship_count", 0),
+                "established_relationship_count": idle_counts.get(
+                    "established_relationship_count", 0
+                ),
+                "candidate_relationship_count": idle_counts.get(
+                    "candidate_relationship_count", 0
+                ),
+                "temporary_identity_projected_count": (
+                    (idle or {}).get("identity_projection") or {}
+                ).get("projected_reference_count", 0),
+                "service_recovery_established": idle_recovery.get(
+                    "service_recovery_established", False
+                ),
+                "paging_response_established": idle_recovery.get(
+                    "paging_response_established", False
+                ),
+                "logical_bearer_continuity_established": idle_recovery.get(
+                    "logical_bearer_continuity_established", False
+                ),
+                "tunnel_generation_recovered": idle_recovery.get(
+                    "tunnel_generation_recovered", False
+                ),
+                "post_recovery_packet_observed": idle_recovery.get(
+                    "post_recovery_packet_observed", False
+                ),
+                "delivery_or_service_outcome_established": idle_recovery.get(
+                    "delivery_or_service_outcome_established", False
                 ),
             },
             {

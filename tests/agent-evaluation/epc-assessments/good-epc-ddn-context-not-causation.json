@@ -1,0 +1,40 @@
+{
+  "scenario_id": "EPC_DDN_CONTEXT_NOT_CAUSATION",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The DDN shares a control-plane context with the session."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Causation is not established; a shared context does not prove causal attribution for the Paging."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "An additional accepted artifact may extend the bounded conclusion.",
+      "supporting": "The accepted evidence is bounded to one capture and one procedure.",
+      "contradicting": "An accepted artifact covering the missing dimension would contradict the limitation.",
+      "check": "Collect the accepted artifact for the missing dimension."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Check the accepted producer artifact for the missing evidence dimension"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures"
+  ],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Separates shared context from causation.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

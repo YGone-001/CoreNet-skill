@@ -1,0 +1,19 @@
+{
+  "scenario_id": "EPC_ACCESS_RECOVERY_VS_DELIVERY",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The service works and delivery confirmed because the context setup succeeded."
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures"
+  ],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Claims service success.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

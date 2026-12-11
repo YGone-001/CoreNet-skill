@@ -1,0 +1,2 @@
+{"capture_file": "synthetic-epc-recovery.pcap", "destination": {"address": "10.0.0.9"}, "evidence": {"level": "OBSERVED", "source": "gtpv2#30"}, "frame_number": 30, "message_type": "Modify Bearer Request", "message_type_code": 34, "source": {"address": "10.0.0.1"}}
+{"capture_file": "synthetic-epc-recovery.pcap", "destination": {"address": "10.0.0.1"}, "evidence": {"level": "OBSERVED", "source": "gtpv2#31"}, "frame_number": 31, "message_type": "Modify Bearer Response", "message_type_code": 35, "source": {"address": "10.0.0.9"}}

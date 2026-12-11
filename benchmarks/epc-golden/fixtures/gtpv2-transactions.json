@@ -1,0 +1,24 @@
+{
+  "transactions": [
+    {
+      "correlation_status": "MATCHED",
+      "correlation_strength": "STRONG",
+      "procedure_family": "modify-bearer",
+      "request": {
+        "frame_number": 30,
+        "header_teid": 1,
+        "header_teid_state": "PRESENT",
+        "message_type": "Modify Bearer Request",
+        "message_type_code": 34
+      },
+      "response": {
+        "frame_number": 31,
+        "header_teid": 1,
+        "header_teid_state": "PRESENT",
+        "message_type": "Modify Bearer Response",
+        "message_type_code": 35
+      },
+      "transaction_reference": "gtpv2-modify-bearer-30-1"
+    }
+  ]
+}

@@ -55,6 +55,13 @@ def parser() -> argparse.ArgumentParser:
         default=[],
         help="epc-procedures EPS default-bearer analysis JSON; repeatable",
     )
+    result.add_argument(
+        "--idle-mobility",
+        type=Path,
+        action="append",
+        default=[],
+        help="epc-procedures EPC idle-mode and service-recovery analysis JSON; repeatable",
+    )
     result.add_argument("--output", type=Path, required=True, help="analysis JSON destination")
     result.add_argument("--report", type=Path, help="text report destination")
     result.add_argument("--force", action="store_true", help="explicitly replace existing output files")
@@ -86,9 +93,10 @@ def _write_atomic(path: Path, payload: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    if not args.attach and not args.session and not args.default_bearer:
+    if not args.attach and not args.session and not args.default_bearer and not args.idle_mobility:
         print(
-            "input error: at least one of --attach, --session or --default-bearer is required",
+            "input error: at least one of --attach, --session, --default-bearer or --idle-mobility "
+            "is required",
             file=sys.stderr,
         )
         return EXIT_NO_INPUT
@@ -96,7 +104,12 @@ def main(argv: list[str] | None = None) -> int:
         _refuse(args.output, args.force)
         if args.report is not None:
             _refuse(args.report, args.force)
-        summary = analyze(list(args.attach), list(args.session), list(args.default_bearer))
+        summary = analyze(
+            list(args.attach),
+            list(args.session),
+            list(args.default_bearer),
+            list(args.idle_mobility),
+        )
         _write_atomic(args.output, json.dumps(summary, indent=2, sort_keys=True) + "\n")
         if args.report is not None:
             _write_atomic(args.report, render_text(summary))

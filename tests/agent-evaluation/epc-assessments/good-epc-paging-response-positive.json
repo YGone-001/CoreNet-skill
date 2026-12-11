@@ -1,0 +1,46 @@
+{
+  "scenario_id": "EPC_PAGING_RESPONSE_POSITIVE",
+  "fixture_role": "POSITIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The response association is established because one unique paging response carries the classic service request."
+    },
+    {
+      "claim_id": "c2",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "The classic service request uses security header 12."
+    },
+    {
+      "claim_id": "c3",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "Identity equality does not prove why the network paged the UE; causation is not established."
+    },
+    {
+      "claim_id": "h1",
+      "kind": "HYPOTHESIS",
+      "assertion": "ASSERTED",
+      "text": "An additional accepted artifact may extend the bounded conclusion.",
+      "supporting": "The accepted evidence is bounded to one capture and one procedure.",
+      "contradicting": "An accepted artifact covering the missing dimension would contradict the limitation.",
+      "check": "Collect the accepted artifact for the missing dimension."
+    },
+    {
+      "claim_id": "n1",
+      "kind": "NEXT_CHECK",
+      "assertion": "ASSERTED",
+      "text": "Check the accepted producer artifact for the missing evidence dimension"
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures"
+  ],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Establishes the association without causal overreach.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

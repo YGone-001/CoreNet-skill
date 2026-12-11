@@ -1,0 +1,1 @@
+{"capture_file": "synthetic-epc-recovery.pcap", "evidence": {"level": "OBSERVED", "source": "nas#20"}, "frame_number": 20, "message_type": "Service request", "mobility": {"variant": "CLASSIC", "variant_support": "SUPPORTED"}, "result": "REQUEST"}

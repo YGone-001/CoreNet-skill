@@ -1,0 +1,586 @@
+{
+  "analysis_type": "epc-idle-mobility",
+  "analysis_version": "1.0.0",
+  "boundary_selection_status": "NOT_EVALUATED",
+  "capture_files": [
+    "synthetic-epc-recovery.pcap"
+  ],
+  "constraints": [
+    "EMM registration, ECM connectivity, S1AP context, PDN connection, EPS bearer, access bearer, S1-U tunnel and user-plane traffic are independent dimensions",
+    "a UE Context Release Complete does not prove EMM deregistration, PDN deletion, EPS bearer deletion or S1-U tunnel retirement",
+    "a new S1-U TEID does not imply a new PDN connection and a retained TEID does not prove a retained tunnel",
+    "Paging, DDN and access release evidence never prove UE recovery on their own",
+    "a network-reported UE-not-responding cause does not prove a radio-layer defect"
+  ],
+  "counts": {
+    "candidate_relationship_count": 0,
+    "established_relationship_count": 4,
+    "family_counts": {
+      "ACCESS_CONTEXT_RECOVERY": 0,
+      "ACCESS_CONTEXT_RELEASE": 1,
+      "DDN_FAILURE_INDICATION": 0,
+      "DDN_TRANSACTION": 0,
+      "DETACH_PROCEDURE": 0,
+      "PAGING_OBSERVATION": 1,
+      "SERVICE_RECOVERY_PROCEDURE": 1,
+      "SERVICE_REQUEST_PROCEDURE": 1,
+      "TRACKING_AREA_UPDATE": 0,
+      "TUNNEL_GENERATION_RECOVERY": 0
+    },
+    "procedure_record_count": 4,
+    "relationship_count": 4
+  },
+  "domain": "epc-procedures",
+  "evidence_availability": {
+    "bearer_lifecycle": "AVAILABLE",
+    "cross_layer": "NOT_REQUIRED",
+    "entries": [
+      {
+        "path": "s1ap-events.jsonl",
+        "record_count": 5,
+        "source": "s1ap-events",
+        "status": "AVAILABLE"
+      },
+      {
+        "path": "nas-events.jsonl",
+        "record_count": 1,
+        "source": "nas-eps-events",
+        "status": "AVAILABLE"
+      },
+      {
+        "path": "gtpv2-events.jsonl",
+        "record_count": 2,
+        "source": "gtpv2-events",
+        "status": "AVAILABLE"
+      },
+      {
+        "path": "gtpu-events.jsonl",
+        "record_count": 1,
+        "source": "gtpu-events",
+        "status": "AVAILABLE"
+      },
+      {
+        "path": "gtpv2-transactions.json",
+        "record_count": 1,
+        "source": "gtpv2-transactions",
+        "status": "AVAILABLE"
+      },
+      {
+        "path": "epc-session-identity.json",
+        "record_count": 1,
+        "source": "epc-session-identity",
+        "status": "AVAILABLE"
+      },
+      {
+        "path": "epc-bearer-lifecycle.json",
+        "record_count": 1,
+        "source": "epc-bearer-lifecycle",
+        "status": "AVAILABLE"
+      }
+    ],
+    "gtpu_events": "AVAILABLE",
+    "gtpv2_events": "AVAILABLE",
+    "gtpv2_transactions": "AVAILABLE",
+    "ims": "NOT_REQUIRED",
+    "nas": "AVAILABLE",
+    "rtp": "NOT_REQUIRED",
+    "s1ap": "AVAILABLE",
+    "session_identity": "AVAILABLE"
+  },
+  "first_abnormal_boundary": null,
+  "identity_projection": {
+    "capture_identity_observed": true,
+    "key_domain_observed": true,
+    "note": "temporary identities are projected only as keyed capture-scoped references; value equality establishes compatibility, never a persistent subscriber identity",
+    "observations_with_identity_evidence": 2,
+    "projected_reference_count": 1,
+    "raw_identity_published": false,
+    "status_counts": {
+      "PROJECTED": 2
+    }
+  },
+  "lifecycle_dimensions": [
+    {
+      "basis": "NAS service-request, TAU or detach observation",
+      "dimension": "EMM_REGISTRATION",
+      "evidence_status": "OBSERVED",
+      "limitations": [
+        "EMM registration evidence is a NAS observation, not a persistent subscriber registration state",
+        "a detach observation is not proof that every session and bearer was deleted"
+      ],
+      "source_frames": [
+        20
+      ]
+    },
+    {
+      "basis": "S1AP access-context release observation",
+      "dimension": "ECM_CONNECTIVITY",
+      "evidence_status": "OBSERVED",
+      "limitations": [
+        "access-context release is access-side evidence and is not EMM deregistration"
+      ],
+      "source_frames": [
+        6
+      ]
+    },
+    {
+      "basis": "S1AP Paging or access-context release observation",
+      "dimension": "S1AP_CONTEXT",
+      "evidence_status": "OBSERVED",
+      "limitations": [
+        "Paging creates no UE-associated S1AP context"
+      ],
+      "source_frames": [
+        6,
+        10
+      ]
+    },
+    {
+      "basis": "session_identity artifact supplied but this capability does not re-derive PDN_CONNECTION",
+      "dimension": "PDN_CONNECTION",
+      "evidence_status": "INSUFFICIENT_EVIDENCE",
+      "limitations": [
+        "this dimension is consumed from an accepted artifact and is never re-derived here",
+        "publication of an artifact does not prove that user-plane delivery occurred"
+      ],
+      "source_frames": []
+    },
+    {
+      "basis": "bearer_lifecycle artifact supplied but this capability does not re-derive EPS_BEARER",
+      "dimension": "EPS_BEARER",
+      "evidence_status": "INSUFFICIENT_EVIDENCE",
+      "limitations": [
+        "this dimension is consumed from an accepted artifact and is never re-derived here",
+        "publication of an artifact does not prove that user-plane delivery occurred"
+      ],
+      "source_frames": []
+    },
+    {
+      "basis": "bearer_lifecycle artifact supplied but this capability does not re-derive ACCESS_BEARER",
+      "dimension": "ACCESS_BEARER",
+      "evidence_status": "INSUFFICIENT_EVIDENCE",
+      "limitations": [
+        "this dimension is consumed from an accepted artifact and is never re-derived here",
+        "publication of an artifact does not prove that user-plane delivery occurred"
+      ],
+      "source_frames": []
+    },
+    {
+      "basis": "bearer_lifecycle artifact supplied but this capability does not re-derive S1U_TUNNEL",
+      "dimension": "S1U_TUNNEL",
+      "evidence_status": "INSUFFICIENT_EVIDENCE",
+      "limitations": [
+        "this dimension is consumed from an accepted artifact and is never re-derived here",
+        "publication of an artifact does not prove that user-plane delivery occurred"
+      ],
+      "source_frames": []
+    },
+    {
+      "basis": "bearer_lifecycle artifact supplied but this capability does not re-derive USER_PLANE_TRAFFIC",
+      "dimension": "USER_PLANE_TRAFFIC",
+      "evidence_status": "INSUFFICIENT_EVIDENCE",
+      "limitations": [
+        "this dimension is consumed from an accepted artifact and is never re-derived here",
+        "publication of an artifact does not prove that user-plane delivery occurred"
+      ],
+      "source_frames": []
+    }
+  ],
+  "limitations": [
+    "this capability consumes accepted artifacts and never decodes a capture",
+    "a Paging observation, a DDN acknowledgement and an access-context release never independently prove UE response, service recovery, bearer deletion or user-plane delivery",
+    "cross-procedure association stays a candidate unless a reviewed capture-scoped identity or lifecycle bridge exists",
+    "temporary identity association is capture-scoped and never proves a persistent subscriber identity or an inter-capture relationship",
+    "a positive recovery claim requires an accepted session context, a qualified bearer identity, an accepted bearer update and a replaced S1-U generation",
+    "the capability selects no first abnormal boundary and no root cause"
+  ],
+  "not_confirmed": [
+    "causal attribution of the Paging episode",
+    "network-triggered causal attribution from DDN to Paging",
+    "end-to-end user-plane delivery from an accepted access-context recovery",
+    "successful TAU from a request alone",
+    "session or bearer deletion from a Detach observation",
+    "bearer or tunnel deletion from an access-context release"
+  ],
+  "procedure_records": [
+    {
+      "candidate_relationships": [],
+      "capture_file": "synthetic-epc-recovery.pcap",
+      "contradictions": [],
+      "end_frame": 6,
+      "established_relationships": [],
+      "family": "ACCESS_CONTEXT_RELEASE",
+      "identity_scope": "s1ap-context:synthetic-epc-recovery.pcap:sctp-assoc-1:e6:m1",
+      "identity_scope_basis": "s1ap_ue_context_on_the_same_frame",
+      "limitations": [],
+      "missing_evidence": [],
+      "observation_window": {
+        "end_frame": 6,
+        "start_frame": 6
+      },
+      "observations": [
+        {
+          "capture_file": "synthetic-epc-recovery.pcap",
+          "evidence_level": "OBSERVED",
+          "frame_number": 6,
+          "message_type": "UEContextReleaseCommand",
+          "result": "REQUEST"
+        }
+      ],
+      "outcome": "ACCESS_CONTEXT_RELEASE_OBSERVED",
+      "outcome_basis": "observed_access_context_release_message",
+      "procedure_reference": "epc-idle-mobility-381536f2481a",
+      "source_analysis": "s1ap",
+      "source_frames": [
+        6
+      ],
+      "start_frame": 6,
+      "unsupported_conclusions": [
+        "an access-context release does not prove EMM deregistration",
+        "an access-context release does not prove PDN connection deletion",
+        "an access-context release does not prove EPS bearer deletion",
+        "an access-context release does not prove S1-U tunnel retirement"
+      ]
+    },
+    {
+      "candidate_relationships": [],
+      "capture_file": "synthetic-epc-recovery.pcap",
+      "contradictions": [],
+      "end_frame": 10,
+      "established_relationships": [],
+      "family": "PAGING_OBSERVATION",
+      "identity_scope": null,
+      "identity_scope_basis": "capture_and_family_only",
+      "limitations": [],
+      "missing_evidence": [
+        "no UE response is proven by a Paging observation; a later Initial UE Message is not automatically its response"
+      ],
+      "observation_window": {
+        "end_frame": 10,
+        "start_frame": 10
+      },
+      "observations": [
+        {
+          "capture_file": "synthetic-epc-recovery.pcap",
+          "evidence_level": "OBSERVED",
+          "frame_number": 10,
+          "message_type": "Paging",
+          "result": "REQUEST"
+        }
+      ],
+      "outcome": "PAGING_OBSERVED",
+      "outcome_basis": "observed_paging_message",
+      "paging_identity_present": true,
+      "procedure_reference": "epc-idle-mobility-8cb54a4c6481",
+      "source_analysis": "s1ap",
+      "source_frames": [
+        10
+      ],
+      "start_frame": 10,
+      "tac_values": [
+        1
+      ],
+      "temporary_identity_reference": "corenet-epc-tid:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "temporary_identity_status": "PROJECTED",
+      "ue_identity_index_value": null,
+      "ue_paging_id_type": null,
+      "unsupported_conclusions": [
+        "Paging does not establish a UE-associated S1AP context or a paging response"
+      ]
+    },
+    {
+      "candidate_relationships": [],
+      "capture_file": "synthetic-epc-recovery.pcap",
+      "contradictions": [],
+      "end_frame": 20,
+      "established_relationships": [],
+      "family": "SERVICE_REQUEST_PROCEDURE",
+      "identity_scope": "s1ap-context:synthetic-epc-recovery.pcap:sctp-assoc-1:e7:mNone",
+      "identity_scope_basis": "s1ap_ue_context_on_the_same_frame",
+      "limitations": [],
+      "missing_evidence": [
+        "a Service Request observation does not prove access-bearer or user-plane recovery"
+      ],
+      "observation_window": {
+        "end_frame": 20,
+        "start_frame": 20
+      },
+      "observations": [
+        {
+          "capture_file": "synthetic-epc-recovery.pcap",
+          "evidence_level": "OBSERVED",
+          "frame_number": 20,
+          "message_type": "Service request",
+          "result": "REQUEST"
+        }
+      ],
+      "outcome": "SERVICE_REQUEST_OUTCOME_UNRESOLVED",
+      "outcome_basis": "request_observed_without_explicit_outcome",
+      "procedure_reference": "epc-idle-mobility-1d6df9b222d1",
+      "source_analysis": "nas-eps",
+      "source_frames": [
+        20
+      ],
+      "start_frame": 20,
+      "unsupported_conclusions": [],
+      "variant": "CLASSIC",
+      "variant_support": "SUPPORTED"
+    },
+    {
+      "candidate_relationships": [],
+      "capture_file": "synthetic-epc-recovery.pcap",
+      "classic_service_request": true,
+      "contradictions": [],
+      "end_frame": 22,
+      "erab_recovery": [
+        {
+          "access_bearer_status": "SETUP_OBSERVED",
+          "eps_bearer_identity": 5,
+          "frame_number": 22
+        }
+      ],
+      "erab_recovery_basis": "every_requested_access_bearer_observed_as_setup",
+      "established_relationships": [],
+      "family": "SERVICE_RECOVERY_PROCEDURE",
+      "identity_scope": null,
+      "identity_scope_basis": "capture_and_family_only",
+      "limitations": [],
+      "missing_evidence": [],
+      "observation_window": {
+        "end_frame": 22,
+        "start_frame": 20
+      },
+      "observations": [
+        {
+          "capture_file": "synthetic-epc-recovery.pcap",
+          "evidence_level": "OBSERVED",
+          "frame_number": 20,
+          "message_type": "InitialUEMessage",
+          "result": "REQUEST"
+        },
+        {
+          "capture_file": "synthetic-epc-recovery.pcap",
+          "evidence_level": "OBSERVED",
+          "frame_number": 20,
+          "message_type": "Service request",
+          "result": "REQUEST"
+        },
+        {
+          "capture_file": "synthetic-epc-recovery.pcap",
+          "evidence_level": "OBSERVED",
+          "frame_number": 21,
+          "message_type": "InitialContextSetupRequest",
+          "result": "REQUEST"
+        },
+        {
+          "capture_file": "synthetic-epc-recovery.pcap",
+          "evidence_level": "OBSERVED",
+          "frame_number": 22,
+          "message_type": "InitialContextSetupResponse",
+          "result": "REQUEST"
+        }
+      ],
+      "outcome": "SERVICE_RECOVERY_ESTABLISHED",
+      "outcome_basis": "accepted_initial_context_setup_with_all_requested_bearers",
+      "procedure_reference": "epc-idle-mobility-39bd937a3a89",
+      "service_request_frame": 20,
+      "source_analysis": "s1ap+nas-eps",
+      "source_frames": [
+        20,
+        20,
+        21,
+        22
+      ],
+      "start_frame": 20,
+      "temporary_identity_reference": "corenet-epc-tid:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ue_context": {
+        "association": "sctp-assoc-1",
+        "basis": "capture_sctp_association_and_enb_ue_s1ap_id",
+        "capture_file": "synthetic-epc-recovery.pcap",
+        "enb_ue_s1ap_id": 7,
+        "mme_ue_s1ap_id": null,
+        "ue_context_associated": true
+      },
+      "unsupported_conclusions": [
+        "an accepted access-context recovery is not proof of end-to-end user-plane delivery, two-way audio or service success"
+      ]
+    }
+  ],
+  "recovery_evidence": {
+    "access_recovery_established": true,
+    "delivery_or_service_outcome_established": false,
+    "logical_bearer_continuity_established": true,
+    "paging_response_established": true,
+    "post_recovery_packet_observed": true,
+    "service_recovery_established": true,
+    "tunnel_generation_recovered": true
+  },
+  "relationships": [
+    {
+      "association_basis": "unique_capture_scoped_projected_identity_paging_episode_with_classic_service_request_response",
+      "association_status": "ESTABLISHED",
+      "capture_file": "synthetic-epc-recovery.pcap",
+      "limitations": [
+        "identity equality establishes the paging-response association, not the reason the network paged the UE",
+        "the projected identity is capture-scoped and the MME group is not observed"
+      ],
+      "relationship_reference": "epc-idle-rel-632523738ee9",
+      "relationship_type": "PAGING_TO_SERVICE_REQUEST",
+      "source_frames": [
+        10
+      ],
+      "source_procedure_reference": "epc-idle-mobility-8cb54a4c6481",
+      "target_frames": [
+        20,
+        20
+      ],
+      "target_procedure_reference": "epc-idle-mobility-39bd937a3a89"
+    },
+    {
+      "association_basis": "gtp_u_packet_observed_on_the_recovered_tunnel_generation",
+      "association_status": "ESTABLISHED",
+      "capture_file": "synthetic-epc-recovery.pcap",
+      "limitations": [
+        "an observed packet on the recovered generation is not end-to-end delivery, two-way audio or service success",
+        "packet absence at the capture point is not a user-plane failure"
+      ],
+      "relationship_reference": "epc-idle-rel-93f9d598113a",
+      "relationship_type": "POST_RECOVERY_PACKET_OBSERVATION",
+      "source_frames": [
+        30,
+        31,
+        6
+      ],
+      "source_procedure_reference": null,
+      "target_frames": [
+        40
+      ],
+      "target_procedure_reference": null
+    },
+    {
+      "association_basis": "one_established_session_context_with_a_qualified_bearer_identity_and_an_accepted_bearer_update_after_access_release",
+      "association_status": "ESTABLISHED",
+      "capture_file": "synthetic-epc-recovery.pcap",
+      "limitations": [
+        "logical bearer continuity and S1-U tunnel-generation continuity are different claims",
+        "an accepted bearer update proves a policy/control-plane modification, not user-plane delivery"
+      ],
+      "qualified_bearer_identities": [
+        5
+      ],
+      "relationship_reference": "epc-idle-rel-a119ed007d9c",
+      "relationship_type": "LOGICAL_BEARER_CONTINUITY_ACROSS_ACCESS_RELEASE",
+      "session_context_references": [
+        "epc-session-context-synthetic"
+      ],
+      "source_frames": [
+        30,
+        31,
+        6
+      ],
+      "source_procedure_reference": null,
+      "target_frames": [],
+      "target_procedure_reference": null
+    },
+    {
+      "association_basis": "accepted_bearer_update_replaced_the_pre_release_s1u_generation",
+      "association_status": "ESTABLISHED",
+      "capture_file": "synthetic-epc-recovery.pcap",
+      "limitations": [
+        "a replaced S1-U TEID is a new tunnel generation, not proof that packets reached the UE",
+        "a reused TEID value never merges generations without a proved release boundary"
+      ],
+      "post_generation_endpoint": {
+        "address": "10.0.0.9",
+        "role": "enodeb_s1u",
+        "teid": 77
+      },
+      "post_generation_reference": "generation-post-recovery",
+      "pre_generation_reference": "generation-pre-release",
+      "relationship_reference": "epc-idle-rel-eae3794d5d2d",
+      "relationship_type": "RECOVERED_TUNNEL_GENERATION",
+      "source_frames": [
+        30,
+        31,
+        6
+      ],
+      "source_procedure_reference": null,
+      "target_frames": [
+        31
+      ],
+      "target_procedure_reference": null
+    }
+  ],
+  "scenario_applicability": {
+    "absence_of_unrelated_evidence_raises_severity": false,
+    "negative_outcomes_observed": [],
+    "scenarios": [
+      {
+        "evidence_status": "AVAILABLE",
+        "not_required": [
+          "IMS registration",
+          "SIP",
+          "SDP",
+          "RTP"
+        ],
+        "required_evidence": [
+          "S1AP Paging observation"
+        ],
+        "scenario": "PAGING_OBSERVATION"
+      },
+      {
+        "evidence_status": "AVAILABLE",
+        "not_required": [
+          "IMS registration",
+          "SIP",
+          "SDP",
+          "RTP"
+        ],
+        "required_evidence": [
+          "S1AP access-context release observation"
+        ],
+        "scenario": "ACCESS_CONTEXT_RELEASE"
+      },
+      {
+        "evidence_status": "AVAILABLE",
+        "not_required": [
+          "IMS registration",
+          "SIP",
+          "SDP",
+          "RTP",
+          "cross-layer evidence"
+        ],
+        "required_evidence": [
+          "NAS service-request observation",
+          "S1AP Initial UE Message",
+          "S1AP Initial Context Setup request and response"
+        ],
+        "scenario": "SERVICE_RECOVERY_PROCEDURE"
+      },
+      {
+        "evidence_status": "AVAILABLE",
+        "not_required": [
+          "IMS registration",
+          "SIP",
+          "SDP",
+          "RTP"
+        ],
+        "required_evidence": [
+          "accepted session identity",
+          "accepted bearer lifecycle",
+          "accepted bearer update"
+        ],
+        "scenario": "TUNNEL_GENERATION_RECOVERY"
+      }
+    ]
+  },
+  "unsupported_variants": [
+    "extended service request procedure semantics",
+    "control-plane service request (CIoT) procedure semantics",
+    "inter-MME context transfer",
+    "SGW relocation",
+    "inter-RAT mobility",
+    "full S1/X2 handover and Path Switch lifecycle",
+    "implicit detach inference from silence or capture end"
+  ]
+}

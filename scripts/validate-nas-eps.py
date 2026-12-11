@@ -338,8 +338,11 @@ def validate(root: Path = ROOT) -> list[str]:
             fail("a mobility event republishes a raw temporary identity")
     for event in mobility:
         info = event.get("mobility")
-        if info and info.get("temporary_identity_reference_status") != "NOT_PROJECTED":
-            fail("a mobility event must not project a temporary identity at the protocol layer")
+        if info and info.get("temporary_identity_reference_status") not in {
+            "NOT_OBSERVED",
+            "KEY_UNAVAILABLE",
+        }:
+            fail("an unkeyed mobility event must not project a temporary identity")
 
     return errors
 

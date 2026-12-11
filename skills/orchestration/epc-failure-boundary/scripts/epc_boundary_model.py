@@ -42,14 +42,17 @@ DOMAIN = "epc-procedures"
 ATTACH_PROCEDURE = "eps-attach"
 SESSION_SCOPE = "epc-session-control"
 DEFAULT_BEARER_PROCEDURE = "eps-default-bearer"
+IDLE_MOBILITY_ANALYSIS = "epc-idle-mobility"
 
 ATTACH_VERSION_FLOOR = (0, 1, 0)
 SESSION_VERSION_FLOOR = (0, 2, 0)
 DEFAULT_BEARER_VERSION_FLOOR = (0, 3, 0)
+IDLE_MOBILITY_VERSION_FLOOR = (1, 0, 0)
 
 SUBJECT_ATTACH = "EPS_ATTACH"
 SUBJECT_SESSION = "EPC_SESSION_CONTROL"
 SUBJECT_DEFAULT_BEARER = "EPS_DEFAULT_BEARER"
+SUBJECT_IDLE_MOBILITY = "EPC_IDLE_MOBILITY"
 
 # ESM message identities that are explicit rejections in TS 24.301 §9.3. The
 # Domain emits ESM_REJECTION_OBSERVED only for these, and the candidate guard
@@ -88,6 +91,18 @@ ELIGIBLE_DEFAULT_BEARER = frozenset({
     "DEFAULT_BEARER_ACTIVATION_REJECT_OBSERVED",
     "ESM_REJECTION_OBSERVED",
 })
+# Explicit negative idle-mode and recovery outcomes. A rejected Service Request,
+# tracking-area update, DDN acknowledgement or access-context recovery is a
+# selectable negative observation; unresolved or evidence-quality conditions are
+# not.
+ELIGIBLE_IDLE_MOBILITY = frozenset({
+    "SERVICE_REJECT_OBSERVED",
+    "TAU_REJECTED_OBSERVED",
+    "DDN_NEGATIVE_ACKNOWLEDGEMENT_OBSERVED",
+    "DDN_FAILURE_INDICATION_OBSERVED",
+    "SERVICE_RECOVERY_REJECTED",
+    "ACCESS_CONTEXT_RECOVERY_REJECTED",
+})
 
 # Evidence-quality deviations. They never become a negative network outcome,
 # but they can block or weaken a selection.
@@ -106,6 +121,13 @@ NONSELECTABLE = frozenset({
     "ERAB_ITEM_EVIDENCE_UNAVAILABLE",
     "TUNNEL_ENDPOINT_LINK_AMBIGUOUS",
     "ESM_EVIDENCE_UNBOUND",
+    # Idle-mode and recovery evidence-quality deviations.
+    "SERVICE_RECOVERY_OUTCOME_UNRESOLVED",
+    "ACCESS_CONTEXT_RECOVERY_OUTCOME_UNRESOLVED",
+    "TAU_OUTCOME_UNRESOLVED",
+    "DDN_WITHOUT_OBSERVED_ACKNOWLEDGEMENT",
+    "DDN_TRANSACTION_AMBIGUOUS",
+    "IDENTITY_PROJECTION_UNAVAILABLE",
 })
 
 STATUS_SELECTED = "SELECTED"
@@ -450,6 +472,173 @@ def load_default_bearer_subjects(document: dict[str, Any], file_name: str) -> li
     return subjects
 
 
+IDLE_SOURCE_PROTOCOLS = {
+    "s1ap": "S1AP",
+    "s1ap+nas-eps": "S1AP",
+    "nas-eps": "NAS-EPS",
+    "gtpv2-events": "GTPv2-C",
+    "gtpv2-transactions": "GTPv2-C",
+}
+
+IDLE_UNRESOLVED_TYPES = {
+    "SERVICE_REQUEST_OUTCOME_UNRESOLVED": "SERVICE_RECOVERY_OUTCOME_UNRESOLVED",
+    "SERVICE_RECOVERY_OUTCOME_UNRESOLVED": "SERVICE_RECOVERY_OUTCOME_UNRESOLVED",
+    "ACCESS_CONTEXT_RECOVERY_OUTCOME_UNRESOLVED": "ACCESS_CONTEXT_RECOVERY_OUTCOME_UNRESOLVED",
+    "TAU_OUTCOME_UNRESOLVED": "TAU_OUTCOME_UNRESOLVED",
+    "DDN_WITHOUT_OBSERVED_ACKNOWLEDGEMENT": "DDN_WITHOUT_OBSERVED_ACKNOWLEDGEMENT",
+    "DDN_TRANSACTION_AMBIGUOUS": "DDN_TRANSACTION_AMBIGUOUS",
+}
+
+IDLE_ANCHOR_MESSAGES = {
+    "SERVICE_REJECT_OBSERVED": ("Service reject",),
+    "TAU_REJECTED_OBSERVED": ("Tracking area update reject",),
+    "DDN_NEGATIVE_ACKNOWLEDGEMENT_OBSERVED": ("Downlink Data Notification Acknowledgement",),
+    "DDN_FAILURE_INDICATION_OBSERVED": ("Downlink Data Notification Failure Indication",),
+    "SERVICE_RECOVERY_REJECTED": ("InitialContextSetupFailure",),
+    "ACCESS_CONTEXT_RECOVERY_REJECTED": ("InitialContextSetupFailure",),
+}
+
+
+def _idle_deviations(record: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build selectable and evidence-quality deviations for one procedure record."""
+    observations = [
+        item for item in record.get("observations") or [] if isinstance(item, dict)
+    ]
+    protocol = IDLE_SOURCE_PROTOCOLS.get(str(record.get("source_analysis")), "S1AP")
+    references = [
+        {
+            "frame_number": item.get("frame_number"),
+            "protocol": protocol,
+            "message_type": item.get("message_type"),
+            "evidence_level": item.get("evidence_level", "OBSERVED"),
+        }
+        for item in observations
+    ]
+    window = record.get("observation_window") or {}
+    outcome = record.get("outcome")
+    deviations: list[dict[str, Any]] = []
+
+    def base() -> dict[str, Any]:
+        return {
+            "protocol": protocol,
+            "evidence_refs": references,
+            "observation_window": window,
+            "evidence_level": "OBSERVED",
+            "procedure_family": record.get("family"),
+            "limitations": [
+                item for item in record.get("limitations") or [] if isinstance(item, str)
+            ],
+        }
+
+    if outcome in ELIGIBLE_IDLE_MOBILITY:
+        names = IDLE_ANCHOR_MESSAGES.get(outcome, ())
+        anchor = next(
+            (item for item in observations if item.get("message_type") in names),
+            observations[-1] if observations else None,
+        )
+        if isinstance(anchor, dict):
+            payload = base()
+            payload.update({
+                "deviation_type": outcome,
+                "frame_number": anchor.get("frame_number"),
+                "message_type": anchor.get("message_type"),
+                "cause_code": record.get("reported_cause"),
+            })
+            deviations.append(payload)
+        return deviations
+
+    unresolved = IDLE_UNRESOLVED_TYPES.get(str(outcome))
+    status = record.get("temporary_identity_status")
+    if unresolved is not None and observations:
+        payload = base()
+        payload.update({
+            "deviation_type": unresolved,
+            "frame_number": observations[-1].get("frame_number"),
+            "message_type": observations[-1].get("message_type"),
+        })
+        deviations.append(payload)
+    if status in {"KEY_UNAVAILABLE", "NOT_OBSERVED", "PARTIAL_IDENTITY"} and observations:
+        payload = base()
+        payload.update({
+            "deviation_type": "IDENTITY_PROJECTION_UNAVAILABLE",
+            "frame_number": observations[0].get("frame_number"),
+            "message_type": observations[0].get("message_type"),
+        })
+        deviations.append(payload)
+    return deviations
+
+
+def load_idle_mobility_subjects(document: dict[str, Any], file_name: str) -> list[Subject]:
+    """Load bounded idle-mode procedure records as independent subjects."""
+    if document.get("domain") != DOMAIN:
+        raise InputError(f"{file_name} is not an {DOMAIN} analysis")
+    if document.get("analysis_type") != IDLE_MOBILITY_ANALYSIS:
+        raise InputError(f"{file_name} is not an EPC idle-mode analysis")
+    version = document.get("domain_version") or document.get("analysis_version")
+    parsed = _parse_version(version)
+    if parsed is None:
+        raise InputError(f"{file_name} carries no usable analysis_version")
+    if parsed < IDLE_MOBILITY_VERSION_FLOOR:
+        raise InputError(
+            f"{file_name} analysis_version {version} is below the supported floor"
+        )
+    subjects: list[Subject] = []
+    for index, record in enumerate(
+        _require_list(document.get("procedure_records"), f"{file_name} procedure_records")
+    ):
+        record = _require_mapping(record, f"{file_name} procedure_records[{index}]")
+        reference = record.get("procedure_reference")
+        if not isinstance(reference, str) or not reference:
+            raise InputError(f"{file_name} idle-mobility record {index} lacks procedure_reference")
+        family = str(record.get("family"))
+        outcome = str(record.get("outcome"))
+        context = record.get("ue_context") if isinstance(record.get("ue_context"), dict) else {}
+        if context:
+            strength = "STRONG"
+            basis = str(context.get("basis") or "ue_context")
+        elif record.get("identity_scope"):
+            strength = "SUPPORTED"
+            basis = str(record.get("identity_scope_basis") or "identity_scope")
+        else:
+            strength = "UNBOUND"
+            basis = "capture_and_procedure_family"
+        limitations = [
+            _limitation_entry("DOMAIN_LIMITATION", str(text))
+            for text in record.get("limitations") or []
+            if isinstance(text, str) and text
+        ]
+        missing = [
+            str(text) for text in record.get("missing_evidence") or [] if isinstance(text, str)
+        ]
+        subjects.append(
+            Subject(
+                subject_type=SUBJECT_IDLE_MOBILITY,
+                reference=reference,
+                capture_file=record.get("capture_file")
+                if isinstance(record.get("capture_file"), str)
+                else None,
+                association_strength=strength,
+                association_basis=basis,
+                deviations=_idle_deviations(record),
+                deviations_omitted=0,
+                limitations=limitations,
+                additional_evidence=[
+                    {"requirement": text, "reason": "reported by the EPC idle-mobility analysis"}
+                    for text in missing
+                ],
+                window=_window_of(record.get("observation_window")),
+                source_file=file_name,
+                detail={
+                    "family": family,
+                    "outcome": outcome,
+                    "ue_context_associated": bool(context),
+                    "temporary_identity_status": record.get("temporary_identity_status"),
+                },
+            )
+        )
+    return subjects
+
+
 # ---------------------------------------------------------------------------
 # Candidate construction
 # ---------------------------------------------------------------------------
@@ -459,6 +648,7 @@ _ELIGIBLE_BY_SUBJECT = {
     SUBJECT_ATTACH: ELIGIBLE_ATTACH,
     SUBJECT_SESSION: ELIGIBLE_SESSION,
     SUBJECT_DEFAULT_BEARER: ELIGIBLE_DEFAULT_BEARER,
+    SUBJECT_IDLE_MOBILITY: ELIGIBLE_IDLE_MOBILITY,
 }
 
 
@@ -886,10 +1076,17 @@ def analyze(
     attach_paths: list[Path],
     session_paths: list[Path],
     default_bearer_paths: list[Path] | None = None,
+    idle_mobility_paths: list[Path] | None = None,
 ) -> dict[str, Any]:
     """Run bounded per-subject EPC failure-boundary orchestration."""
     default_bearer_paths = default_bearer_paths or []
-    if not attach_paths and not session_paths and not default_bearer_paths:
+    idle_mobility_paths = idle_mobility_paths or []
+    if (
+        not attach_paths
+        and not session_paths
+        and not default_bearer_paths
+        and not idle_mobility_paths
+    ):
         raise InputError("no EPC Domain analysis input supplied")
 
     subjects: list[Subject] = []
@@ -941,6 +1138,21 @@ def analyze(
         )
         subjects.extend(loaded)
 
+    for path in idle_mobility_paths:
+        document = _load_json(path, "EPC idle-mobility analysis")
+        loaded = load_idle_mobility_subjects(document, safe_name(path))
+        versions.add(str(document.get("analysis_version")))
+        provenance.append(
+            {
+                "source_domain": DOMAIN,
+                "analysis_kind": IDLE_MOBILITY_ANALYSIS,
+                "source_file": safe_name(path),
+                "subject_count": len(loaded),
+                "domain_version": document.get("analysis_version"),
+            }
+        )
+        subjects.extend(loaded)
+
     if not subjects:
         raise InputError("the supplied Domain analyses contain no diagnostic subject")
 
@@ -975,9 +1187,9 @@ def analyze(
         )
     if len({group["subject_type"] for group in groups}) > 1:
         limitations.append(
-            "EPS Attach, EPC session-control and EPS default-bearer subjects are reported as "
-            "independent diagnostic groups; no Attach-to-session, Attach-to-bearer or "
-            "session-to-bearer association is asserted."
+            "EPS Attach, EPC session-control, EPS default-bearer and EPC idle-mobility subjects "
+            "are reported as independent diagnostic groups; no cross-procedure association is "
+            "asserted."
         )
 
     summary = {

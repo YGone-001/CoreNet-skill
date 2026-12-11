@@ -45,6 +45,7 @@ ARTIFACT_AUDIT = "evidence_audit"
 ARTIFACT_DEDICATED_BEARER = "dedicated_bearer_control"
 ARTIFACT_DEDICATED_BEARER_TIMELINE = "dedicated_bearer_timeline"
 ARTIFACT_DEDICATED_BEARER_ATTRIBUTION = "dedicated_bearer_attribution"
+ARTIFACT_IDLE_MOBILITY = "idle_mobility"
 
 SUPPLIED_ARTIFACT_VALID = "SUPPLIED_ARTIFACT_VALID"
 SUPPLIED_ARTIFACT_INVALID = "SUPPLIED_ARTIFACT_INVALID"
@@ -72,6 +73,12 @@ ARTIFACT_SPECS = (
         ARTIFACT_DEDICATED_BEARER_ATTRIBUTION,
         "epc-dedicated-bearer-attribution-analysis.json",
         "epc-dedicated-bearer-attribution",
+        False,
+    ),
+    (
+        ARTIFACT_IDLE_MOBILITY,
+        "epc-idle-mobility-analysis.json",
+        "epc-idle-mobility",
         False,
     ),
 )
@@ -460,7 +467,12 @@ def load_artifacts(
             )
             continue
         document = read_json(path)
-        if document.get("analysis_name") != analysis_name:
+        identity_field = (
+            document.get("analysis_type")
+            if artifact == ARTIFACT_IDLE_MOBILITY
+            else document.get("analysis_name")
+        )
+        if identity_field != analysis_name:
             raise ReviewInputError(
                 "INVALID_SOURCE_ARTIFACT",
                 f"{filename} is not a {analysis_name} artifact",
@@ -574,6 +586,16 @@ def _capture_set(documents: dict[str, Any]) -> list[str]:
                 captures.add(capture)
     for item in _list(s1u.get("stream_observations")):
         capture = safe_capture(_dict(item).get("capture_file"))
+        if capture:
+            captures.add(capture)
+    idle_mobility = _dict(documents.get(ARTIFACT_IDLE_MOBILITY))
+    for key in ("procedure_records", "relationships"):
+        for item in _list(idle_mobility.get(key)):
+            capture = safe_capture(_dict(item).get("capture_file"))
+            if capture:
+                captures.add(capture)
+    for value in _list(idle_mobility.get("capture_files")):
+        capture = safe_capture(value)
         if capture:
             captures.add(capture)
     dedicated = _dict(documents.get(ARTIFACT_DEDICATED_BEARER))
@@ -2511,6 +2533,15 @@ def build_manifest(
                 ),
                 None,
             ),
+            "idle_mobility": next(
+                (
+                    source["artifact_name"]
+                    for source in artifacts["sources"]
+                    if source["artifact_type"] == ARTIFACT_IDLE_MOBILITY
+                    and source["supplied"]
+                ),
+                None,
+            ),
         },
     }
 
@@ -2609,6 +2640,18 @@ def build_review(documents: dict[str, Any], index: dict[str, Any]) -> dict[str, 
     attribution_document = documents.get(ARTIFACT_DEDICATED_BEARER_ATTRIBUTION)
     if not isinstance(attribution_document, dict):
         attribution_document = None
+    idle_document = documents.get(ARTIFACT_IDLE_MOBILITY)
+    if not isinstance(idle_document, dict):
+        idle_document = None
+    idle = _dict(idle_document)
+    idle_records = sorted(
+        [_dict(item) for item in _list(idle.get("procedure_records"))],
+        key=lambda item: str(item.get("procedure_reference")),
+    )
+    idle_relationships = sorted(
+        [_dict(item) for item in _list(idle.get("relationships"))],
+        key=lambda item: str(item.get("relationship_reference")),
+    )
 
     contexts = sorted(
         [_dict(item) for item in _list(identity.get("hop_local_contexts"))],
@@ -2926,6 +2969,63 @@ def build_review(documents: dict[str, Any], index: dict[str, Any]) -> dict[str, 
             "source_references": [item.get("temporal_observation_reference")],
         }
         for item in observations[:MAX_OBSERVATIONS]
+    ]
+    sections["idle_mode_and_recovery_summary"] = [
+        {
+            "classification": (
+                CLASSIFICATION_DERIVED
+                if item.get("outcome") in {
+                    "SERVICE_RECOVERY_ESTABLISHED",
+                    "ACCESS_CONTEXT_RECOVERED",
+                    "TAU_ACCEPTED_OBSERVED",
+                    "TAU_COMPLETED_OBSERVED",
+                    "DDN_ACKNOWLEDGED_OBSERVED",
+                }
+                else CLASSIFICATION_UNRESOLVED
+            ),
+            "source_artifact": "epc-idle-mobility-analysis.json",
+            "capture": safe_capture(item.get("capture_file")),
+            "procedure_reference": item.get("procedure_reference"),
+            "family": item.get("family"),
+            "outcome": item.get("outcome"),
+            "outcome_basis": item.get("outcome_basis"),
+            "frame_numbers": [
+                _dict(observation).get("frame_number")
+                for observation in _list(item.get("observations"))
+                if isinstance(_dict(observation).get("frame_number"), int)
+            ],
+            "source_references": [],
+            "limitations": [
+                value for value in _list(item.get("missing_evidence")) if isinstance(value, str)
+            ][:MAX_LIST_ITEMS],
+        }
+        for item in idle_records[:MAX_OBSERVATIONS]
+    ]
+    sections["idle_mode_relationship_summary"] = [
+        {
+            "classification": (
+                CLASSIFICATION_DERIVED
+                if item.get("association_status") == "ESTABLISHED"
+                else CLASSIFICATION_UNRESOLVED
+            ),
+            "source_artifact": "epc-idle-mobility-analysis.json",
+            "capture": safe_capture(item.get("capture_file")),
+            "relationship_reference": item.get("relationship_reference"),
+            "relationship_type": item.get("relationship_type"),
+            "association_status": item.get("association_status"),
+            "association_basis": item.get("association_basis"),
+            "frame_numbers": [
+                value
+                for value in _list(item.get("source_frames"))
+                + _list(item.get("target_frames"))
+                if isinstance(value, int)
+            ],
+            "source_references": [],
+            "limitations": [
+                value for value in _list(item.get("limitations")) if isinstance(value, str)
+            ][:MAX_LIST_ITEMS],
+        }
+        for item in idle_relationships[:MAX_OBSERVATIONS]
     ]
     conflicted = [
         item
@@ -3687,6 +3787,31 @@ def render_markdown(
         lines.append(
             "  - endpoint equality, EBI/E-RAB ID equality, shared QCI, timing or a single observed UE context "
             "never establishes a UE identity bridge"
+        )
+
+    idle_records = _list(sections.get("idle_mode_and_recovery_summary"))
+    idle_relationships = _list(sections.get("idle_mode_relationship_summary"))
+    lines.append("")
+    lines.append("## 9D. Idle-Mode and Service-Recovery Evidence")
+    lines.append("")
+    if not idle_records and not idle_relationships:
+        lines.append("- no EPC idle-mode analysis was supplied")
+    for item in idle_records[:MAX_LIST_ITEMS]:
+        item = _dict(item)
+        lines.append(
+            f"- {item.get('procedure_reference')} {item.get('family')} "
+            f"outcome={item.get('outcome')} frames={item.get('frame_numbers')}"
+        )
+    for item in idle_relationships[:MAX_LIST_ITEMS]:
+        item = _dict(item)
+        lines.append(
+            f"- {item.get('relationship_type')} status={item.get('association_status')} "
+            f"frames={item.get('frame_numbers')} basis={item.get('association_basis')}"
+        )
+    if idle_records or idle_relationships:
+        lines.append(
+            "  - a Paging, DDN, access release or recovered tunnel observation never proves "
+            "end-to-end delivery, two-way audio or service success"
         )
 
     lines.append("")

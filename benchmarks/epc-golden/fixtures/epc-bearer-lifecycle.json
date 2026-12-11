@@ -1,0 +1,40 @@
+{
+  "lifecycle_subjects": [
+    {
+      "capture_file": "synthetic-epc-recovery.pcap",
+      "evidence_refs": [
+        {
+          "frame_number": 5,
+          "message_type": "Modify Bearer Request"
+        }
+      ],
+      "generation_reference": "generation-pre-release",
+      "generation_state": "OPEN_AT_CAPTURE_END",
+      "observation_window": {
+        "end_frame": 6,
+        "start_frame": 5
+      },
+      "receiving_endpoint_address": "10.0.0.9",
+      "receiving_endpoint_role": "enodeb_s1u",
+      "receiving_endpoint_teid": 55
+    },
+    {
+      "capture_file": "synthetic-epc-recovery.pcap",
+      "evidence_refs": [
+        {
+          "frame_number": 31,
+          "message_type": "Modify Bearer Response"
+        }
+      ],
+      "generation_reference": "generation-post-recovery",
+      "generation_state": "OPEN_AT_CAPTURE_END",
+      "observation_window": {
+        "end_frame": 31,
+        "start_frame": 31
+      },
+      "receiving_endpoint_address": "10.0.0.9",
+      "receiving_endpoint_role": "enodeb_s1u",
+      "receiving_endpoint_teid": 77
+    }
+  ]
+}

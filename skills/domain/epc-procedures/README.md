@@ -264,4 +264,4 @@ alias. See `references/evidence-chain-audit.md`.
 
 ## Version
 
-0.12.0
+0.13.0

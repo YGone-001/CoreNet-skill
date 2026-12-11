@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import epc_temporary_identity
 import nas_eps_esm
 
 EXIT_TOOL_UNAVAILABLE = 3
@@ -89,6 +90,7 @@ FIELDS = (
     "nas-eps.emm.switch_off",
     "nas-eps.emm.eps_update_result_value",
     "nas-eps.emm.m_tmsi",
+    "nas-eps.emm.mme_code",
     "nas-eps.emm.guti_type",
     "nas-eps.emm.tai_n_elem",
 )
@@ -559,11 +561,56 @@ def _bool_field(value: object) -> bool | None:
     return text.lower() in {"true", "1", "yes"}
 
 
+def _nas_temporary_identity(
+    record: dict[str, object],
+    projection: dict[str, object] | None,
+) -> dict[str, object] | None:
+    """Keyed S-TMSI projection from a decoded NAS temporary identity."""
+    values = {
+        token
+        for token in str(record.get("nas-eps.emm.m_tmsi") or "").split(",")
+        if token.strip()
+    }
+    codes = {
+        token
+        for token in str(record.get("nas-eps.emm.mme_code") or "").split(",")
+        if token.strip()
+    }
+    conflict = len(values) > 1 or len(codes) > 1
+    try:
+        m_tmsi = int(next(iter(values)), 0) if len(values) == 1 else None
+    except ValueError:
+        m_tmsi = None
+    try:
+        mme_code = int(next(iter(codes)), 0) if len(codes) == 1 else None
+    except ValueError:
+        mme_code = None
+    identifier = None
+    if mme_code is not None and m_tmsi is not None:
+        identifier = (((mme_code & 0xFF) << 32) | (m_tmsi & 0xFFFFFFFF)).to_bytes(5, "big")
+    scope = epc_temporary_identity.normalize_allocation_scope(mme_code=mme_code)
+    payload = epc_temporary_identity.project_temporary_identity(
+        identity_type="S-TMSI",
+        identifier=identifier,
+        capture_sha256_value=(projection or {}).get("capture_sha256"),
+        key=(projection or {}).get("key"),
+        allocation_scope=scope,
+        conflict=conflict,
+    )
+    payload["source_fields"] = ["nas-eps.emm.m_tmsi", "nas-eps.emm.mme_code"]
+    payload["limitations"].append(
+        "the NAS message carries no PLMN identity, so a NAS-side projection is a partial identity "
+        "and never establishes subscriber identity on its own"
+    )
+    return payload
+
+
 def mobility_evidence(
     message_name: str,
     procedure: str | None,
     direction: str | None,
     record: dict[str, object],
+    identity_projection: dict[str, object] | None = None,
 ) -> dict[str, object] | None:
     """Bounded service-request, TAU and detach metadata.
 
@@ -633,13 +680,13 @@ def mobility_evidence(
         "tai_list_present": tai_elements is not None,
         "tai_element_count": tai_elements,
         "temporary_identity_present": temporary_identity_present,
-        "temporary_identity_reference_status": "NOT_PROJECTED",
-        "temporary_identity_reference_basis": (
-            "bounded_protocol_layer_publishes_presence_only"
-        ),
         "completion_rule": completion_rule,
         "procedure_outcome": "NOT_ASSERTED",
     }
+    identity_evidence = _nas_temporary_identity(record, identity_projection)
+    payload["temporary_identity"] = identity_evidence
+    payload["temporary_identity_reference_status"] = identity_evidence["status"]
+    payload["temporary_identity_reference_basis"] = identity_evidence["status_basis"]
     return payload
 
 
@@ -647,6 +694,7 @@ def normalize_record(
     record: object,
     capture_file: str,
     esm_index: dict[int, list[dict[str, Any]]] | None = None,
+    identity_projection: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """Project one structured NAS-EPS observation into the detailed event."""
     if not isinstance(record, dict):
@@ -731,7 +779,7 @@ def normalize_record(
         "evidence": {"level": "OBSERVED", "source": source_ref},
         "derivations": derivations,
     }
-    mobility = mobility_evidence(message_name, procedure, direction, record)
+    mobility = mobility_evidence(message_name, procedure, direction, record, identity_projection)
     if mobility is not None:
         event["mobility"] = mobility
         if mobility["variant_support"] == "IDENTITY_ONLY":

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -232,6 +233,20 @@ class ExtractorTests(unittest.TestCase):
         self.assertIsNone(protected["message_type"])
         self.assertNotIn("mobility", protected)
 
+    def test_keyed_nas_identity_projection_stays_partial_without_plmn(self) -> None:
+        key = self.base / "identity.key"
+        key.write_bytes(b"k" * 32)
+        os.chmod(key, 0o600)
+        events = read_events(self.extract(
+            "identity-projection.jsonl",
+            extra=("--identity-key-file", str(key), "--capture-sha256", "a" * 64),
+        ))
+        identity = events[0]["mobility"]["temporary_identity"]
+        self.assertEqual(identity["status"], "PARTIAL_IDENTITY")
+        self.assertIsNone(identity["reference"])
+        self.assertEqual(identity["completeness"], "PARTIAL")
+        self.assertNotIn("11223344", json.dumps(events))
+
     def test_no_raw_temporary_identity_is_published(self) -> None:
         events = read_events(self.extract("mobility.jsonl"))
         serialised = json.dumps(events)
@@ -240,7 +255,10 @@ class ExtractorTests(unittest.TestCase):
         for event in events:
             mobility = event.get("mobility")
             if mobility:
-                self.assertEqual(mobility["temporary_identity_reference_status"], "NOT_PROJECTED")
+                self.assertIn(
+                    mobility["temporary_identity_reference_status"],
+                    {"NOT_OBSERVED", "KEY_UNAVAILABLE"},
+                )
 
     def test_deterministic_output(self) -> None:
         first = self.base / "a.jsonl"

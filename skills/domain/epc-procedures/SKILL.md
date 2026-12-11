@@ -571,16 +571,17 @@ abnormal boundary. An audit finding is not a network failure. See
 
 ## Idle-Mode and Service Recovery
 
-Version 0.12.0 adds a ninth, independently executable capability:
+Version 0.13.0 extends a ninth, independently executable capability:
 `scripts/analyze_epc_idle_mobility.py`. It consumes already-extracted S1AP and
-NAS-EPS events plus, optionally, detailed GTPv2-C events, the accepted GTPv2-C
-transaction correlation and the accepted session-identity and bearer-lifecycle
-documents.
+NAS-EPS events plus, optionally, detailed GTPv2-C and GTP-U events, the accepted
+GTPv2-C transaction correlation and the accepted session-identity and
+bearer-lifecycle documents.
 
 ```bash
 python3 scripts/analyze_epc_idle_mobility.py \
   --s1ap s1ap-events.jsonl --nas nas-eps-events.jsonl \
-  --gtpv2 gtpv2-events.jsonl --transactions gtpv2-transactions.json \
+  --gtpv2 gtpv2-events.jsonl --gtpu gtpu-events.jsonl \
+  --transactions gtpv2-transactions.json \
   --session-identity epc-session-identity-analysis.json \
   --bearer-lifecycle epc-bearer-lifecycle-analysis.json \
   --output epc-idle-mobility-analysis.json \
@@ -589,22 +590,35 @@ python3 scripts/analyze_epc_idle_mobility.py \
 
 It publishes bounded procedure records for `PAGING_OBSERVATION`,
 `DDN_TRANSACTION`, `DDN_FAILURE_INDICATION`, `SERVICE_REQUEST_PROCEDURE`,
-`TRACKING_AREA_UPDATE`, `DETACH_PROCEDURE` and `ACCESS_CONTEXT_RELEASE`. Each
-record keeps observed protocol outcomes, established relationships, candidate
-relationships, contradictions, missing evidence and unsupported conclusions
-separate.
+`TRACKING_AREA_UPDATE`, `DETACH_PROCEDURE`, `ACCESS_CONTEXT_RELEASE`,
+`SERVICE_RECOVERY_PROCEDURE` and `ACCESS_CONTEXT_RECOVERY`. Each record keeps
+observed protocol outcomes, established relationships, candidate relationships,
+contradictions, missing evidence and unsupported conclusions separate.
+
+Temporary identity evidence is published as a keyed, capture-scoped HMAC-SHA-256
+reference (`corenet-epc-temporary-identity:v1`). The projection binds the identity
+type, capture SHA-256, allocation scope and fixed-width identifier bytes. A
+missing key or capture identity is `KEY_UNAVAILABLE`/`NOT_OBSERVED`; a partial
+scope is `PARTIAL_IDENTITY`; conflicting values are `CONFLICTING_IDENTITY`. No
+unkeyed fallback exists and no raw identity is published.
 
 Hard separation rules:
 
-- A Paging observation never proves UE response. A later Initial UE Message is
-  not automatically its response, and repeated Paging observations are never
-  merged into one attempt.
+- A Paging observation alone never proves UE response. A later Initial UE Message
+  is not automatically its response, and repeated Paging observations are never
+  merged into one attempt. A positive association requires one unique projected
+  S-TMSI episode, one response carrying a supported classic Service Request, a
+  compatible allocation epoch and bilateral frames. It never proves why the
+  network paged the UE.
 - A DDN acknowledgement never proves Paging, UE response, Service Request
   success, access-bearer restoration or packet delivery. A DDN Failure
   Indication is a standalone observation with its own Cause and is never paired
   as an acknowledgement.
-- A Service Request observation never proves access-bearer or user-plane
-  recovery. Extended and control-plane variants stay identity-only.
+- A Service Request observation alone never proves access-bearer or user-plane
+  recovery. An accepted Initial Context Setup pair with every requested E-RAB
+  observed as setup can establish access-context recovery. It still never proves
+  user-plane delivery or service success. Extended and control-plane variants stay
+  identity-only.
 - A TAU Accept requires TAU Complete only when it allocates a new temporary
   identity; a missing Complete outside that case is not a failure, and a TAU
   request alone never establishes a successful update.
@@ -612,11 +626,17 @@ Hard separation rules:
   missing Detach Accept is not a failure in variants where it is not required.
 - An access-context release never proves EMM deregistration, PDN deletion, EPS
   bearer deletion or S1-U tunnel retirement.
-- Cross-procedure association (DDN→Paging, Paging→Service Request,
-  Service Request→access release) is published as `CANDIDATE` with a
-  capture-and-order basis only. It never becomes `ESTABLISHED` without a
-  reviewed capture-scoped identity or lifecycle bridge, and EBI, TAI, TEID,
-  timestamp proximity or subscriber identity are never join keys.
+- Cross-procedure association without reviewed evidence (DDN→Paging,
+  Service Request→access release) stays `CANDIDATE` with a capture-and-order
+  basis. DDN→Paging causation is never published. EBI, TAI, TEID, timestamp
+  proximity and subscriber identity are never join keys.
+- Logical bearer continuity requires an accepted session context, a qualified
+  EBI 5-15 and an accepted Modify Bearer after an access release. A recovered
+  tunnel generation additionally requires a distinct pre-release and
+  post-recovery S1-U endpoint/TEID. A post-recovery GTP-U packet is an
+  observation, not delivery.
+- A DDN that shares a control-plane context with an accepted session context is
+  published as `DDN_SHARED_SESSION_CONTEXT`; sharing context is not causation.
 - Lifecycle dimensions (`EMM_REGISTRATION`, `ECM_CONNECTIVITY`, `S1AP_CONTEXT`,
   `PDN_CONNECTION`, `EPS_BEARER`, `ACCESS_BEARER`, `S1U_TUNNEL`,
   `USER_PLANE_TRAFFIC`) stay independent. No global UE state is constructed.

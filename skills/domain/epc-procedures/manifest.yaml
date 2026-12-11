@@ -1,5 +1,5 @@
 name: epc-procedures
-version: 0.12.0
+version: 0.13.0
 category: domain
 description: >
   Bounded EPS Attach procedure analysis over already-extracted S1AP and NAS-EPS
@@ -59,9 +59,11 @@ description: >
   and GTPv2-C artifacts: Paging observations, DDN request/acknowledgement and
   standalone Failure Indication, UE-triggered and network-triggered service
   request, tracking area update and detach procedure records, independent
-  EMM/ECM/access/PDN/bearer/tunnel/user-plane lifecycle dimensions, and
-  capture-scoped candidate relationships that never become established without
-  a reviewed identity or lifecycle bridge. EPS Attach rejects publish the observed
+  EMM/ECM/access/PDN/bearer/tunnel/user-plane lifecycle dimensions, keyed
+  capture-scoped temporary identity projection, positive Paging-response
+  association, service-recovery and access-recovery procedure records, logical
+  bearer continuity, recovered tunnel generation and post-recovery packet
+  observation when the accepted evidence chain is complete. EPS Attach rejects publish the observed
   EMM cause code, name, family, scope and source frame as structured deviation
   evidence.
 scope:
@@ -111,7 +113,11 @@ scope:
     - bounded Paging observation, DDN transaction and standalone DDN Failure Indication evidence
     - bounded service-request, tracking-area-update and detach procedure records with explicit negative outcomes and completion rules
     - independent EMM registration, ECM connectivity, S1AP context, PDN, EPS bearer, access bearer, S1-U tunnel and user-plane dimensions
-    - capture-scoped candidate relationships that never establish UE response, recovery, bearer deletion or user-plane delivery
+    - keyed capture-scoped temporary identity projection with explicit partial, unavailable and conflicting states
+    - positive Paging-response association only for one unique projected identity episode with a classic Service Request response and a compatible allocation epoch
+    - accepted Initial Context Setup service-recovery and access-recovery records with per-E-RAB setup evidence
+    - logical bearer continuity, recovered S1-U tunnel generation and post-recovery GTP-U packet observation only when the accepted evidence chain is complete
+    - capture-scoped candidate relationships that never establish UE response, recovery, bearer deletion or user-plane delivery without reviewed evidence
   excludes:
     - Diameter, S6a or Gx/Gy signalling
     - cross-interface S11 to S5/S8 session association without a reviewed identity bridge
@@ -127,6 +133,8 @@ scope:
     - audit-driven promotion, repair or rejection of a published source relationship
     - a root-cause, packet-loss, delivery or network-failure verdict derived from an audit finding
     - subscriber identity handling of any kind
+    - end-to-end delivery, two-way audio or service-success verdicts
+    - DDN-to-Paging causal attribution from passive capture evidence
 dependencies:
   required: []
   optional:

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -188,7 +189,7 @@ class ExtractorTests(unittest.TestCase):
             paging = event["paging"]
             self.assertFalse(paging["creates_ue_associated_context"])
             self.assertFalse(paging["has_direct_success_response"])
-            self.assertEqual(paging["temporary_identity_reference_status"], "NOT_PROJECTED")
+            self.assertEqual(paging["temporary_identity_reference_status"], "NOT_OBSERVED")
 
     def test_paging_never_republishes_a_temporary_identity(self) -> None:
         events = read_events(self.extract("paging.jsonl"))
@@ -207,6 +208,44 @@ class ExtractorTests(unittest.TestCase):
         events = read_events(self.extract("paging.jsonl"))
         self.assertNotEqual(events[0]["sctp"]["association_id"], events[1]["sctp"]["association_id"])
         self.assertEqual(events[4]["paging"]["tac_values"], [1, 2, 3])
+
+    # Temporary identity projection ----------------------------------------
+    def _key(self) -> Path:
+        path = self.base / "identity.key"
+        path.write_bytes(b"k" * 32)
+        os.chmod(path, 0o600)
+        return path
+
+    def test_keyed_temporary_identity_projection(self) -> None:
+        events = read_events(self.extract(
+            "identity-projection.jsonl",
+            extra=("--identity-key-file", str(self._key()), "--capture-sha256", "a" * 64),
+        ))
+        paging, initial = events
+        self.assertEqual(paging["temporary_identity"]["status"], "PROJECTED")
+        self.assertEqual(initial["temporary_identity"]["status"], "PROJECTED")
+        self.assertEqual(
+            paging["temporary_identity"]["reference"],
+            initial["temporary_identity"]["reference"],
+        )
+        self.assertTrue(
+            paging["temporary_identity"]["reference"].startswith("corenet-epc-tid:v1:")
+        )
+        serialised = json.dumps(events)
+        self.assertNotIn("11223344", serialised)
+        self.assertNotIn("287454020", serialised)
+
+    def test_identity_projection_without_key_fails_closed(self) -> None:
+        events = read_events(self.extract(
+            "identity-projection.jsonl", extra=("--capture-sha256", "a" * 64)
+        ))
+        self.assertEqual(events[0]["temporary_identity"]["status"], "KEY_UNAVAILABLE")
+        self.assertIsNone(events[0]["temporary_identity"]["reference"])
+
+    def test_identity_projection_without_capture_identity_fails_closed(self) -> None:
+        events = read_events(self.extract("identity-projection.jsonl"))
+        self.assertEqual(events[0]["temporary_identity"]["status"], "NOT_OBSERVED")
+        self.assertIsNone(events[0]["temporary_identity"]["reference"])
 
     # Shared behaviour ------------------------------------------------------
     def test_expected_events_match_committed_golden_files(self) -> None:

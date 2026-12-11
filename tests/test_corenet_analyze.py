@@ -2748,6 +2748,38 @@ class EpcDefaultBearerAdapterTests(WorkflowTestCase):
         self.assertEqual(summaries["eps-default-bearer"]["instance_count"], 1)
         self.assertEqual(summaries["eps-default-bearer"]["established_link_count"], 1)
 
+    def test_idle_mobility_summary_is_published(self) -> None:
+        payload = epc_payload_with_default_bearer()
+        payload["idle_mobility_analysis"] = {
+            "analysis_type": "epc-idle-mobility",
+            "analysis_version": "1.0.0",
+            "procedure_records": [{
+                "procedure_reference": "epc-idle-mobility-1",
+                "family": "SERVICE_RECOVERY_PROCEDURE",
+                "capture_file": "fixture.pcap",
+                "outcome": "SERVICE_RECOVERY_ESTABLISHED",
+                "observations": [],
+            }],
+            "relationships": [],
+            "counts": {
+                "procedure_record_count": 1,
+                "relationship_count": 0,
+                "established_relationship_count": 0,
+                "candidate_relationship_count": 0,
+            },
+            "identity_projection": {"projected_reference_count": 1},
+            "recovery_evidence": {"service_recovery_established": True},
+        }
+        self.use_payload(payload)
+        self.assertEqual(self.run_cli(domains="epc"), 0)
+        summaries = {item["procedure"]: item for item in self.epc_result()["procedure_summaries"]}
+        summary = summaries["epc-idle-mobility"]
+        self.assertEqual(summary["execution_status"], "EXECUTED")
+        self.assertEqual(summary["instance_count"], 1)
+        self.assertEqual(summary["temporary_identity_projected_count"], 1)
+        self.assertTrue(summary["service_recovery_established"])
+        self.assertFalse(summary["delivery_or_service_outcome_established"])
+
     def test_protected_limitations_reach_the_report(self) -> None:
         payload = epc_payload_with_default_bearer(links=False)
         payload["default_bearer_analysis"]["evidence_limitations"].append(

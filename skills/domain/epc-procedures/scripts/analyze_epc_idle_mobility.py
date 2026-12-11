@@ -39,6 +39,7 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--s1ap", type=Path, help="detailed S1AP event JSONL")
     result.add_argument("--nas", type=Path, help="detailed NAS-EPS event JSONL")
     result.add_argument("--gtpv2", type=Path, help="detailed GTPv2-C event JSONL")
+    result.add_argument("--gtpu", type=Path, help="detailed GTP-U event JSONL")
     result.add_argument(
         "--transactions", type=Path, help="accepted GTPv2-C transaction correlation JSON"
     )
@@ -94,6 +95,7 @@ def main(argv: list[str] | None = None) -> int:
             args.s1ap,
             args.nas,
             args.gtpv2,
+            args.gtpu,
             args.transactions,
             args.session_identity,
             args.bearer_lifecycle,
@@ -108,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
             transactions_path=args.transactions,
             identity_path=args.session_identity,
             lifecycle_path=args.bearer_lifecycle,
+            gtpu_path=args.gtpu,
         )
         _check(sources, args.output, args.force)
         if args.timeline_output is not None:

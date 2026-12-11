@@ -1060,5 +1060,73 @@ class DefaultBearerOrchestrationTests(DefaultBearerWorkspace):
         self.assertEqual(completed.returncode, model.EXIT_NO_INPUT)
 
 
+class IdleMobilityTests(unittest.TestCase):
+    """Bounded idle-mode procedure records as independent diagnostic subjects."""
+
+    def _document(self, outcome: str, include_reject: bool = True) -> dict:
+        observations = [
+            {
+                "frame_number": 10,
+                "message_type": "Service request",
+                "result": "REQUEST",
+                "capture_file": "idle.pcap",
+                "evidence_level": "OBSERVED",
+            }
+        ]
+        if include_reject:
+            observations.append({
+                "frame_number": 11,
+                "message_type": "Service reject",
+                "result": "REJECT",
+                "capture_file": "idle.pcap",
+                "evidence_level": "OBSERVED",
+            })
+        return {
+            "domain": "epc-procedures",
+            "analysis_type": "epc-idle-mobility",
+            "analysis_version": "1.0.0",
+            "procedure_records": [{
+                "procedure_reference": "epc-idle-mobility-subject",
+                "family": "SERVICE_REQUEST_PROCEDURE",
+                "capture_file": "idle.pcap",
+                "source_analysis": "nas-eps",
+                "observations": observations,
+                "outcome": outcome,
+                "outcome_basis": "fixture",
+                "observation_window": {"start_frame": 10, "end_frame": observations[-1]["frame_number"]},
+                "established_relationships": [],
+                "candidate_relationships": [],
+                "contradictions": [],
+                "missing_evidence": [],
+                "unsupported_conclusions": [],
+                "limitations": [],
+            }],
+        }
+
+    def _analyze(self, document: dict) -> dict:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "idle.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            return model.analyze([], [], [], [path])
+
+    def test_service_reject_is_a_selectable_idle_boundary(self) -> None:
+        analysis = self._analyze(self._document("SERVICE_REJECT_OBSERVED"))
+        group = analysis["diagnostic_groups"][0]
+        self.assertEqual(group["subject_type"], "EPC_IDLE_MOBILITY")
+        self.assertEqual(group["boundary_selection_status"], "SELECTED")
+        self.assertEqual(
+            group["first_abnormal_boundary"]["deviation_type"], "SERVICE_REJECT_OBSERVED"
+        )
+        self.assertEqual(group["first_abnormal_boundary"]["frame_number"], 11)
+
+    def test_unresolved_outcome_is_not_an_abnormal_boundary(self) -> None:
+        analysis = self._analyze(
+            self._document("SERVICE_REQUEST_OUTCOME_UNRESOLVED", include_reject=False)
+        )
+        group = analysis["diagnostic_groups"][0]
+        self.assertEqual(group["boundary_selection_status"], "NO_ABNORMAL_BOUNDARY_OBSERVED")
+        self.assertIsNone(group["first_abnormal_boundary"])
+
+
 if __name__ == "__main__":
     unittest.main()

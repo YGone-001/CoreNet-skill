@@ -28,6 +28,12 @@
       "domain": "epc-procedures",
       "analysis_kind": "eps-default-bearer",
       "version_floor": "0.3.0"
+    },
+    {
+      "domain": "epc-procedures",
+      "analysis_kind": "epc-idle-mobility",
+      "version_floor": "1.0.0",
+      "subject_type": "EPC_IDLE_MOBILITY"
     }
   ],
   "selectable_attach_deviations": [
@@ -57,7 +63,13 @@
     "PROTECTED_ESM_UNAVAILABLE",
     "ERAB_ITEM_EVIDENCE_UNAVAILABLE",
     "TUNNEL_ENDPOINT_LINK_AMBIGUOUS",
-    "ESM_EVIDENCE_UNBOUND"
+    "ESM_EVIDENCE_UNBOUND",
+    "SERVICE_RECOVERY_OUTCOME_UNRESOLVED",
+    "ACCESS_CONTEXT_RECOVERY_OUTCOME_UNRESOLVED",
+    "TAU_OUTCOME_UNRESOLVED",
+    "DDN_WITHOUT_OBSERVED_ACKNOWLEDGEMENT",
+    "DDN_TRANSACTION_AMBIGUOUS",
+    "IDENTITY_PROJECTION_UNAVAILABLE"
   ],
   "selection_statuses": [
     "SELECTED",
@@ -99,6 +111,14 @@
     "PDN_CONNECTIVITY_REJECT_OBSERVED",
     "DEFAULT_BEARER_ACTIVATION_REJECT_OBSERVED",
     "ESM_REJECTION_OBSERVED"
+  ],
+  "selectable_idle_mobility_deviations": [
+    "SERVICE_REJECT_OBSERVED",
+    "TAU_REJECTED_OBSERVED",
+    "DDN_NEGATIVE_ACKNOWLEDGEMENT_OBSERVED",
+    "DDN_FAILURE_INDICATION_OBSERVED",
+    "SERVICE_RECOVERY_REJECTED",
+    "ACCESS_CONTEXT_RECOVERY_REJECTED"
   ],
   "esm_reject_message_types": [
     "activate dedicated eps bearer context reject",

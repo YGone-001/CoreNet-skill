@@ -1,0 +1,23 @@
+{
+  "hop_local_contexts": [
+    {
+      "association_status": "ESTABLISHED",
+      "bearer_user_plane_fteids": [
+        {
+          "address": "10.0.0.9",
+          "eps_bearer_identity": 5,
+          "teid": 77
+        }
+      ],
+      "capture_file": "synthetic-epc-recovery.pcap",
+      "control_plane_fteids": [
+        {
+          "address": "10.0.0.9",
+          "scope": "message",
+          "teid": 1
+        }
+      ],
+      "session_context_reference": "epc-session-context-synthetic"
+    }
+  ]
+}

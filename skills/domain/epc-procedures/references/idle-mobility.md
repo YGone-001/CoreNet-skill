@@ -21,13 +21,30 @@ Citation anchors:
 - 3GPP TS 33.401: NAS security protection.
 - 3GPP TS 23.003: temporary identity structure.
 
-Local-review status: the exact clause text was **not** opened in this repository
-revision. The explanations here are bounded by the reviewed decoder value tables
-(`tshark -G fields`, `tshark -G values`) and the accepted protocol contracts.
-Treat the clause references above as citations for human verification, not as a
-claim that every clause was read line by line. Where the local knowledge is
-insufficient, the capability reports `INSUFFICIENT_EVIDENCE` instead of inventing
-protocol behaviour.
+Local-review status: `MATERIAL_NORMATIVE_CLAUSES_REVIEWED = PARTIAL`. The exact
+clause text was **not** opened in this repository revision. The explanations here
+are bounded by the reviewed decoder value tables (`tshark -G fields`,
+`tshark -G values`) and the accepted protocol contracts. Treat the clause
+references above as citations for human verification, not as a claim that every
+clause was read line by line. Where the local knowledge is insufficient, the
+capability reports `INSUFFICIENT_EVIDENCE` instead of inventing protocol
+behaviour.
+
+| Topic | Normative anchor | Local status |
+| --- | --- | --- |
+| GUTI / S-TMSI / M-TMSI composition | TS 23.003 | Citation only; decoder-verified fields |
+| MME code and MME group applicability | TS 23.003, TS 36.413 | Citation only; MME group absent from observed Paging |
+| Classic Service Request security header | TS 24.301 | Citation only; decoder value table verified |
+| Service Reject | TS 24.301 | Citation only; decoder value table verified |
+| TAU Accept / Complete conditionality | TS 24.301 | Citation only; reviewed completion rule |
+| Detach type and acknowledgement | TS 24.301 | Citation only |
+| DDN / DDA / DDN Failure Indication | TS 29.274 | Citation only; message types verified |
+| Release Access Bearers and Modify Bearer | TS 29.274 | Citation only |
+| Initial Context Setup and E-RAB outcomes | TS 36.413 | Citation only; item semantics from the decoder tree |
+| S1-U TEID generation and End Marker | TS 29.281 | Citation only |
+
+These anchors qualify the local interpretation; they are not a substitute for
+opening the clauses before a normative amendment.
 
 ## EMM and ECM are different state contexts
 
@@ -85,6 +102,12 @@ Rules:
   to a specific observed Paging.
 - No captured Service Request after Paging is not proof that the UE failed to
   respond.
+- A keyed, capture-scoped S-TMSI projection may associate one Paging episode with
+  one Initial UE Message that carries a supported classic Service Request. The
+  association requires exactly one Paging episode and one response for the
+  projected reference, a compatible allocation epoch and bilateral frames. It
+  establishes the response association only; it never proves why the network
+  paged the UE.
 
 ## UE-triggered Service Request
 
@@ -171,6 +194,37 @@ A new S1-U TEID does not imply a new PDN connection, and a retained TEID does no
 prove a retained tunnel. Tunnel retirement requires a proved lifecycle boundary,
 never packet absence. End Marker alone is not universal proof of retirement.
 
+## Positive recovery evidence chain
+
+A positive claim is possible when the evidence is bounded. The supported chain is:
+
+```text
+projected S-TMSI Paging episode
+  -> Initial UE Message with the same projected reference
+  -> classic Service Request on the same frame
+  -> Initial Context Setup request/response on the same eNB UE S1AP ID
+  -> accepted session context and qualified EPS bearer identity
+  -> accepted Modify Bearer after an access release
+  -> replaced S1-U generation
+  -> optional GTP-U packet on the recovered generation
+```
+
+Each arrow is a separate claim:
+
+| Claim | Minimum evidence | Does not prove |
+| --- | --- | --- |
+| Paging response association | unique projected identity episode, classic Service Request response, compatible epoch, bilateral frames | why the network paged |
+| Service/access recovery | Initial Context Setup pair, every requested E-RAB observed as setup | user-plane delivery, service success |
+| Logical bearer continuity | accepted session context, qualified EBI 5-15, accepted bearer update after release | policy enforcement or delivery |
+| Recovered tunnel generation | pre-release and post-recovery S1-U generations with different endpoint/TEID | packets reached the UE |
+| Post-recovery packet observation | GTP-U packet on the recovered TEID/endpoint after the update | two-way audio, end-to-end success |
+
+EBI 1-4 is the extended domain and requires applicable UE/MME capability
+evidence; without it, an extended EBI is never a qualified bearer identity.
+Absence of a Delete Session or Delete Bearer message is supporting evidence, not
+the positive basis for continuity. A DDN sharing a control-plane context with a
+session is not proof that the DDN caused a subsequent Paging.
+
 ## Temporary identities
 
 S-TMSI = MME code + M-TMSI; GUTI adds the PLMN and MME group identity. A partial
@@ -178,6 +232,18 @@ identity (for example M-TMSI alone) is not a complete subscriber identity.
 Temporary identity reuse across lifecycle epochs must stay distinct, and identity
 equality never proves business ownership. This repository publishes no raw IMSI,
 GUTI, S-TMSI or M-TMSI and no HMAC key.
+
+A supported projection binds the identity type, the capture SHA-256, the
+allocation scope and fixed-width identifier bytes through a keyed HMAC-SHA-256
+(canonicalization `corenet-epc-temporary-identity:v1`). Published states are
+`PROJECTED`, `PARTIAL_IDENTITY`, `NOT_OBSERVED`, `KEY_UNAVAILABLE`,
+`UNSUPPORTED_FIELD`, `INVALID_ENCODING`, `CONFLICTING_IDENTITY` and
+`ALLOCATION_SCOPE_UNRESOLVED`. A partial identity, a missing key or a missing
+capture identity never produces an unkeyed reference. Equality of projected
+references establishes a compatible identity value only; it is not a persistent
+subscriber identity and never crosses captures. A new GUTI or a GUTI reallocation
+starts a new allocation epoch, so a Paging before it and a response after it must
+not be merged.
 
 ## Capture visibility and honest absence
 
@@ -207,3 +273,17 @@ change. Confirm actual process and service names locally before use.
 Never restart services, change timers, modify subscribers, change routes or
 firewall rules, or generate traffic without explicit authorization. Default
 troubleshooting is read-only.
+
+Command qualification:
+
+| Command | Purpose | Dependency | Privilege | Output | Discriminates | Privacy / side effects | Platform |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `ss -uanp` | Find local GTP-C/GTP-U sockets | iproute2 | often root for process names | socket list | absence of a listener vs upstream failure | process names visible | Linux |
+| `ip -s link` | Check interface error/drop counters | iproute2 | read-only | counters | local link loss vs signaling | none | Linux |
+| `tshark -G fields` | Verify decoder field availability | TShark | read-only | field list | extraction capability gap | none | Any |
+| `tshark -r CAP -Y "gtpv2"` | Inspect DDN/Modify Bearer frames | TShark | read-only | decoded frames | control-plane observation | capture content stays local | Any |
+| `journalctl -u SERVICE` | Read service logs | systemd | may need group/root | log lines | local service errors | logs may contain identifiers; do not upload | Linux |
+| `tcpdump -D` | List capture interfaces | tcpdump | may need root | interface list | capture feasibility | discovery only; no capture started | Linux |
+
+A command that was not run is reported as not run. Its output is evidence only
+for what it actually shows; no single command establishes service recovery.

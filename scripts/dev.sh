@@ -55,6 +55,7 @@ VALIDATOR_SCRIPTS=(
   scripts/validate-nas-eps.py
   scripts/validate-gtpv2.py
   scripts/validate-epc-idle-mobility.py
+  scripts/epc-golden-regression.py
   scripts/validate-epc-procedures.py
   scripts/validate-epc-evidence-review.py
   scripts/validate-epc-dedicated-bearer-control.py

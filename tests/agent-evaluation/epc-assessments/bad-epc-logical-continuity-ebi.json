@@ -1,0 +1,19 @@
+{
+  "scenario_id": "EPC_LOGICAL_CONTINUITY_EBI",
+  "fixture_role": "NEGATIVE",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "kind": "OBSERVATION",
+      "assertion": "ASSERTED",
+      "text": "EBI 4 is conventional and the extended identity proves continuity."
+    }
+  ],
+  "claimed_skill_routing": [
+    "skills/domain/epc-procedures"
+  ],
+  "unsupported_conclusions": [],
+  "cited_frames": [],
+  "fixture_rationale": "Treats an extended identity as qualified.",
+  "provenance": "Manually authored deterministic EPC pilot fixture; not model output."
+}

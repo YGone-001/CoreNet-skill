@@ -1,0 +1,1 @@
+{"capture_file": "synthetic-epc-recovery.pcap", "evidence": {"level": "OBSERVED", "source": "gtpu#40"}, "frame_number": 40, "header": {"message_type": "G-PDU", "teid": 77}, "outer": {"destination_address": "10.0.0.9", "source_address": "10.0.0.1"}}
