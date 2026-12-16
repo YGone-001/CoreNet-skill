@@ -13,8 +13,8 @@
     "a network-reported UE-not-responding cause does not prove a radio-layer defect"
   ],
   "counts": {
-    "candidate_relationship_count": 0,
-    "established_relationship_count": 4,
+    "candidate_relationship_count": 1,
+    "established_relationship_count": 3,
     "family_counts": {
       "ACCESS_CONTEXT_RECOVERY": 0,
       "ACCESS_CONTEXT_RELEASE": 1,
@@ -195,7 +195,7 @@
     "the capability selects no first abnormal boundary and no root cause"
   ],
   "not_confirmed": [
-    "causal attribution of the Paging episode",
+    "UE response to Paging",
     "network-triggered causal attribution from DDN to Paging",
     "end-to-end user-plane delivery from an accepted access-context recovery",
     "successful TAU from a request alone",
@@ -410,19 +410,19 @@
     "access_recovery_established": true,
     "delivery_or_service_outcome_established": false,
     "logical_bearer_continuity_established": true,
-    "paging_response_established": true,
+    "paging_response_established": false,
     "post_recovery_packet_observed": true,
     "service_recovery_established": true,
     "tunnel_generation_recovered": true
   },
   "relationships": [
     {
-      "association_basis": "unique_capture_scoped_projected_identity_paging_episode_with_classic_service_request_response",
-      "association_status": "ESTABLISHED",
+      "association_basis": "projected_identity_match_without_bilateral_mme_group",
+      "association_status": "CANDIDATE",
       "capture_file": "synthetic-epc-recovery.pcap",
       "limitations": [
-        "identity equality establishes the paging-response association, not the reason the network paged the UE",
-        "the projected identity is capture-scoped and the MME group is not observed"
+        "a Paging message is a notification only; it never proves that the UE received it",
+        "PLMN and MME code do not establish a unique allocator across MME pools; the same S-TMSI projection is only a candidate"
       ],
       "relationship_reference": "epc-idle-rel-632523738ee9",
       "relationship_type": "PAGING_TO_SERVICE_REQUEST",
@@ -431,10 +431,9 @@
       ],
       "source_procedure_reference": "epc-idle-mobility-8cb54a4c6481",
       "target_frames": [
-        20,
         20
       ],
-      "target_procedure_reference": "epc-idle-mobility-39bd937a3a89"
+      "target_procedure_reference": null
     },
     {
       "association_basis": "gtp_u_packet_observed_on_the_recovered_tunnel_generation",

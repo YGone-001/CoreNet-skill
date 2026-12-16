@@ -206,6 +206,7 @@ def validate(root: Path = ROOT) -> list[str]:
 
 
 def _projected_identity() -> dict:
+    """Synthetic normalized artifact with independently supplied MME scope."""
     return {
         "identity_type": "S-TMSI",
         "status": "PROJECTED",
@@ -217,10 +218,10 @@ def _projected_identity() -> dict:
         "capture_sha256": "b" * 64,
         "allocation_scope": {
             "plmn_identity": "00f110",
-            "mme_group_id": None,
+            "mme_group_id": 17,
             "mme_code": 1,
             "scope_status": "PLMN_AND_MME_CODE_OBSERVED",
-            "missing_components": ["mme_group_id"],
+            "missing_components": [],
             "invalid_components": [],
         },
         "raw_identity_published": False,

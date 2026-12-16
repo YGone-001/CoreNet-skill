@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import copy
+import importlib.util
 import json
 import os
 import subprocess
@@ -407,6 +409,7 @@ class PositiveRecoveryTests(unittest.TestCase):
                 "--output", str(destination),
                 "--identity-key-file", str(self.key),
                 "--capture-sha256", CAPTURE_SHA,
+                "--force",  # Only replace extraction outputs inside the test temporary directory.
             ],
             capture_output=True,
             text=True,
@@ -593,11 +596,122 @@ class PositiveRecoveryTests(unittest.TestCase):
         self.assertTrue(statuses, f"no {relationship_type} relationship was published")
         return statuses[0]
 
-    def test_complete_positive_recovery_witness(self) -> None:
+    def _qualified_events(self, group: int = 17) -> list[dict]:
+        """Supply synthetic, fully scoped Protocol projections, not pre-built relationships."""
+        path = S1AP_EXTRACT.with_name("epc_temporary_identity.py")
+        spec = importlib.util.spec_from_file_location("synthetic_projection", path)
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        rows = self._extract(S1AP_EXTRACT, "recovery-s1ap.jsonl", "qualified.jsonl")
+        events = [json.loads(line) for line in rows.read_text().splitlines()]
+        for event in events:
+            if event["message_type"] not in {"Paging", "InitialUEMessage"}:
+                continue
+            projected = helper.project_temporary_identity(
+                identity_type="S-TMSI", identifier=bytes.fromhex("0111223344"),
+                capture_sha256_value=CAPTURE_SHA, key=self.key.read_bytes(),
+                allocation_scope=helper.normalize_allocation_scope(
+                    plmn_identity="00f110", mme_group_id=group, mme_code=1,
+                ),
+            )
+            event["temporary_identity"] = projected
+            if event["message_type"] == "Paging":
+                event["paging"]["temporary_identity"] = copy.deepcopy(projected)
+        return events
+
+    def test_short_identity_does_not_prove_paging_response(self) -> None:
         document = self.analyze()
+        relationship = next(item for item in document["relationships"]
+                            if item["relationship_type"] == "PAGING_TO_SERVICE_REQUEST")
+        self.assertEqual(relationship["association_status"], "CANDIDATE")
+        self.assertEqual(relationship["association_basis"],
+                         "projected_identity_match_without_bilateral_mme_group")
+        self.assertEqual(relationship["source_frames"], [10])
+        self.assertEqual(relationship["target_frames"], [20])
+        self.assertIsNone(relationship["target_procedure_reference"])
+        self.assertFalse(document["recovery_evidence"]["paging_response_established"])
+        self.assertIn("UE response to Paging", document["not_confirmed"])
+        self.assertTrue(document["recovery_evidence"]["service_recovery_established"])
+        self.assertNotIn("11223344", json.dumps(document))
+
+    def test_identical_short_values_project_separately_across_mme_groups(self) -> None:
+        events = self._qualified_events(group=17)
+        other = self._qualified_events(group=18)
+        response = next(e for e in events if e["message_type"] == "InitialUEMessage")
+        foreign = next(e for e in other if e["message_type"] == "InitialUEMessage")
+        self.assertNotEqual(response["temporary_identity"]["reference"],
+                            foreign["temporary_identity"]["reference"])
+        response["temporary_identity"] = foreign["temporary_identity"]
+        document = self.analyze(s1ap_events=events)
+        self.assertEqual(self._status(document, "PAGING_TO_SERVICE_REQUEST"), "NOT_ESTABLISHED")
+
+    def test_foreign_capture_does_not_supply_an_episode_or_epoch_boundary(self) -> None:
+        events = self._qualified_events()
+        paging = next(e for e in events if e["message_type"] == "Paging")
+        foreign = dict(paging, capture_file="other.pcap")
+        service = nas_event(20, "Service request", "REQUEST",
+                            {"variant": "CLASSIC", "variant_support": "SUPPORTED"},
+                            capture=paging["capture_file"])
+        boundary = nas_event(15, "Tracking area update accept", "ACCEPT",
+                             {"temporary_identity_present": True}, capture="other.pcap")
+        document, _ = model.analyze(
+            s1ap_path=self._jsonl("captures.jsonl", [*events, foreign]),
+            nas_path=self._jsonl("captures-nas.jsonl", [service, boundary]),
+        )
+        statuses = {edge["capture_file"]: edge["association_status"]
+                    for edge in document["relationships"]
+                    if edge["relationship_type"] == "PAGING_TO_SERVICE_REQUEST"}
+        self.assertEqual(statuses, {paging["capture_file"]: "ESTABLISHED",
+                                    "other.pcap": "NOT_ESTABLISHED"})
+
+    def test_invalid_or_conflicting_scope_cannot_establish_a_response(self) -> None:
+        baseline = self._qualified_events()
+        for field, value in [
+            ("mme_group_id", 18), ("mme_group_id", -1), ("mme_group_id", True),
+            ("mme_group_id", 65536), ("mme_code", 2), ("plmn_identity", "00f120"),
+            ("invalid_components", ["mme_code"]), ("missing_components", ["mme_group_id"]),
+            ("scope_status", "INVALID_COMPONENT"),
+        ]:
+            with self.subTest(field=field, value=value):
+                events = copy.deepcopy(baseline)
+                response = next(e for e in events if e["message_type"] == "InitialUEMessage")
+                response["temporary_identity"]["allocation_scope"][field] = value
+                document = self.analyze(s1ap_events=events)
+                self.assertEqual(self._status(document, "PAGING_TO_SERVICE_REQUEST"), "NOT_ESTABLISHED")
+                self.assertFalse(document["recovery_evidence"]["paging_response_established"])
+
+    def test_missing_one_group_or_conflicting_nested_projection(self) -> None:
+        events = self._qualified_events()
+        paging = next(e for e in events if e["message_type"] == "Paging")
+        scope = paging["temporary_identity"]["allocation_scope"]
+        scope.update(mme_group_id=None, missing_components=["mme_group_id"])
+        document = self.analyze(s1ap_events=events)
+        self.assertEqual(self._status(document, "PAGING_TO_SERVICE_REQUEST"), "NOT_ESTABLISHED")
+        paging["paging"]["temporary_identity"] = copy.deepcopy(paging["temporary_identity"])
+        document = self.analyze(s1ap_events=events)
+        self.assertEqual(self._status(document, "PAGING_TO_SERVICE_REQUEST"), "CANDIDATE")
+
+    def test_projection_envelope_conflict_cannot_establish_a_response(self) -> None:
+        baseline = self._qualified_events()
+        for field, value in [
+            ("identity_type", "GUTI"), ("capture_sha256", "b" * 64),
+            ("capture_sha256", None), ("key_domain", "unknown"),
+            ("canonicalization", "unknown"), ("raw_identity_published", True),
+            ("completeness", "PARTIAL"),
+        ]:
+            with self.subTest(field=field):
+                events = copy.deepcopy(baseline)
+                response = next(e for e in events if e["message_type"] == "InitialUEMessage")
+                response["temporary_identity"][field] = value
+                document = self.analyze(s1ap_events=events)
+                self.assertEqual(self._status(document, "PAGING_TO_SERVICE_REQUEST"), "NOT_ESTABLISHED")
+
+    def test_complete_positive_recovery_witness(self) -> None:
+        document = self.analyze(s1ap_events=self._qualified_events(group=0))
         self.assertEqual(
             self._status(document, "PAGING_TO_SERVICE_REQUEST"), "ESTABLISHED"
         )
+        self.assertTrue(document["recovery_evidence"]["paging_response_established"])
         self.assertEqual(
             self._status(document, "LOGICAL_BEARER_CONTINUITY_ACROSS_ACCESS_RELEASE"),
             "ESTABLISHED",
@@ -620,13 +734,7 @@ class PositiveRecoveryTests(unittest.TestCase):
         self.assertNotIn("11223344", json.dumps(document))
 
     def test_identity_mismatch_breaks_the_paging_response_association(self) -> None:
-        s1ap_events = [
-            json.loads(line)
-            for line in self._extract(S1AP_EXTRACT, "recovery-s1ap.jsonl", "raw.jsonl")
-            .read_text(encoding="utf-8")
-            .splitlines()
-            if line.strip()
-        ]
+        s1ap_events = self._qualified_events()
         for event in s1ap_events:
             if event.get("message_type") == "InitialUEMessage":
                 event["temporary_identity"]["reference"] = "corenet-epc-tid:v1:" + "f" * 32
@@ -634,6 +742,13 @@ class PositiveRecoveryTests(unittest.TestCase):
         self.assertNotEqual(
             self._status(document, "PAGING_TO_SERVICE_REQUEST"), "ESTABLISHED"
         )
+
+    def test_same_frame_nas_ambiguity_does_not_select_the_last_record(self) -> None:
+        rows = self._extract(NAS_EXTRACT, "recovery-nas.jsonl", "duplicate-nas.jsonl")
+        nas = [json.loads(line) for line in rows.read_text().splitlines()]
+        service = next(event for event in nas if event["message_type"] == "Service request")
+        document = self.analyze(s1ap_events=self._qualified_events(), nas_events=[*nas, copy.deepcopy(service)])
+        self.assertFalse(document["recovery_evidence"]["paging_response_established"])
 
     def test_identity_reallocation_breaks_the_epoch(self) -> None:
         nas_events = [
@@ -651,19 +766,13 @@ class PositiveRecoveryTests(unittest.TestCase):
             "mobility": {"temporary_identity_present": True},
             "evidence": {"level": "OBSERVED", "source": "nas#15"},
         })
-        document = self.analyze(nas_events=nas_events)
+        document = self.analyze(s1ap_events=self._qualified_events(), nas_events=nas_events)
         self.assertNotEqual(
             self._status(document, "PAGING_TO_SERVICE_REQUEST"), "ESTABLISHED"
         )
 
     def test_duplicate_paging_episode_is_ambiguous(self) -> None:
-        s1ap_events = [
-            json.loads(line)
-            for line in self._extract(S1AP_EXTRACT, "recovery-s1ap.jsonl", "raw.jsonl")
-            .read_text(encoding="utf-8")
-            .splitlines()
-            if line.strip()
-        ]
+        s1ap_events = self._qualified_events()
         paging = next(event for event in s1ap_events if event["message_type"] == "Paging")
         duplicate = json.loads(json.dumps(paging))
         duplicate["frame_number"] = 11

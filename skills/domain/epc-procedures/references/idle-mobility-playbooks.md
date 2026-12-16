@@ -124,8 +124,11 @@ Use this playbook when the analysis publishes established evidence, and verify
 each claim independently:
 
 1. Identity: the Paging and the Initial UE Message carry the same keyed,
-   capture-scoped S-TMSI reference inside one allocation epoch. A missing key,
-   partial identity or reallocation boundary prevents the association.
+   capture-scoped S-TMSI reference inside one allocation epoch. Check the
+   capture digest, PLMN, MME Code and MME Group ID on both frames. A common
+   short identity without group evidence is a candidate only; request scoped
+   allocator evidence, not a guessed group. A missing key, conflicting scope,
+   partial identity or reallocation boundary prevents a positive association.
 2. Response: the Initial UE Message frame carries a supported classic Service
    Request, and exactly one Paging episode and one response exist for the
    reference.

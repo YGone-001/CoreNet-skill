@@ -229,7 +229,8 @@ A positive relationship is published only when the evidence chain is complete:
 
 - Paging response: one projected S-TMSI episode, one Initial UE Message with the
   same reference and a supported classic Service Request, compatible epoch and
-  bilateral frames.
+  matching capture digest and GUMMEI on both frames. A matching short identity
+  without MME Group ID is a candidate, not a proven response.
 - Service and access recovery: an accepted Initial Context Setup pair on one
   capture, SCTP association and eNB UE S1AP ID, with every requested E-RAB
   observed as setup.

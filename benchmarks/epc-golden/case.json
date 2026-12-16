@@ -2,7 +2,7 @@
   "case_class": "FIXTURE_LEVEL_NORMALIZED_ARTIFACTS",
   "case_id": "synthetic-epc-idle-service-recovery",
   "expected_output": "expected/epc-idle-mobility-analysis.json",
-  "expected_output_sha256": "515eb23f3561cc6748252f7671285805c6eeac4286fcf3ccdd1e62ebf0ec2d73",
+  "expected_output_sha256": "f65b7fda811da6b91f3dd5dd9b6d4d3b807f529234989f13bc2d365eb1a5c927",
   "expected_timeline": "expected/epc-idle-mobility-timeline.jsonl",
   "expected_timeline_sha256": "cdd62adc7e90d7aa48e54231fb8b35ad6856fa34ac3d231e426aa39137c01502",
   "input_sha256": {
@@ -17,6 +17,7 @@
   "notes": [
     "Sanitized synthetic protocol and accepted Domain artifacts; no capture content.",
     "Exercises the production epc-idle-mobility Domain entrypoint.",
-    "Raw-wire qualification is reported separately and is not established by this case."
+    "Raw-wire qualification is reported separately and is not established by this case.",
+    "S-TMSI without bilateral MME group evidence is a candidate; access recovery remains established."
   ]
 }

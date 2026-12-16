@@ -608,8 +608,9 @@ Hard separation rules:
   is not automatically its response, and repeated Paging observations are never
   merged into one attempt. A positive association requires one unique projected
   S-TMSI episode, one response carrying a supported classic Service Request, a
-  compatible allocation epoch and bilateral frames. It never proves why the
-  network paged the UE.
+  compatible allocation epoch and matching capture digest, PLMN, MME Code and
+  MME Group ID on both frames. Without a known group a short-identity match
+  is at most a candidate. It never proves why the network paged the UE.
 - A DDN acknowledgement never proves Paging, UE response, Service Request
   success, access-bearer restoration or packet delivery. A DDN Failure
   Indication is a standalone observation with its own Cause and is never paired

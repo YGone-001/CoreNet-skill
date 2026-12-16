@@ -22,6 +22,7 @@ reviewed identity bridge exists.
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 from typing import Any
 
@@ -238,6 +239,48 @@ def _identity_reference(event: dict[str, Any]) -> str | None:
         if candidate.get("status") == "PROJECTED" and isinstance(candidate.get("reference"), str):
             return candidate["reference"]
     return None
+
+
+def _paging_scope(event: dict, reference: str) -> tuple[str, str, int, int | None] | None:
+    """Validate the projection envelope; COMPLETE does not imply a known MME group."""
+    identity = event.get("temporary_identity")
+    paging = event.get("paging")
+    if isinstance(paging, dict) and "temporary_identity" in paging:
+        nested = paging["temporary_identity"]
+        if identity is not None and identity != nested:
+            return None
+        identity = nested
+    if not isinstance(identity, dict) or not (
+        identity.get("identity_type") == "S-TMSI"
+        and identity.get("status") == "PROJECTED"
+        and identity.get("completeness") == "COMPLETE"
+        and identity.get("reference") == reference
+        and re.fullmatch(r"corenet-epc-tid:v1:[0-9a-f]{32}", reference)
+        and identity.get("key_domain") == "capture_scoped_hmac_sha256"
+        and identity.get("canonicalization") == "corenet-epc-temporary-identity:v1"
+        and identity.get("raw_identity_published") is False
+    ):
+        return None
+    digest = identity.get("capture_sha256")
+    scope = identity.get("allocation_scope")
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return None
+    if not isinstance(scope, dict) or scope.get("invalid_components") != []:
+        return None
+    plmn = scope.get("plmn_identity")
+    code = scope.get("mme_code")
+    group = scope.get("mme_group_id")
+    if not isinstance(plmn, str) or not re.fullmatch(r"[0-9a-f]{5,6}", plmn):
+        return None
+    if type(code) is not int or not 0 <= code <= 255:
+        return None
+    if group is not None and (type(group) is not int or not 0 <= group <= 65535):
+        return None
+    if scope.get("scope_status") != "PLMN_AND_MME_CODE_OBSERVED":
+        return None
+    if scope.get("missing_components") != (["mme_group_id"] if group is None else []):
+        return None
+    return digest, plmn, code, group
 
 
 def _identity_status(event: dict[str, Any]) -> str | None:
@@ -1040,20 +1083,22 @@ def _release_frames(records: list[dict[str, Any]], transactions: dict | None) ->
     return frames
 
 
-def _identity_epochs(nas: list[dict]) -> list[int]:
-    """Frames where a temporary identity is (re)allocated or explicitly released."""
-    boundaries: list[int] = []
+def _identity_epochs(nas: list[dict]) -> dict[str, list[int]]:
+    """Keep allocation boundaries local to the capture that observed them."""
+    boundaries: dict[str, list[int]] = {}
     for event in nas:
         frame = _int(event.get("frame_number"))
-        if frame is None:
+        capture = event.get("capture_file")
+        if frame is None or not isinstance(capture, str):
             continue
         message = event.get("message_type")
         mobility = event.get("mobility") or {}
-        if message == "Tracking area update accept" and mobility.get("temporary_identity_present"):
-            boundaries.append(frame)
-        elif message in {"GUTI reallocation command", "GUTI reallocation complete"}:
-            boundaries.append(frame)
-    return sorted(set(boundaries))
+        if (
+            (message == "Tracking area update accept" and mobility.get("temporary_identity_present"))
+            or message in {"GUTI reallocation command", "GUTI reallocation complete"}
+        ):
+            boundaries.setdefault(capture, []).append(frame)
+    return boundaries
 
 
 def _epoch(frame: int | None, boundaries: list[int]) -> int:
@@ -1141,9 +1186,10 @@ def build_relationships(
     service_requests = by_family.get(FAMILY_SERVICE_REQUEST, [])
     recovery_records = by_family.get(FAMILY_SERVICE_RECOVERY, [])
     releases = by_family.get(FAMILY_ACCESS_RELEASE, [])
-    nas_by_frame = _event_index(nas)
+    nas_by_frame = _frame_index(nas)
     gtpv2_by_frame = _event_index(gtpv2)
-    boundaries = _identity_epochs(nas)
+    paging_sources = _frame_index([event for event in s1ap if event.get("message_type") == "Paging"])
+    boundaries_by_capture = _identity_epochs(nas)
     recovery_by_frame = {
         (record["capture_file"], _int(record.get("service_request_frame"))): record
         for record in recovery_records
@@ -1159,13 +1205,14 @@ def build_relationships(
         if reference is not None and isinstance(capture, str):
             initial_ues.setdefault(reference, []).append(event)
 
-    pagings_by_reference: dict[str, list[dict[str, Any]]] = {}
+    pagings_by_reference: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for paging in pagings:
         reference = paging.get("temporary_identity_reference")
         if isinstance(reference, str):
-            pagings_by_reference.setdefault(reference, []).append(paging)
+            pagings_by_reference.setdefault((paging["capture_file"], reference), []).append(paging)
 
     established_pagings: set[str] = set()
+    assessed_responses: dict[str, int] = {}
     for paging in pagings:
         reference = paging.get("temporary_identity_reference")
         paging_frame = _int(paging.get("start_frame"))
@@ -1177,7 +1224,9 @@ def build_relationships(
             "a Paging message is a notification only; it never proves that the UE received it"
         ]
         if isinstance(reference, str):
-            episodes = pagings_by_reference.get(reference, [])
+            capture = paging["capture_file"]
+            episodes = pagings_by_reference.get((capture, reference), [])
+            boundaries = boundaries_by_capture.get(capture, [])
             candidates = [
                 event
                 for event in initial_ues.get(reference, [])
@@ -1189,36 +1238,46 @@ def build_relationships(
             response_events = []
             for event in candidates:
                 frame = _int(event.get("frame_number"))
-                service = nas_by_frame.get((paging["capture_file"], frame or -1))
-                if service is None:
+                services = nas_by_frame.get((capture, frame), [])
+                if len(services) != 1:
                     continue
+                service = services[0]
                 mobility = service.get("mobility") or {}
                 if service.get("message_type") != "Service request":
                     continue
-                if mobility.get("variant") != "CLASSIC":
+                if mobility.get("variant") != "CLASSIC" or mobility.get("variant_support") != "SUPPORTED":
                     continue
-                response_events.append((event, service))
+                response_events.append(event)
             if len(episodes) == 1 and len(response_events) == 1:
-                association_status = REL_ESTABLISHED
-                association_basis = (
-                    "unique_capture_scoped_projected_identity_paging_episode_with_classic_"
-                    "service_request_response"
-                )
-                response_event, service = response_events[0]
-                target_frames = [
-                    _int(response_event.get("frame_number")) or 0,
-                    _int(service.get("frame_number")) or 0,
-                ]
-                recovery = recovery_by_frame.get(
-                    (paging["capture_file"], _int(response_event.get("frame_number")))
-                )
-                target_reference = recovery["procedure_reference"] if recovery else None
-                established_pagings.add(paging["procedure_reference"])
-                limitations = [
-                    "identity equality establishes the paging-response association, not the reason "
-                    "the network paged the UE",
-                    "the projected identity is capture-scoped and the MME group is not observed",
-                ]
+                response_event = response_events[0]
+                response_frame = _int(response_event.get("frame_number"))
+                target_frames = [response_frame]
+                assessed_responses[paging["procedure_reference"]] = response_frame
+                sources = paging_sources.get((capture, paging_frame), [])
+                left = _paging_scope(sources[0], reference) if len(sources) == 1 else None
+                right = _paging_scope(response_event, reference)
+                if left is None or right is None or left[:3] != right[:3]:
+                    association_basis = "inconsistent_or_invalid_identity_projection_scope"
+                    limitations.append("the capture and allocation evidence is inconsistent or invalid")
+                elif left[3] is None or right[3] is None:
+                    association_status = REL_CANDIDATE
+                    association_basis = "projected_identity_match_without_bilateral_mme_group"
+                    limitations.append(
+                        "PLMN and MME code do not establish a unique allocator across MME pools; "
+                        "the same S-TMSI projection is only a candidate"
+                    )
+                elif left[3] != right[3]:
+                    association_basis = "conflicting_mme_group_id"
+                    limitations.append("the two observations identify different allocating MMEs")
+                else:
+                    association_status = REL_ESTABLISHED
+                    association_basis = "unique_classic_response_with_matching_projected_identity_and_gummei"
+                    recovery = recovery_by_frame.get((capture, response_frame))
+                    target_reference = recovery["procedure_reference"] if recovery else None
+                    established_pagings.add(paging["procedure_reference"])
+                    limitations.append(
+                        "the bounded association does not prove why the network paged the UE"
+                    )
             elif len(episodes) > 1 or len(response_events) > 1:
                 association_status = REL_AMBIGUOUS
                 association_basis = "several_paging_episodes_or_responses_share_the_projected_identity"
@@ -1345,6 +1404,9 @@ def build_relationships(
             continue
         for service in service_requests:
             if paging["capture_file"] != service["capture_file"]:
+                continue
+            # Do not dilute an explicit scope decision with a second, order-only candidate.
+            if assessed_responses.get(paging["procedure_reference"]) == service.get("start_frame"):
                 continue
             if (paging.get("start_frame") or 0) > (service.get("start_frame") or 0):
                 continue

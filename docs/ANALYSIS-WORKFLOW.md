@@ -908,13 +908,15 @@ producers publish 1-4 as `ITEM_IDENTITY_EXTENDED_UNQUALIFIED`; without UE/MME
 capability evidence they establish no bearer association, closure candidate or
 generation.
 
-The idle-mode stage publishes keyed capture-scoped temporary identity projection,
-a positive Paging-response association when exactly one projected episode and one
-classic Service Request response exist, service-recovery and access-recovery
-records from an accepted Initial Context Setup pair, logical bearer continuity,
-recovered tunnel generation and post-recovery GTP-U observation. Each claim
-remains independent: recovery never proves delivery and DDN context never proves
-DDN causation.
+The idle-mode analysis projects temporary identities with a capture-scoped key.
+A positive Paging association requires one episode and one supported classic
+response in the same allocation epoch with matching projected identity, capture
+digest and GUMMEI on both frames. A short identity alone is insufficient.
+
+Independent evidence includes service and access recovery from an accepted
+Initial Context Setup pair, logical bearer continuity, recovered tunnel generation
+and post-recovery GTP-U observation. Recovery never proves delivery and DDN
+context never proves DDN causation.
 
 The EPC result reports procedure instances, per-stage observations, procedure-local
 deviations with exact frames, and diagnostic subjects whose `subject_type` is

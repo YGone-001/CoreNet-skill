@@ -21,19 +21,26 @@ Citation anchors:
 - 3GPP TS 33.401: NAS security protection.
 - 3GPP TS 23.003: temporary identity structure.
 
-Local-review status: `MATERIAL_NORMATIVE_CLAUSES_REVIEWED = PARTIAL`. The exact
-clause text was **not** opened in this repository revision. The explanations here
-are bounded by the reviewed decoder value tables (`tshark -G fields`,
-`tshark -G values`) and the accepted protocol contracts. Treat the clause
-references above as citations for human verification, not as a claim that every
-clause was read line by line. Where the local knowledge is insufficient, the
-capability reports `INSUFFICIENT_EVIDENCE` instead of inventing protocol
-behaviour.
+Local-review status: `MATERIAL_NORMATIVE_CLAUSES_REVIEWED = PARTIAL`. The
+identity rule below is based on the text of [3GPP TS 23.003 V18.7.0, Release 18,
+§2.8.1, p. 27](https://www.etsi.org/deliver/etsi_ts/123000_123099/123003/18.07.00_60/ts_123003v180700p.pdf#page=28).
+The link identifies the developer review source; no online lookup is required.
+Other clause references are citation-only. Decoder tables and accepted protocol
+contracts are not a substitute for reviewing those clauses.
+
+- GUTI combines the allocating MME identifier (GUMMEI: PLMN, MME Group ID
+  and MME Code) with the M-TMSI assigned within that MME.
+- S-TMSI contains only the MME Code and M-TMSI. Code uniqueness applies within
+  an MME pool area and across overlapping pool areas, not across an entire PLMN.
+  Separate pools can therefore produce the same short identity.
+- **Local evidence policy**, not a requirement to transmit extra Paging fields:
+  require matching GUMMEI components on both observations. Do not infer a group
+  from a TAI, SCTP association, capture order or the absence of other candidates.
 
 | Topic | Normative anchor | Local status |
 | --- | --- | --- |
-| GUTI / S-TMSI / M-TMSI composition | TS 23.003 | Citation only; decoder-verified fields |
-| MME code and MME group applicability | TS 23.003, TS 36.413 | Citation only; MME group absent from observed Paging |
+| GUTI / S-TMSI / M-TMSI composition | TS 23.003 §2.8.1 | Text reviewed for identity composition |
+| MME code and MME group applicability | TS 23.003 §2.8.1, TS 36.413 | Pool uniqueness reviewed; S1AP citation only |
 | Classic Service Request security header | TS 24.301 | Citation only; decoder value table verified |
 | Service Reject | TS 24.301 | Citation only; decoder value table verified |
 | TAU Accept / Complete conditionality | TS 24.301 | Citation only; reviewed completion rule |
@@ -105,9 +112,17 @@ Rules:
 - A keyed, capture-scoped S-TMSI projection may associate one Paging episode with
   one Initial UE Message that carries a supported classic Service Request. The
   association requires exactly one Paging episode and one response for the
-  projected reference, a compatible allocation epoch and bilateral frames. It
-  establishes the response association only; it never proves why the network
-  paged the UE.
+  projected reference, a compatible allocation epoch, matching capture digests
+  and matching PLMN, MME Code and MME Group ID on both frames. This establishes
+  the response association only; it never proves why the network paged the UE.
+- `COMPLETE` describes the short identity bytes, **not** allocator uniqueness.
+  A matching projection with an unobserved group is `CANDIDATE`. Invalid or
+  conflicting allocator evidence is `NOT_ESTABLISHED`. Multiple matching
+  episodes or supported responses remain `AMBIGUOUS`. None of these states proves
+  that the UE failed to respond.
+  The current S1AP extractor does not supply the group from the short identity;
+  the fully scoped positive witness uses synthetic normalized inputs. Access
+  recovery can still be independently established.
 
 ## UE-triggered Service Request
 
@@ -200,7 +215,7 @@ A positive claim is possible when the evidence is bounded. The supported chain i
 
 ```text
 projected S-TMSI Paging episode
-  -> Initial UE Message with the same projected reference
+  -> Initial UE Message with the same projected reference and matching GUMMEI scope
   -> classic Service Request on the same frame
   -> Initial Context Setup request/response on the same eNB UE S1AP ID
   -> accepted session context and qualified EPS bearer identity
@@ -213,7 +228,7 @@ Each arrow is a separate claim:
 
 | Claim | Minimum evidence | Does not prove |
 | --- | --- | --- |
-| Paging response association | unique projected identity episode, classic Service Request response, compatible epoch, bilateral frames | why the network paged |
+| Paging response association | unique projection and supported classic response, matching capture digest and GUMMEI, compatible epoch, bilateral frames | why the network paged |
 | Service/access recovery | Initial Context Setup pair, every requested E-RAB observed as setup | user-plane delivery, service success |
 | Logical bearer continuity | accepted session context, qualified EBI 5-15, accepted bearer update after release | policy enforcement or delivery |
 | Recovered tunnel generation | pre-release and post-recovery S1-U generations with different endpoint/TEID | packets reached the UE |
