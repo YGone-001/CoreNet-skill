@@ -101,7 +101,8 @@
           "enum": [
             "EPS_ATTACH",
             "EPC_SESSION_CONTROL",
-            "EPS_DEFAULT_BEARER"
+            "EPS_DEFAULT_BEARER",
+            "EPC_IDLE_MOBILITY"
           ]
         },
         "source_domain_instances": {

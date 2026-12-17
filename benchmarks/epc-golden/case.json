@@ -19,5 +19,9 @@
     "Exercises the production epc-idle-mobility Domain entrypoint.",
     "Raw-wire qualification is reported separately and is not established by this case.",
     "S-TMSI without bilateral MME group evidence is a candidate; access recovery remains established."
-  ]
+  ],
+  "paging_downstream_sha256": {
+    "failure_boundary": "101e13b10bb8189af855517cb1c7f0a75c36e50c4af322e9752a37b71a94e5e2",
+    "review_manifest": "dbc6bc2b261f4fdf60e28f720b38aaa5a248970439fbd47d91764c4907d5be79"
+  }
 }

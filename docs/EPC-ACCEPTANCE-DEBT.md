@@ -66,7 +66,7 @@ coverage extension, `Low` optional.
 
 | Item | Existing evidence | Status | Blocking reason | Closure work | Priority |
 | --- | --- | --- | --- | --- | --- |
-| Clean-copy network-isolated EPC workflow | Exported tree with no Git metadata passed three validators and ran `unshare -n` on `volte_call.pcap` | `CLOSED` | None | Keep the export check in regression | Critical |
+| Clean-copy network-isolated EPC workflow | Historical: a Git-free export passed three validators and ran `unshare -n` on `volte_call.pcap`. The synthetic EPC Golden case now checks the Domain, Evidence Review and Failure Boundary without a decoder. | Historical bounded replay; exact-revision OS isolation `OPEN` | The ordinary synthetic result and default readiness do not demonstrate an OS-level boundary or raw capture replay. | Repeat the candidate export inside an authorized network namespace and record the exact tree and results. | Critical |
 | Endpoint-key Git dependency | Repository/package detection now works without `.git`; regression test added | `CLOSED` | None | Preserve the marker-based test | High |
 | Windows/SMB permission equivalence | POSIX owner-only behavior verified; SMB ACL behavior environment-dependent | `OPEN` | Cannot claim equivalence without evidence | Run tests on the target SMB platform | Medium |
 | Missing-tool behavior | TShark and missing-input tests pass | `CLOSED` (for covered cases) | None | Extend if new entrypoints are added | High |

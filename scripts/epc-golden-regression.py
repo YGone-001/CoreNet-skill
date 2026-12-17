@@ -7,6 +7,8 @@ The regression executes the production ``epc-idle-mobility`` Domain entrypoint
 and compares the produced analysis and timeline byte-for-byte with the committed
 expected artifacts. Input and expected SHA-256 values are pinned in ``case.json``.
 
+The Paging case also exercises the production Review and Failure Boundary CLIs.
+
 Exit codes:
   0  the case reproduced exactly
   1  a hash or artifact mismatch
@@ -23,6 +25,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from epc_golden_downstream import run_downstream
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CASE = ROOT / "benchmarks" / "epc-golden"
@@ -66,9 +70,29 @@ def load_case(case_dir: Path) -> dict:
     return document
 
 
+def run_analysis(fixtures: Path, output: Path, timeline: Path, *,
+                 s1ap: Path | None = None, nas: Path | None = None) -> None:
+    command = [
+        sys.executable, str(ANALYZE_SCRIPT),
+        "--s1ap", str(s1ap if s1ap is not None else fixtures / "s1ap-events.jsonl"),
+        "--nas", str(nas if nas is not None else fixtures / "nas-events.jsonl"),
+        "--gtpv2", str(fixtures / "gtpv2-events.jsonl"),
+        "--gtpu", str(fixtures / "gtpu-events.jsonl"),
+        "--transactions", str(fixtures / "gtpv2-transactions.json"),
+        "--session-identity", str(fixtures / "epc-session-identity.json"),
+        "--bearer-lifecycle", str(fixtures / "epc-bearer-lifecycle.json"),
+        "--output", str(output),
+        "--timeline-output", str(timeline),
+    ]
+    completed = subprocess.run(command, capture_output=True, text=True, check=False)
+    if completed.returncode != 0:
+        raise OSError(
+            f"analysis entrypoint exited with {completed.returncode}: {completed.stderr.strip()}"
+        )
+
+
 def run(case_dir: Path, case: dict) -> list[str]:
     fixtures = case_dir / "fixtures"
-    expected = case_dir / "expected"
     failures: list[str] = []
     pinned = case.get("input_sha256") or {}
     for name in REQUIRED_INPUTS:
@@ -95,30 +119,17 @@ def run(case_dir: Path, case: dict) -> list[str]:
     with tempfile.TemporaryDirectory() as directory:
         produced_output = Path(directory) / "analysis.json"
         produced_timeline = Path(directory) / "timeline.jsonl"
-        command = [
-            sys.executable,
-            str(ANALYZE_SCRIPT),
-            "--s1ap", str(fixtures / "s1ap-events.jsonl"),
-            "--nas", str(fixtures / "nas-events.jsonl"),
-            "--gtpv2", str(fixtures / "gtpv2-events.jsonl"),
-            "--gtpu", str(fixtures / "gtpu-events.jsonl"),
-            "--transactions", str(fixtures / "gtpv2-transactions.json"),
-            "--session-identity", str(fixtures / "epc-session-identity.json"),
-            "--bearer-lifecycle", str(fixtures / "epc-bearer-lifecycle.json"),
-            "--output", str(produced_output),
-            "--timeline-output", str(produced_timeline),
-            "--force",
-        ]
-        completed = subprocess.run(command, capture_output=True, text=True, check=False)
-        if completed.returncode != 0:
-            raise OSError(
-                f"analysis entrypoint exited with {completed.returncode}: {completed.stderr.strip()}"
-            )
+        run_analysis(fixtures, produced_output, produced_timeline)
         if produced_output.read_bytes() != expected_output.read_bytes():
             failures.append("produced analysis differs from the committed expected artifact")
         if produced_timeline.read_bytes() != expected_timeline.read_bytes():
             failures.append("produced timeline differs from the committed expected artifact")
         produced_hash = sha256_file(produced_output)
+        if not failures and "paging_downstream_sha256" in case:
+            failures.extend(run_downstream(
+                Path(directory), fixtures, produced_output, case["paging_downstream_sha256"],
+                analyze=run_analysis, digest=sha256_file,
+            ))
     print(f"case {case.get('case_id')}: produced analysis sha256 {produced_hash}")
     return failures
 

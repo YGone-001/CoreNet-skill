@@ -913,6 +913,16 @@ A positive Paging association requires one episode and one supported classic
 response in the same allocation epoch with matching projected identity, capture
 digest and GUMMEI on both frames. A short identity alone is insufficient.
 
+For a deterministic offline check of this evidence path, run
+`python3 scripts/epc-golden-regression.py` from a local checkout or clean export.
+The case uses synthetic normalized artifacts, not a PCAP. Evidence Review
+preserves the Paging relationship's exact status and frames, and classifies
+unestablished associations as unresolved. Failure Boundary analyzes independent
+procedure records, not relationship rows, so a Paging candidate does not create
+a selectable abnormality. A separate observed Service Reject exercises actual
+boundary selection. These checks do not certify unified raw-PCAP replay,
+network-namespace isolation, or offline model execution.
+
 Independent evidence includes service and access recovery from an accepted
 Initial Context Setup pair, logical bearer continuity, recovered tunnel generation
 and post-recovery GTP-U observation. Recovery never proves delivery and DDN
